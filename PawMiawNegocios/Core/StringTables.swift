@@ -105,6 +105,7 @@ enum StringTables {
         "RecordsScreen.swift": "Records",
         "RecordsSheets.swift": "Records",
         "RecordsText.swift": "Records",
+        "RecordsVersions.swift": "Records",
         "AppointmentDetailScreen.swift": "Schedule",
         "AppointmentsListScreen.swift": "Schedule",
         "SchedAgendaViews.swift": "Schedule",

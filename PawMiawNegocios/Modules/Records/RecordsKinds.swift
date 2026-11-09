@@ -364,8 +364,12 @@ enum RecordsPayload {
 
     /// The record's own fields as label + value, the kind's fields first (recordPayloadRows).
     static func rows(_ record: RecordsRecord) -> [(key: String, label: String, value: String)] {
-        guard let payload = record.payload, !payload.isEmpty else { return [] }
-        let kind = record.kind
+        rows(payload: record.payload, kind: record.kind)
+    }
+
+    /// The same rows for a payload on its own (a signed version as it was kept).
+    static func rows(payload: [String: JSONValue]?, kind: RecordsKind) -> [(key: String, label: String, value: String)] {
+        guard let payload, !payload.isEmpty else { return [] }
         var order: [String] = kind.fields.map(\.key)
         for entry in RecordsField.payloadLabels where !order.contains(entry.key) { order.append(entry.key) }
         let known = Set(order)

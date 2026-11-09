@@ -572,6 +572,8 @@ struct SchedRecord: Codable, Identifiable, Hashable {
     let signedAt: String?
     let signedBy: SchedActor?
     let revision: Int?
+    /// The latest signed version (2 and up: corrected and signed again).
+    let signedVersion: Int?
 
     /// Every record counts; the visit's own note only once it has words.
     var hasWords: Bool {

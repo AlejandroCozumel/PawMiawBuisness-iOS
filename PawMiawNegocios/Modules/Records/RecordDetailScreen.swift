@@ -7,7 +7,9 @@
 //  a draft, the note labelled by who reads each part, its fields, its clinical
 //  state, its files, its follow-ups, the visit it came from, the patient and
 //  its history. Sign, edit, assign, add a follow-up date or files, and — for
-//  an empty draft — discard it (the history keeps that it was).
+//  an empty draft — discard it (the history keeps that it was). A signed
+//  record changes only as a correction its author signs in the same step;
+//  its signed versions are listed, each with its own verify page.
 //
 
 import SwiftUI
@@ -35,6 +37,8 @@ struct RecordDetailScreen: View {
     @State private var discarded = false
     @State private var pushed: ProviderRoute?
     @State private var scrollTarget: String?
+    /// A clinical state chosen on a signed record: saved only as a signed correction, after asking.
+    @State private var correctingState: RecordsStateCorrection?
 
     private var access: RecordsAccess { RecordsAccess(workspace) }
     private var wide: Bool { sizeClass == .regular }
@@ -73,6 +77,19 @@ struct RecordDetailScreen: View {
         .navigationDestination(item: $pushed) { RouteView(route: $0) }
         .sheet(item: $editing) { target in
             RecordsRecordSheet(record: target.record, members: members, access: access) { saved in record = saved }
+        }
+        .sheet(item: $correctingState) { pending in
+            ConfirmSheet(
+                title: LF("Change it to “%@”?", RecordsText.clinicalStateLabel(pending.state)),
+                message: LF("%@ is signed: the change is a correction you sign now.", pending.record.titleText),
+                confirmTitle: L("Save and sign the correction"),
+                accent: .aqua,
+                icon: "badge-check",
+                confirmIcon: "badge-check",
+                confirmNote: pending.record.onPawMiaw ? L("Your signature goes on the new version, and the family sees what changed.") : L("Your signature goes on the new version.")
+            ) { _ in
+                try await saveClinicalState(pending.record, to: pending.state, signCorrection: true)
+            }
         }
         .sheet(isPresented: $confirmDiscard, onDismiss: { if discarded { dismiss() } }) {
             if let record {
@@ -139,6 +156,25 @@ struct RecordDetailScreen: View {
 
     private func changeClinicalState(_ current: RecordsRecord, to next: String) {
         guard !changingState, current.kind.clinicalState(current.payload) != next else { return }
+        // A signed record: the new state is a correction its author signs, so it is asked first.
+        if current.isSigned {
+            correctingState = RecordsStateCorrection(record: current, state: next)
+            return
+        }
+        changingState = true
+        Task {
+            defer { changingState = false }
+            do {
+                try await saveClinicalState(current, to: next, signCorrection: false)
+            } catch {
+                Toast.error(error, fallback: L("Could not update this record right now."))
+            }
+        }
+    }
+
+    /// The diagnosis, medicine or allergy in its new state (the stop date with it); a signed one as a
+    /// correction signed in the same step.
+    private func saveClinicalState(_ current: RecordsRecord, to next: String, signCorrection: Bool) async throws {
         var payload = current.payload ?? [:]
         let today = DateText.dayKey()
         switch current.kind {
@@ -158,20 +194,19 @@ struct RecordDetailScreen: View {
         default:
             return
         }
-        changingState = true
-        Task {
-            defer { changingState = false }
-            do {
-                let plain: [String: Any?] = payload.mapValues { recordsPlainValue($0) }
-                var body: [String: Any?] = ["payload": plain]
-                if let revision = current.revision { body["expectedRevision"] = revision }
-                record = try await RecordsAPI.update(current.id, body: body)
-                Toast.show("\(LF("%@ updated.", current.kind.label)) \(LF("Now %@.", RecordsText.clinicalStateLabel(next).lowercased()))")
-                announceDataChanged()
-            } catch {
-                Toast.error(error, fallback: L("Could not update this record right now."))
-            }
+        let plain: [String: Any?] = payload.mapValues { recordsPlainValue($0) }
+        var body: [String: Any?] = ["payload": plain]
+        if let revision = current.revision { body["expectedRevision"] = revision }
+        if signCorrection { body["signCorrection"] = true }
+        let saved = try await RecordsAPI.update(current.id, body: body)
+        record = saved
+        let now = LF("Now %@.", RecordsText.clinicalStateLabel(next).lowercased())
+        if signCorrection, let version = saved.signedVersion, version > (current.signedVersion ?? 0) {
+            Toast.show("\(LF("Correction signed: version %d.", version)) \(now)")
+        } else {
+            Toast.show("\(LF("%@ updated.", current.kind.label)) \(now)")
         }
+        announceDataChanged()
     }
 
     private func assign(_ current: RecordsRecord, to member: RecordsMember) {
@@ -335,6 +370,15 @@ struct RecordDetailScreen: View {
                 actionTitle: access.signRecords ? L("Sign") : nil,
                 action: access.signRecords ? { sign(record) } : nil
             )
+        } else if let version = record.correctedVersion {
+            NoticeCard(
+                tone: .info,
+                title: record.onPawMiaw
+                    ? LF("Corrected and signed %1$@ (version %2$d). The family sees this version.", RecordsText.dateTime(record.amendedAt ?? record.updatedAt), version)
+                    : LF("Corrected and signed %1$@ (version %2$d).", RecordsText.dateTime(record.amendedAt ?? record.updatedAt), version),
+                actionTitle: L("See the signed versions"),
+                action: { scrollTarget = "record-versions" }
+            )
         } else if record.amendedAt?.nonEmpty != nil {
             NoticeCard(
                 tone: .info,
@@ -362,6 +406,10 @@ struct RecordDetailScreen: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 6)
             }
+        }
+
+        if record.isSigned {
+            RecordsVersionsCard(record: record).id("record-versions")
         }
 
         filesSection(record, onAdd: openEdit).id("record-files")
@@ -412,6 +460,7 @@ struct RecordDetailScreen: View {
         let familyAudience = !record.onPawMiaw ? L("Not on PawMiaw") : record.isSigned ? L("The family sees this") : L("The family sees it once signed")
         let hint = record.isSigned
             ? LF("Signed %@ by %@", RecordsText.dateTime(record.signedAt), signer ?? L("someone on the team"))
+                + (record.correctedVersion.map { " · \(LF("version %d", $0))" } ?? "")
             : L("A draft — only your team can see it.")
         return SectionCard(title: L("Note"), subtitle: hint, icon: "file-text") {
             if let onEdit, empty {
@@ -593,7 +642,8 @@ struct RecordDetailScreen: View {
                 }
                 if record.signedAt?.nonEmpty != nil {
                     RowDivider()
-                    RecordsLabelledRow(label: L("Signed"), value: RecordsText.actorLine(record.signedBy?.name, record.signedAt))
+                    RecordsLabelledRow(label: L("Signed"), value: RecordsText.actorLine(record.signedBy?.name, record.signedAt)
+                                       + (record.correctedVersion.map { " · \(LF("version %d", $0))" } ?? ""))
                 }
                 if record.amendedAt?.nonEmpty != nil {
                     RowDivider()
@@ -607,6 +657,13 @@ struct RecordDetailScreen: View {
 }
 
 // MARK: - Pieces
+
+/// A clinical state chosen on a signed record, waiting for "Save and sign the correction".
+struct RecordsStateCorrection: Identifiable {
+    let record: RecordsRecord
+    let state: String
+    var id: String { "\(record.id)-\(state)" }
+}
 
 /// A label and its value (web `LabelledRow`): 12 bold uppercase over 14 semibold; long values wrap.
 struct RecordsLabelledRow: View {

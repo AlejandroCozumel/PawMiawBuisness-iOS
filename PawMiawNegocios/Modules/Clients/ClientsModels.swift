@@ -456,6 +456,8 @@ struct ClientsChartRecord: Codable, Hashable, Identifiable {
     let signedBy: ClientsPersonRef?
     let createdBy: ClientsPersonRef?
     let amendedAt: String?
+    /// The latest signed version (2 and up: corrected and signed again).
+    let signedVersion: Int?
     let attachments: [ClientsAttachment]?
     let actionable: Bool?
     let carriedOver: Bool?

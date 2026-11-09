@@ -17,3 +17,8 @@
 "Cancelled@visit" = "Cancelled";
 "None@follow-up" = "None";
 "Linked@visit" = "Linked";
+"valid@signature" = "valid";
+"revoked@signature" = "revoked";
+"voided@signature" = "voided";
+"waiting for the signature@signature" = "waiting for the signature";
+"not signed@signature" = "not signed";

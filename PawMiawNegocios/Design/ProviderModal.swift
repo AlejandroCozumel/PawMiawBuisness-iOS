@@ -174,6 +174,9 @@ struct ProviderModal<Content: View>: View {
     var primaryDisabled: Bool = false
     /// A line over the footer's buttons (a total, the vaccines' state), as the web's footer carries it.
     var footerSummary: AnyView? = nil
+    /// One line under the primary action saying what it does ("Your signature goes on the new
+    /// version…"); the buttons stack, so a long action reads in full.
+    var primaryNote: String? = nil
     /// False where the web's footer has no Cancel (a sheet whose work is done: "Done", "Invite someone else").
     var showsCancel: Bool = true
     /// A photo in the pebble instead of the icon (a pet's sheet).
@@ -191,7 +194,7 @@ struct ProviderModal<Content: View>: View {
     @State private var footerHeight: CGFloat = 0
     @StateObject private var fallbackForm = FormState()
 
-    init(title: String, subtitle: String? = nil, systemImage: String = "square.and.pencil", accent: ModalAccent = .aqua, isDirty: Bool = false, form: FormState? = nil, primaryTitle: String? = nil, primaryVariant: ButtonVariant = .primary, isWorking: Bool = false, cancelTitle: String = L("Cancel"), steps: ModalSteps? = nil, onBack: (() -> Void)? = nil, secondaryActions: [ModalAction] = [], primaryIcon: String? = nil, primaryDisabled: Bool = false, footerSummary: AnyView? = nil, showsCancel: Bool = true, pebbleImageURL: String? = nil, showsBody: Bool = true, onPrimary: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) {
+    init(title: String, subtitle: String? = nil, systemImage: String = "square.and.pencil", accent: ModalAccent = .aqua, isDirty: Bool = false, form: FormState? = nil, primaryTitle: String? = nil, primaryVariant: ButtonVariant = .primary, isWorking: Bool = false, cancelTitle: String = L("Cancel"), steps: ModalSteps? = nil, onBack: (() -> Void)? = nil, secondaryActions: [ModalAction] = [], primaryIcon: String? = nil, primaryDisabled: Bool = false, footerSummary: AnyView? = nil, primaryNote: String? = nil, showsCancel: Bool = true, pebbleImageURL: String? = nil, showsBody: Bool = true, onPrimary: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) {
         self.title = title
         self.subtitle = subtitle
         self.systemImage = systemImage
@@ -208,6 +211,7 @@ struct ProviderModal<Content: View>: View {
         self.primaryIcon = primaryIcon
         self.primaryDisabled = primaryDisabled
         self.footerSummary = footerSummary
+        self.primaryNote = primaryNote
         self.showsCancel = showsCancel
         self.pebbleImageURL = pebbleImageURL
         self.showsBody = showsBody
@@ -335,7 +339,7 @@ struct ProviderModal<Content: View>: View {
         let buttonCount = (primaryTitle != nil && onPrimary != nil ? 1 : 0) + secondaryActions.count + leadingCount
         return VStack(alignment: .leading, spacing: 12) {
             if let footerSummary { footerSummary }
-            if buttonCount == 2 {
+            if buttonCount == 2 && primaryNote == nil {
                 HStack(spacing: 12) {
                     // Cancel or Back on the left; with neither, the one other action takes its place.
                     if leadingCount == 1 {
@@ -349,6 +353,16 @@ struct ProviderModal<Content: View>: View {
             } else {
                 VStack(spacing: 12) {
                     primary
+                    if let primaryNote, primaryTitle != nil, onPrimary != nil {
+                        // Close under the action it explains.
+                        Text(primaryNote)
+                            .font(Theme.text(13))
+                            .foregroundStyle(Theme.inkSoft)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, -6)
+                    }
                     ForEach(secondaryActions) { extra in
                         PMButton(extra.title, systemImage: extra.icon, variant: extra.variant, size: .modal, fullWidth: true, isWorking: extra.isWorking, tint: extra.tint, action: extra.action)
                             .disabled(extra.disabled || isWorking)
@@ -443,6 +457,8 @@ struct ConfirmSheet: View {
     /// A word to type before the action unlocks.
     var confirmWord: String? = nil
     var confirmHint: String? = nil
+    /// One line under the action saying what it does (the footer stacks for it).
+    var confirmNote: String? = nil
     let action: (String?) async throws -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -460,7 +476,7 @@ struct ConfirmSheet: View {
         ProviderModal(title: title, subtitle: message, systemImage: icon, accent: accent, isDirty: !reason.isEmpty, form: form,
                       primaryTitle: confirmTitle, primaryVariant: destructive ? .destructive : .primary, isWorking: working,
                       cancelTitle: cancelTitle, primaryIcon: confirmIcon ?? (destructive ? "triangle-alert" : nil),
-                      primaryDisabled: !typedMatches, showsBody: askReason || confirmWord != nil) {
+                      primaryDisabled: !typedMatches, primaryNote: confirmNote, showsBody: askReason || confirmWord != nil) {
             if askReason && reasonRequired {
                 guard form.check([("reason", reason.nonEmpty == nil ? L("Write the reason.") : nil)]) else { return }
             }

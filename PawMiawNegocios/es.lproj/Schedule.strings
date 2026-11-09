@@ -822,7 +822,7 @@
 "Visit note" = "Nota de la visita";
 "Someone else saved this note. Reload to see their version — your last changes here were not saved." = "Alguien más guardó esta nota. Recarga para ver su versión; tus últimos cambios aquí no se guardaron.";
 "Reload" = "Recargar";
-"Signed — changes you make reach the family and are marked as a correction." = "Firmada: los cambios que hagas llegan a la familia y se marcan como corrección.";
+"Signed — to change it, save and sign the correction. The staff-only note saves on its own." = "Firmada: para cambiarla, guarda y firma la corrección. La nota solo para el equipo se guarda sola.";
 "What you found and did" = "Lo que encontraste e hiciste";
 "History, exam, diagnosis, treatment. Part of the chart." = "Historia, exploración, diagnóstico, tratamiento. Forma parte del expediente.";
 "Summary to share" = "Resumen para compartir";
@@ -1131,3 +1131,12 @@
 "Balance forgiven: %@" = "Saldo perdonado: %@";
 "Nothing more to charge." = "No hay nada más que cobrar.";
 "Dismiss" = "Descartar";
+
+/* Signed corrections (paw-miaw-backend cce7bbd, 9 Nov 2026) */
+"Save and sign the correction" = "Guardar y firmar la corrección";
+"Your signature goes on the new version, and the family sees what changed." = "Tu firma queda en la nueva versión y la familia verá qué cambió.";
+"Your signature goes on the new version." = "Tu firma queda en la nueva versión.";
+"Undo the changes" = "Deshacer los cambios";
+"Correction signed: version %d." = "Corrección firmada: versión %d.";
+"Correction signed." = "Corrección firmada.";
+"version %d" = "versión %d";

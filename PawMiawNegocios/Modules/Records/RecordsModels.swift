@@ -5,7 +5,8 @@
 //  The Records module's shapes (web hooks/use-provider-records.ts,
 //  use-provider-follow-ups.ts) and the endpoints the web hooks call:
 //  GET/POST /provider-records, GET/PATCH /provider-records/{id},
-//  POST …/sign, POST …/discard, attachments, GET/PATCH /provider-follow-ups,
+//  POST …/sign, POST …/discard, attachments, the signed versions
+//  (GET …/versions, GET …/versions/{n}), GET/PATCH /provider-follow-ups,
 //  POST …/remind, the team (/provider-workspaces/{id}/members) and the
 //  record's history (/audit-events).
 //
@@ -95,10 +96,14 @@ struct RecordsRecord: Codable, Identifiable, Hashable {
     let signedBy: RecordsActor?
     let amendedAt: String?
     let revision: Int?
+    /// The latest signed version (nil = a draft; 2 and up = corrected and signed again).
+    let signedVersion: Int?
 
     var kind: RecordsKind { RecordsKind.of(recordType) }
     var isDraft: Bool { status == "draft" }
     var isSigned: Bool { status == "active" }
+    /// A correction signed after the first signature: "version 2" beside the signed line.
+    var correctedVersion: Int? { isSigned ? signedVersion.flatMap { $0 > 1 ? $0 : nil } : nil }
     var files: [RecordsAttachment] { attachments ?? [] }
     var titleText: String { title?.nonEmpty ?? kind.label }
     var petText: String { petName?.nonEmpty ?? "—" }
@@ -117,6 +122,64 @@ struct RecordsRecord: Codable, Identifiable, Hashable {
         guard let value = payload?[key] else { return nil }
         return value.string?.nonEmpty
     }
+}
+
+/// What one signed correction changed, already in the reader's words ("Dose: 1 tablet → ½ tablet").
+struct RecordsVersionChange: Codable, Hashable {
+    let field: String
+    let label: String?
+    let before: String?
+    let after: String?
+    let important: Bool?
+}
+
+/// One signed version of a record (GET /provider-records/{id}/versions), oldest first: who signed it
+/// and when, whether its signature stands, whether a copy was kept, and what its correction changed.
+struct RecordsVersionEntry: Codable, Hashable, Identifiable {
+    let version: Int
+    let kept: Bool?
+    let signedAt: String?
+    let signerName: String?
+    /// `valid`, `revoked`, `voided`, `pending` or `not_signed`.
+    let status: String?
+    let verifyCode: String?
+    let verifyUrl: String?
+    let requestId: String?
+    let isThis: Bool?
+    /// The latest signed version: what everyone reads.
+    let current: Bool?
+    /// Signed before 9 Nov 2026, then corrected with no signature: the version it covers was not kept.
+    let correctedUnsigned: Bool?
+    let changes: [RecordsVersionChange]?
+    let important: Bool?
+    let familyVisible: Bool?
+
+    var id: Int { version }
+    var isKept: Bool { kept == true }
+    var isCurrent: Bool { current == true }
+}
+
+struct RecordsVersionList: Decodable {
+    let versions: [RecordsVersionEntry]
+}
+
+/// A kept version as it was signed, read-only (GET /provider-records/{id}/versions/{n}). The staff-only
+/// note was never part of it.
+struct RecordsVersionDocument: Decodable {
+    let version: Int
+    let recordType: String?
+    let title: String?
+    let summary: String?
+    let details: String?
+    let payload: [String: JSONValue]?
+    let eventAt: String?
+    let followUpAt: String?
+    let signedAt: String?
+    let signedByName: String?
+    let current: Bool?
+    let verifyUrl: String?
+
+    var kind: RecordsKind { RecordsKind.of(recordType) }
 }
 
 /// A follow-up (web `ProviderFollowUp`): a recheck, a call, a vaccine due, or a visit's paperwork.
@@ -324,6 +387,17 @@ enum RecordsAPI {
 
     static func update(_ id: String, body: [String: Any?]) async throws -> RecordsRecord {
         try await API.patch("/provider-records/\(id)", body: body)
+    }
+
+    /// Every signed version of a record, oldest first (labels in the app's language).
+    static func versions(_ id: String) async throws -> [RecordsVersionEntry] {
+        let list: RecordsVersionList = try await API.get("/provider-records/\(id)/versions")
+        return list.versions
+    }
+
+    /// One kept version as it was signed (404 `version_not_kept` when no copy was kept).
+    static func version(_ id: String, _ number: Int) async throws -> RecordsVersionDocument {
+        try await API.get("/provider-records/\(id)/versions/\(number)")
     }
 
     static func updateFollowUp(_ id: String, body: [String: Any?]) async throws -> RecordsFollowUp {

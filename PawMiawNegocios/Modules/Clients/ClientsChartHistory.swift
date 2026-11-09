@@ -307,7 +307,9 @@ struct ClientsTimelineView: View {
             FlowLayout(spacing: 8) {
                 Text(record.status == "draft"
                      ? LF("Draft by %@", record.createdBy?.name ?? L("someone on the team"))
-                     : LF("Signed by %@ · %@", record.signedBy?.name ?? "—", ClientsText.shortDay(record.signedAt ?? record.eventAt)) + (record.amendedAt.map { " · \(LF("corrected %@", ClientsText.shortDay($0)))" } ?? ""))
+                     : LF("Signed by %@ · %@", record.signedBy?.name ?? "—", ClientsText.shortDay(record.signedAt ?? record.eventAt))
+                        + (record.amendedAt.map { " · \(LF("corrected %@", ClientsText.shortDay($0)))" } ?? "")
+                        + (record.signedVersion.flatMap { $0 > 1 ? " · \(LF("version %d", $0))" : nil } ?? ""))
                     .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
                     .frame(minHeight: 40)
                 if record.status == "draft" && viewer?.canSign == true && record.actionable != false {

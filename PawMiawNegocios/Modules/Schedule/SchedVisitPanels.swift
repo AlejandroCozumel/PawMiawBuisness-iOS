@@ -369,6 +369,8 @@ struct SchedVisitClosing: View {
 /// Written during the visit: what was found (the chart), a summary for the family, a
 /// private note for the staff. It saves itself as a draft; signing makes it part of
 /// the chart the family sees. Two people editing at once can't overwrite each other.
+/// Once signed, a change to what was found or to the family's summary is a correction
+/// its author signs ("Save and sign the correction"); the staff-only note still saves itself.
 struct SchedVisitNote: View {
     let appointment: SchedAppointment
     let records: [SchedRecord]
@@ -391,6 +393,10 @@ struct SchedVisitNote: View {
     @State private var edits = 0
     @State private var signing = false
     @State private var loadedFrom: String?
+    /// The note as signed: what a correction is measured against.
+    @State private var baseDetails = ""
+    @State private var baseSummary = ""
+    @State private var baseInternal = ""
 
     private var noteType: String {
         let clinical = ["vet", "emergency", "pharmacy"]
@@ -404,6 +410,10 @@ struct SchedVisitNote: View {
     private var editable: Bool { canWrite && (!signed || canSign) }
     private var linked: Bool { appointment.clientHouseholdId != nil }
     private var empty: Bool { details.nonEmpty == nil && summary.nonEmpty == nil && internalNote.nonEmpty == nil }
+    /// A signed note whose findings or summary changed here: saved only as a signed correction.
+    private var correctionPending: Bool {
+        signed && (details.nonEmpty != baseDetails.nonEmpty || summary.nonEmpty != baseSummary.nonEmpty)
+    }
 
     var body: some View {
         SectionCard(title: L("Visit note"), icon: "notebook-pen", accent: Theme.blue) {
@@ -425,7 +435,7 @@ struct SchedVisitNote: View {
                 }
             }
             if signed && editable {
-                Text(L("Signed — changes you make reach the family and are marked as a correction.")).font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
+                Text(L("Signed — to change it, save and sign the correction. The staff-only note saves on its own.")).font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
             }
             PMTextField(L("What you found and did"), text: binding($details), hint: L("History, exam, diagnosis, treatment. Part of the chart."), multiline: true)
                 .disabled(!editable)
@@ -436,6 +446,19 @@ struct SchedVisitNote: View {
             }
             PMTextField(L("Staff only"), text: binding($internalNote), hint: L("Never shown to the family."), multiline: true)
                 .disabled(!editable)
+            if correctionPending && editable {
+                VStack(spacing: 6) {
+                    PMButton(L("Save and sign the correction"), systemImage: "badge-check", fullWidth: true, isWorking: state == .saving) {
+                        Task { await saveCorrection() }
+                    }
+                    Text(linked ? L("Your signature goes on the new version, and the family sees what changed.") : L("Your signature goes on the new version."))
+                        .font(Theme.text(13)).foregroundStyle(Theme.inkSoft)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                }
+                PMButton(L("Undo the changes"), systemImage: "rotate-ccw", variant: .outline, size: .compact) { undoCorrection() }
+                    .disabled(state == .saving)
+            }
             if canWrite && !signed {
                 HStack(spacing: 6) {
                     Glyph(state == .saving ? "refresh-cw" : state == .error ? "triangle-alert" : "cloud", size: 14)
@@ -449,9 +472,10 @@ struct SchedVisitNote: View {
         .onAppear { adopt() }
         .onChange(of: note?.revision) { _, _ in adopt() }
         .task(id: edits) {
-            guard state == .dirty else { return }
+            // A correction to a signed note waits for its button: it is signed, never saved on its own.
+            guard state == .dirty, !correctionPending else { return }
             try? await Task.sleep(for: .milliseconds(1200))
-            guard !Task.isCancelled, state == .dirty else { return }
+            guard !Task.isCancelled, state == .dirty, !correctionPending else { return }
             await save()
         }
     }
@@ -475,6 +499,9 @@ struct SchedVisitNote: View {
         details = note.details ?? ""
         summary = note.summary ?? ""
         internalNote = note.internalNote ?? ""
+        baseDetails = details
+        baseSummary = summary
+        baseInternal = internalNote
         loadedFrom = note.id
     }
 
@@ -484,7 +511,11 @@ struct SchedVisitNote: View {
         case .dirty: return L("Unsaved")
         case .error: return L("Not saved")
         default:
-            if signed { return LF("Signed by %@ · %@", note?.signedBy?.name ?? "—", DateText.time(note?.signedAt)) }
+            if signed {
+                let line = LF("Signed by %@ · %@", note?.signedBy?.name ?? "—", DateText.time(note?.signedAt))
+                guard let version = note?.signedVersion, version > 1 else { return line }
+                return "\(line) · \(LF("version %d", version))"
+            }
             return note != nil || state == .saved ? L("Draft saved") : L("Not started")
         }
     }
@@ -504,12 +535,23 @@ struct SchedVisitNote: View {
     private func save() async {
         state = .saving
         do {
-            if let recordId {
+            if let recordId, signed {
+                // Signed: only the staff-only note saves on its own (no correction, nothing to sign).
+                let sentInternal = internalNote
+                let saved: SchedRecord = try await SchedAPI.send("PATCH", "/provider-records/\(recordId)", body: [
+                    "internalNote": sentInternal.nonEmpty, "expectedRevision": revision,
+                ])
+                revision = saved.revision ?? revision + 1
+                baseInternal = sentInternal
+            } else if let recordId {
+                let sent = (details, summary, internalNote)
                 let saved: SchedRecord = try await SchedAPI.send("PATCH", "/provider-records/\(recordId)", body: [
                     "details": details.nonEmpty, "summary": summary.nonEmpty, "internalNote": internalNote.nonEmpty, "expectedRevision": revision,
                 ])
                 revision = saved.revision ?? revision + 1
+                (baseDetails, baseSummary, baseInternal) = sent
             } else {
+                let sent = (details, summary, internalNote)
                 let created: SchedRecord = try await SchedAPI.send("POST", "/provider-records", body: [
                     "appointmentId": appointment.id,
                     "providerClientId": appointment.providerClientId,
@@ -525,6 +567,7 @@ struct SchedVisitNote: View {
                 recordId = created.id
                 revision = created.revision ?? 0
                 loadedFrom = created.id
+                (baseDetails, baseSummary, baseInternal) = sent
             }
             if state == .saving { state = .saved }
             savedAt = Date()
@@ -534,6 +577,41 @@ struct SchedVisitNote: View {
             state = .error
             schedToast(error)
         }
+    }
+
+    /// "Save and sign the correction": the signed note's new findings or summary (and the staff-only
+    /// note with them) as a new version its author signs now.
+    private func saveCorrection() async {
+        guard let recordId, state != .saving else { return }
+        let sent = (details: details, summary: summary, internal: internalNote)
+        state = .saving
+        do {
+            let saved: SchedRecord = try await SchedAPI.send("PATCH", "/provider-records/\(recordId)", body: [
+                "details": sent.details.nonEmpty, "summary": sent.summary.nonEmpty, "internalNote": sent.internal.nonEmpty,
+                "expectedRevision": revision, "signCorrection": true,
+            ])
+            revision = saved.revision ?? revision + 1
+            // What was signed is the new baseline; anything typed while it saved stays a change.
+            (baseDetails, baseSummary, baseInternal) = (sent.details, sent.summary, sent.internal)
+            if state == .saving { state = .saved }
+            savedAt = Date()
+            Toast.show(saved.signedVersion.map { LF("Correction signed: version %d.", $0) } ?? L("Correction signed."))
+            announceDataChanged()
+            await onChanged()
+        } catch {
+            if (error as? SchedFailure)?.code == "record_changed" { state = .conflict; return }
+            // The edits stay here, waiting for the button again.
+            state = .dirty
+            schedToast(error)
+        }
+    }
+
+    /// Back to the note as signed: nothing to correct, nothing to sign.
+    private func undoCorrection() {
+        details = baseDetails
+        summary = baseSummary
+        internalNote = baseInternal
+        state = .saved
     }
 
     private func signNow() async {

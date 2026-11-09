@@ -1418,3 +1418,6 @@
 "%@ unlinked. 1 bill forgiven." = "%@ quedó desvinculada. Se perdonó 1 cuenta.";
 "%1$@ unlinked. %2$d bills forgiven." = "%1$@ quedó desvinculada. Se perdonaron %2$d cuentas.";
 "%@ unlinked. What was never paid left their PawMiaw." = "%@ quedó desvinculada. Lo que nunca se pagó salió de su PawMiaw.";
+
+/* Signed corrections (paw-miaw-backend cce7bbd, 9 Nov 2026) */
+"version %d" = "versión %d";

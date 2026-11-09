@@ -8,7 +8,10 @@
 //  date (the next dose for a vaccine or a dewormer), the details, photos and
 //  PDFs (up to 6, 10 MB each, dragged into the order they upload in), and the
 //  staff-only note. Someone who signs saves it signed; anyone else saves a
-//  draft that waits for a signature. Opened from another screen
+//  draft that waits for a signature. A signed record is changed only as a
+//  correction its author signs in the same step ("Save and sign the
+//  correction", `signCorrection`): every signed version stays and verifies,
+//  and everyone reads the latest. Opened from another screen
 //  (`init(context:)`), the client, pet, visit and type it hands in are
 //  already chosen and their steps skipped.
 //
@@ -68,6 +71,10 @@ struct RecordsRecordSheet: View {
     /// The kind was handed in: "Record type" is skipped.
     private let fixedType: Bool
     private let initialClientId: String
+    /// What the kind's fields read when the sheet opened, and the assignee: a signed record saved
+    /// with none of it changed is not a correction (nothing is sent).
+    private let initialValues: [String: String]
+    private let initialAssignee: String
 
     private enum Step: Int { case selection, type, details }
 
@@ -150,15 +157,19 @@ struct RecordsRecordSheet: View {
         _details = State(initialValue: record?.details ?? "")
         _internalNote = State(initialValue: record?.internalNote ?? "")
         _values = State(initialValue: values)
+        initialValues = values
         _eventDate = State(initialValue: DateText.parse(record?.eventAt) ?? Date())
         _followUpDate = State(initialValue: DateText.parse(record?.followUpAt))
         // Someone who works alone is the one responsible; without "anyone", it is the reader.
         let handedAssignee = context.assigneeId.flatMap { id in members.contains { $0.id == id } ? id : nil }
         let initialAssignee = record?.assignedMember?.id ?? handedAssignee ?? (access.assignAnyone ? (members.count == 1 ? current : nil) : current) ?? ""
         _assignee = State(initialValue: initialAssignee)
+        self.initialAssignee = initialAssignee
     }
 
     private var isEditing: Bool { record != nil }
+    /// A signed record: saving it is a correction its author signs now.
+    private var isCorrection: Bool { record?.isSigned == true }
     private var currentMember: RecordsMember? { members.first { $0.isCurrentMember == true } }
     private var stepOrder: [Step] {
         if isEditing { return [.details] }
@@ -173,10 +184,7 @@ struct RecordsRecordSheet: View {
 
     private var isDirty: Bool {
         if !newFiles.isEmpty || !removedSaved.isEmpty { return true }
-        if let record {
-            return title != (record.title ?? "") || summary != (record.summary ?? "") || details != (record.details ?? "")
-                || internalNote != (record.internalNote ?? "")
-        }
+        if record != nil { return hasChanges }
         return clientId != initialClientId || step != initialStep || !title.isEmpty
             || !summary.isEmpty || !details.isEmpty || !internalNote.isEmpty
     }
@@ -184,15 +192,31 @@ struct RecordsRecordSheet: View {
     private var primaryTitle: String {
         switch step {
         case .selection, .type: L("Continue")
-        case .details: isEditing ? L("Save record") : L("Add record")
+        case .details: isCorrection ? L("Save and sign the correction") : isEditing ? L("Save record") : L("Add record")
         }
+    }
+
+    /// Anything at all changed since the sheet opened (the written parts, the kind's fields, the
+    /// days, the assignee, the files).
+    private var hasChanges: Bool {
+        guard let record else { return true }
+        if !newFiles.isEmpty || !removedSaved.isEmpty { return true }
+        func differs(_ now: String, _ saved: String?) -> Bool { now.nonEmpty != saved.nonEmpty }
+        if differs(title, record.title) || differs(summary, record.summary) || differs(details, record.details) || differs(internalNote, record.internalNote) { return true }
+        if values.mapValues({ $0.trimmingCharacters(in: .whitespaces) }) != initialValues.mapValues({ $0.trimmingCharacters(in: .whitespaces) }) { return true }
+        if assignee != initialAssignee { return true }
+        let calendar = DateText.calendar
+        func day(_ date: Date?) -> Date? { date.map { calendar.startOfDay(for: $0) } }
+        if day(eventDate) != day(DateText.parse(record.eventAt)) { return true }
+        if day(followUpDate) != day(DateText.parse(record.followUpAt)) { return true }
+        return false
     }
 
     var body: some View {
         ProviderModal(
             title: isEditing ? L("Edit record") : L("Add record"),
             subtitle: isEditing
-                ? (record?.isDraft == true ? L("Change what is needed. It stays a draft until it is signed.") : L("Change what is needed. A signed record keeps a mark that it was corrected."))
+                ? (isCorrection ? L("Change what is needed. You sign the correction, and every signed version stays.") : L("Change what is needed. It stays a draft until it is signed."))
                 : L("Choose the pet, the kind of record, and write it down."),
             systemImage: "file-text",
             accent: .aqua,
@@ -202,7 +226,10 @@ struct RecordsRecordSheet: View {
             isWorking: saving,
             steps: stepOrder.count > 1 ? ModalSteps(stepOrder.map(stepLabel), icons: stepOrder.map(stepIcon), current: stepOrder.firstIndex(of: step) ?? 0) : nil,
             onBack: previousStep.map { previous in { step = previous } },
-            primaryIcon: step == .details ? "file-text" : nil,
+            primaryIcon: step == .details ? (isCorrection ? "badge-check" : "file-text") : nil,
+            primaryNote: step == .details && isCorrection
+                ? (record?.onPawMiaw == true ? L("Your signature goes on the new version, and the family sees what changed.") : L("Your signature goes on the new version."))
+                : nil,
             onPrimary: primary
         ) {
             ContextPills(
@@ -707,10 +734,17 @@ struct RecordsRecordSheet: View {
         }()
         rules.append(("eventDate", eventMessage))
         rules.append(("assignee", access.assignAnyone && !members.isEmpty && assignee.isEmpty ? L("Assignee is required.") : nil))
-        if let followUpDate, calendar.startOfDay(for: followUpDate) < today {
+        // A correction may leave a next date that has passed as it was signed; only a new one must be ahead.
+        let keptPastFollowUp = isCorrection && followUpDate.map { calendar.isDate($0, inSameDayAs: DateText.parse(record?.followUpAt) ?? .distantPast) } == true
+        if let followUpDate, calendar.startOfDay(for: followUpDate) < today, !keptPastFollowUp {
             rules.append(("followUpDate", L("Follow-up date cannot be in the past.")))
         }
         guard form.check(rules), let eventDate else { return }
+        // A signed record saved as it was: no correction to sign.
+        if isCorrection && !hasChanges {
+            dismiss()
+            return
+        }
 
         // Saved fields this kind doesn't ask for stay as they were.
         var payload: [String: Any?] = [:]
@@ -721,6 +755,9 @@ struct RecordsRecordSheet: View {
         for field in kind.fields where field.isShown(values) {
             let text = values[field.key]?.trimmingCharacters(in: .whitespaces) ?? ""
             guard !text.isEmpty else { continue }
+            // A correction says only what was changed: a field the signed record never had, still at
+            // the form's default, stays out (else it would read as a change the family is told about).
+            if isCorrection, record?.payload?[field.key].map({ $0.isNull }) ?? true, text == kind.defaultValue(field.key) { continue }
             if field.input == .number, let number = Double(text.replacingOccurrences(of: ",", with: ".")), number.isFinite {
                 payload[field.key] = number
             } else {
@@ -747,6 +784,9 @@ struct RecordsRecordSheet: View {
         if let record {
             if let appointment = record.appointmentId?.nonEmpty { body["appointmentId"] = appointment }
             if let revision = record.revision { body["expectedRevision"] = revision }
+            // A signed record changes only as a new version its author signs in the same step; a
+            // change to the staff-only note, the assignee or the files alone signs nothing.
+            if record.isSigned { body["signCorrection"] = true }
         } else {
             // Written at a visit when one was handed in; otherwise none.
             body.updateValue(linkedAppointmentId, forKey: "appointmentId")
@@ -792,7 +832,10 @@ struct RecordsRecordSheet: View {
                 return
             }
 
-            if isEditing {
+            if let record, record.isSigned {
+                let corrected = (saved.signedVersion ?? 0) > (record.signedVersion ?? 0)
+                Toast.show(corrected ? LF("Correction signed: version %d.", saved.signedVersion ?? 2) : L("Record updated."))
+            } else if isEditing {
                 Toast.show(L("Record updated."))
             } else {
                 Toast.show(saved.isDraft ? L("Saved as a draft. It waits for a signature.") : L("Record created."))

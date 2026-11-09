@@ -47,6 +47,12 @@ enum RecordsText {
         return formatter(sameYear(date) ? "dMMM" : "dMMMyyyy").string(from: date)
     }
 
+    /// "6 oct 2026", always with the year (a signature's day).
+    static func fullDay(_ iso: String?) -> String {
+        guard let date = DateText.parse(iso) else { return "—" }
+        return formatter("dMMMyyyy").string(from: date)
+    }
+
     /// "25 de septiembre de 2026".
     static func longDate(_ iso: String?) -> String {
         guard let date = DateText.parse(iso) else { return "—" }
@@ -131,6 +137,42 @@ enum RecordsText {
         let who = name?.nonEmpty ?? L("someone on the team")
         guard let at, DateText.parse(at) != nil else { return who }
         return LF("%@ · %@", who, dateTime(at))
+    }
+
+    // MARK: Signed versions
+
+    /// Where a version's signature stands: "valid", "revoked"…
+    static func versionStatus(_ status: String?) -> String {
+        switch status {
+        case "valid": L("valid@signature")
+        case "revoked": L("revoked@signature")
+        case "voided": L("voided@signature")
+        case "pending": L("waiting for the signature@signature")
+        default: L("not signed@signature")
+        }
+    }
+
+    /// "Version 1, signed by Dra. Loribeth on 6 Oct 2026: valid" or "Corrected and signed by Dra.
+    /// Loribeth on 9 Nov 2026 (version 2): valid".
+    static func versionLine(_ entry: RecordsVersionEntry) -> String {
+        let who = entry.signerName?.nonEmpty ?? L("someone on the team")
+        let day = fullDay(entry.signedAt)
+        let status = versionStatus(entry.status)
+        return entry.version <= 1
+            ? LF("Version %1$d, signed by %2$@ on %3$@: %4$@", entry.version, who, day, status)
+            : LF("Corrected and signed by %1$@ on %2$@ (version %3$d): %4$@", who, day, entry.version, status)
+    }
+
+    /// "Dose: 1 tablet → ½ tablet".
+    static func changeLine(_ change: RecordsVersionChange) -> String {
+        let before = change.before?.nonEmpty ?? "—"
+        let after = change.after?.nonEmpty ?? "—"
+        return "\(change.label?.nonEmpty ?? change.field): \(before) → \(after)"
+    }
+
+    /// The honest note for a signature whose version was not kept (records signed before 9 Nov 2026).
+    static var notKeptNote: String {
+        L("This signature covers a version of the record that was not kept: the record was corrected after signing without a new signature, before corrections were signed.")
     }
 
     static func clinicalStateLabel(_ state: String) -> String {

@@ -305,7 +305,7 @@
 "Save record" = "Guardar registro";
 "Choose the pet, the kind of record, and write it down." = "Elige a la mascota y el tipo de registro, y escríbelo.";
 "Change what is needed. It stays a draft until it is signed." = "Cambia lo que haga falta. Sigue siendo borrador hasta que se firme.";
-"Change what is needed. A signed record keeps a mark that it was corrected." = "Cambia lo que haga falta. Un registro firmado queda marcado como corregido.";
+"Change what is needed. You sign the correction, and every signed version stays." = "Cambia lo que haga falta. Firmas la corrección y cada versión firmada se conserva.";
 "Step %d of %d" = "Paso %d de %d";
 "Client + pet" = "Cliente y mascota";
 "Find client" = "Buscar cliente";
@@ -547,3 +547,37 @@
 "Only this pet" = "Solo esta mascota";
 "View" = "Vista";
 "Keep it" = "Conservarlo";
+
+/* Signed corrections (paw-miaw-backend cce7bbd, 9 Nov 2026) */
+"Save and sign the correction" = "Guardar y firmar la corrección";
+"Your signature goes on the new version, and the family sees what changed." = "Tu firma queda en la nueva versión y la familia verá qué cambió.";
+"Your signature goes on the new version." = "Tu firma queda en la nueva versión.";
+"Correction signed: version %d." = "Corrección firmada: versión %d.";
+"Change it to “%@”?" = "¿Cambiarlo a «%@»?";
+"%@ is signed: the change is a correction you sign now." = "%@ está firmado: el cambio es una corrección que firmas ahora.";
+"Corrected and signed %1$@ (version %2$d). The family sees this version." = "Corregido y firmado el %1$@ (versión %2$d). La familia ve esta versión.";
+"Corrected and signed %1$@ (version %2$d)." = "Corregido y firmado el %1$@ (versión %2$d).";
+"See the signed versions" = "Ver las versiones firmadas";
+"version %d" = "versión %d";
+"Version %d" = "Versión %d";
+"Signed versions" = "Versiones firmadas";
+"Each signed version stays, with its own signature. Everyone reads the latest." = "Cada versión firmada se conserva con su propia firma. Todos ven la más reciente.";
+"No signature yet." = "Aún sin firma.";
+"The signed versions could not be loaded." = "No se pudieron cargar las versiones firmadas.";
+"Version %1$d, signed by %2$@ on %3$@: %4$@" = "Versión %1$d, firmada por %2$@ el %3$@: %4$@";
+"Corrected and signed by %1$@ on %2$@ (version %3$d): %4$@" = "Corregida y firmada por %1$@ el %2$@ (versión %3$d): %4$@";
+"valid@signature" = "válida";
+"revoked@signature" = "revocada";
+"voided@signature" = "anulada";
+"waiting for the signature@signature" = "pendiente de firma";
+"not signed@signature" = "sin firmar";
+"This signature covers a version of the record that was not kept: the record was corrected after signing without a new signature, before corrections were signed." = "Esta firma cubre una versión del registro que no se conservó: el registro se corrigió después de firmarse sin una nueva firma, antes de que las correcciones se firmaran.";
+"Showing version %d" = "Mostrando la versión %d";
+"See version %d" = "Ver la versión %d";
+"Verify the signature" = "Verificar la firma";
+"Opens the verify page of version %d" = "Abre la página de verificación de la versión %d";
+"Signed by %1$@ on %2$@" = "Firmada por %1$@ el %2$@";
+"This version could not be loaded." = "No se pudo cargar esta versión.";
+"This is the version everyone reads." = "Esta es la versión que todos ven.";
+"An earlier version, as it was signed. Everyone reads version %d." = "Una versión anterior, tal como se firmó. Todos ven la versión %d.";
+"As signed" = "Tal como se firmó";

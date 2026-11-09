@@ -161,3 +161,8 @@ business screen opens goes through these.
 - `ConfirmSheet(…, cancelTitle:, accent: (.pink default), icon: ("triangle-alert" default), confirmIcon:, confirmWord:, confirmHint:)` —
   the web's `ProviderConfirmSheet`: pink header with the triangle, the question under the title, the sheet's own Cancel words
   ("Keep it", "Not now"), a word to type before a dangerous action. A plain confirm fits itself (title + buttons only).
+
+## Added 2026-11-09 (signed corrections)
+- `ProviderModal(…, primaryNote: String?)` / `ConfirmSheet(…, confirmNote:)` — one line under the primary action saying what it
+  does ("Tu firma queda en la nueva versión y la familia verá qué cambió." under "Guardar y firmar la corrección"). With a note the
+  footer stacks (the action on top, its line, then Cancel), so a long action reads in full instead of shrinking to half a row.
