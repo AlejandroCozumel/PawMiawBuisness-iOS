@@ -270,6 +270,145 @@ struct InboxOlfatoLink: Decodable, Hashable {
     }
 }
 
+/// A chart entry an answer cites ("Fuentes"; paw-miaw-backend provider-olfato.schemas.ts `SourceSchema`,
+/// web olfato-business/business-sources.ts): its title is already in the reply's language, and its link
+/// opens the screen it is on, as "Ver en …" does. A link that is not to one of the provider's own
+/// screens leaves the chip as plain words.
+struct InboxOlfatoSource: Hashable, Identifiable {
+    let kind: String
+    let id: String
+    let petId: String
+    let title: String
+    /// The day it is about, "yyyy-MM-dd".
+    let date: String?
+    /// A document's page.
+    let page: Int?
+    let link: InboxOlfatoLink?
+
+    /// kind + id + page: the same entry twice is shown once.
+    var key: String { "\(kind):\(id):\(page.map(String.init) ?? "")" }
+
+    /// The icon of its kind, as on the web (a newer kind: the record's). Lucide names, drawn by `Glyph`;
+    /// the SF Symbol each stands for is in the comment.
+    var icon: String {
+        switch kind {
+        case "visit": "stethoscope"                  // stethoscope
+        case "prescription": "pill"                  // pills.fill
+        case "document": "file-search"               // doc.text.magnifyingglass
+        case "hospitalization": "hospital"           // bed.double.fill
+        case "hospital_order": "clipboard-list"
+        case "administration": "syringe"
+        case "hospital_note": "notebook-pen"
+        case "hospital_round": "bed-double"          // bed.double.fill
+        case "vital": "activity"                     // waveform.path.ecg
+        case "follow_up": "calendar-clock"           // calendar.badge.clock
+        case "weight", "family_weight": "scale"      // scalemass.fill
+        case "stay": "house"                         // house.fill
+        case "care_profile": "heart-handshake"       // heart.text.square.fill
+        case "patient": "paw-print"                  // pawprint.fill
+        default: "file-text"                         // clinic_record, family_record: doc.text.fill
+        }
+    }
+
+    private static let dayPattern = "^\\d{4}-\\d{2}-\\d{2}$"
+    private static let utc = TimeZone(identifier: "UTC")!
+
+    /// "14 mar" / "Mar 14", with the year when it is not this one, in the reply's language (web `businessSourceDate`).
+    func day(in language: InboxOlfatoLanguage, now: Date = Date()) -> String? {
+        guard let date else { return nil }
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.timeZone = Self.utc
+        parser.dateFormat = "yyyy-MM-dd"
+        parser.isLenient = false
+        guard let day = parser.date(from: date) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = Self.utc
+        let sameYear = calendar.component(.year, from: day) == Calendar.current.component(.year, from: now)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: language == .es ? "es_MX" : "en_US")
+        formatter.timeZone = Self.utc
+        formatter.setLocalizedDateFormatFromTemplate(sameYear ? "dMMM" : "dMMMyyyy")
+        return formatter.string(from: day).replacingOccurrences(of: ".", with: "")
+    }
+
+    /// The small words after the title: "14 mar 2025 · pág. 3".
+    func meta(in language: InboxOlfatoLanguage, now: Date = Date()) -> String? {
+        let parts = [day(in: language, now: now), page.map { language.format("p. %d@source", $0) }].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// What VoiceOver reads: "Fuente: Control renal, 14 mar 2025, página 3".
+    func spoken(in language: InboxOlfatoLanguage, now: Date = Date()) -> String {
+        let parts = [title, day(in: language, now: now), page.map { language.format("page %d@source", $0) }].compactMap { $0 }
+        return language.format("Source: %@", parts.joined(separator: ", "))
+    }
+
+    /// A reply's sources as the server sent them (web `readBusinessSources`): an entry without a kind,
+    /// id or title is left out, the same one twice is shown once.
+    static func list(_ raw: [InboxOlfatoLooseSource]) -> [InboxOlfatoSource] {
+        var seen = Set<String>()
+        var sources: [InboxOlfatoSource] = []
+        for item in raw {
+            guard let kind = item.kind?.trimmingCharacters(in: .whitespacesAndNewlines), !kind.isEmpty,
+                  let id = item.id?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty,
+                  let title = item.title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty else { continue }
+            let date = item.date.flatMap { $0.range(of: dayPattern, options: .regularExpression) != nil ? $0 : nil }
+            let page = item.page.flatMap { $0 > 0 ? $0 : nil }
+            let source = InboxOlfatoSource(kind: kind, id: id, petId: item.petId ?? "", title: title, date: date, page: page, link: item.link)
+            guard seen.insert(source.key).inserted else { continue }
+            sources.append(source)
+        }
+        return sources
+    }
+}
+
+/// One entry of `sources` read field by field: a field that can't be read is nil, never the message's failure.
+struct InboxOlfatoLooseSource: Decodable {
+    let kind: String?
+    let id: String?
+    let petId: String?
+    let title: String?
+    let date: String?
+    let page: Int?
+    let link: InboxOlfatoLink?
+
+    private enum Keys: String, CodingKey { case kind, id, petId, title, date, page, link }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: Keys.self)
+        kind = try? container.decodeIfPresent(String.self, forKey: .kind)
+        id = try? container.decodeIfPresent(String.self, forKey: .id)
+        petId = try? container.decodeIfPresent(String.self, forKey: .petId)
+        title = try? container.decodeIfPresent(String.self, forKey: .title)
+        date = try? container.decodeIfPresent(String.self, forKey: .date)
+        page = try? container.decodeIfPresent(Int.self, forKey: .page)
+        link = try? container.decodeIfPresent(InboxOlfatoLink.self, forKey: .link)
+    }
+}
+
+/// A message's `sources`, read entry by entry so one bad entry never drops the message; anything that
+/// is not a list is no sources (an older server sends none: the row's field is then nil).
+struct InboxOlfatoSourceList: Decodable {
+    let items: [InboxOlfatoSource]
+
+    init(from decoder: Decoder) throws {
+        guard var container = try? decoder.unkeyedContainer() else {
+            items = []
+            return
+        }
+        var raw: [InboxOlfatoLooseSource] = []
+        while !container.isAtEnd {
+            if let item = try? container.decode(InboxOlfatoLooseSource.self) {
+                raw.append(item)
+            } else if (try? container.decode(JSONValue.self)) == nil {
+                break // not an object, and not readable at all: stop rather than loop
+            }
+        }
+        items = InboxOlfatoSource.list(raw)
+    }
+}
+
 struct InboxOlfatoFeedback: Decodable, Hashable {
     let rating: String?
     let reason: String?
@@ -286,6 +425,8 @@ struct InboxOlfatoMessageRow: Decodable {
     let clientMessageId: String?
     let tools: [InboxOlfatoTool]?
     let links: [InboxOlfatoLink]?
+    /// "Fuentes"; an older server sends none.
+    let sources: InboxOlfatoSourceList?
     let feedback: InboxOlfatoFeedback?
 }
 
@@ -308,6 +449,8 @@ struct InboxOlfatoMessage: Identifiable, Equatable {
     var feedback: InboxOlfatoFeedback?
     var tools: [InboxOlfatoTool] = []
     var links: [InboxOlfatoLink] = []
+    /// The chart entries the answer cites ("Fuentes"), shown under a finished reply.
+    var sources: [InboxOlfatoSource] = []
     var seq: Int?
     var local = false
     var clientMessageId: String?
@@ -339,6 +482,7 @@ struct InboxOlfatoMessage: Identifiable, Equatable {
             feedback = row.feedback
             tools = row.tools ?? []
             links = row.links ?? []
+            sources = row.sources?.items ?? []
         }
     }
 

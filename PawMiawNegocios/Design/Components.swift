@@ -275,8 +275,10 @@ struct Chip: View {
     /// The triage badge: a 1 pt ring of the tone, extrabold uppercase, tracked.
     var ring: Bool = false
     var size: Size = .small
+    /// Faint words after the text (a source's day and page). They stay whole; the text truncates first.
+    var detail: String? = nil
 
-    init(text: String, tone: Tone = .muted, icon: String? = nil, pending: Bool = false, dot: Color? = nil, count: Int? = nil, percent: Double? = nil, ink: Color? = nil, iconInk: AnyShapeStyle? = nil, iconSize: CGFloat? = nil, weight: Font.Weight = .bold, border: Double? = nil, outlined: Bool = false, ring: Bool = false, size: Size = .small) {
+    init(text: String, tone: Tone = .muted, icon: String? = nil, pending: Bool = false, dot: Color? = nil, count: Int? = nil, percent: Double? = nil, ink: Color? = nil, iconInk: AnyShapeStyle? = nil, iconSize: CGFloat? = nil, weight: Font.Weight = .bold, border: Double? = nil, outlined: Bool = false, ring: Bool = false, size: Size = .small, detail: String? = nil) {
         self.text = text
         self.tone = tone
         self.icon = icon
@@ -292,6 +294,7 @@ struct Chip: View {
         self.outlined = outlined
         self.ring = ring
         self.size = size
+        self.detail = detail
     }
 
     /// A chip of a status or hue colour (`.custom(color)`).
@@ -316,6 +319,14 @@ struct Chip: View {
                     .modifier(ChipIconInk(color: iconInk))
             }
             Text(ring ? text.uppercased() : text).lineLimit(1)
+            if let detail {
+                Text(detail)
+                    .font(.brandText(fontSize, weight: .semibold))
+                    .foregroundStyle(Theme.inkSoft)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .layoutPriority(1)
+            }
             if let count { Text("\(count)").monospacedDigit() }
         }
         .font(.brandText(fontSize, weight: ring ? .heavy : weight))

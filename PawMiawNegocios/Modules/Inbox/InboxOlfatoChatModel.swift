@@ -310,6 +310,7 @@ final class InboxOlfatoChatModel: ObservableObject {
                         serverReply.status = .thinking
                         serverReply.tools = []
                         serverReply.links = []
+                        serverReply.sources = []
                         let fromId = replyId
                         replyId = serverReply.id
                         // The server's rows take the place of what stood for them; a reply answered again leaves.
@@ -418,6 +419,7 @@ final class InboxOlfatoChatModel: ObservableObject {
                 message.errorData = [:]
                 message.content = ""
                 message.tools = []
+                message.sources = []
             }
             let exists = chat != nil
             let replyId = last.id

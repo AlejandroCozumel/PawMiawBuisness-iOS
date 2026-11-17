@@ -256,3 +256,10 @@
 "Choose what was wrong with the reply." = "Elige qué estuvo mal en la respuesta.";
 "Saving…" = "Guardando…";
 "Send" = "Enviar";
+
+/* Olfato AI: "Fuentes" under a reply. */
+"Sources" = "Fuentes";
+"Source: %@" = "Fuente: %@";
+"Show %d more sources" = "Mostrar %d fuentes más";
+"p. %d@source" = "pág. %d";
+"page %d@source" = "página %d";

@@ -570,6 +570,9 @@ struct InboxOlfatoReply: View {
                 }
             }
         }
+        if (message.status == .done || message.status == .stopped) && !message.sources.isEmpty {
+            InboxOlfatoSources(sources: message.sources, language: language)
+        }
         HStack(spacing: 6) {
             if !message.content.isEmpty {
                 IconCircleButton(systemImage: copied ? "check" : "copy", label: L("Copy reply")) {
@@ -653,6 +656,75 @@ struct InboxOlfatoReply: View {
                 Toast.error(L("It could not be saved. Try again."))
             }
         }
+    }
+}
+
+/// "Fuentes" under a finished reply (web olfato-business sources pills): the chart entries it cites, each a
+/// chip with its kind's icon, its title on one line and its day (and a document's page) in faint words.
+/// Four show; "+N" shows the rest. A chip opens its screen as "Ver en …" does; one whose link this app
+/// can't open is words only. The header, the days and what VoiceOver reads follow the reply's language.
+struct InboxOlfatoSources: View {
+    let sources: [InboxOlfatoSource]
+    let language: InboxOlfatoLanguage
+
+    @State private var expanded = false
+    /// The widest a chip grows; a longer title truncates (and no chip is wider than the reply).
+    @ScaledMetric(relativeTo: .body) private var widest: CGFloat = 260
+
+    private static let shownFirst = 4
+
+    private var shown: [InboxOlfatoSource] { expanded ? sources : Array(sources.prefix(Self.shownFirst)) }
+    private var hiddenCount: Int { expanded ? 0 : max(0, sources.count - Self.shownFirst) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Eyebrow(language.text("Sources"))
+                .accessibilityAddTraits(.isHeader)
+            FlowLayout(spacing: 6) {
+                ForEach(shown, id: \.key) { source in
+                    if let route = source.link?.route {
+                        NavigationLink(value: route) { chip(source, opens: true) }
+                            .buttonStyle(.plain)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(source.spoken(in: language))
+                            .accessibilityAddTraits(.isLink)
+                    } else {
+                        chip(source, opens: false)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(source.spoken(in: language))
+                    }
+                }
+                if hiddenCount > 0 {
+                    Button {
+                        withAnimation(.easeOut(duration: 0.2)) { expanded = true }
+                    } label: {
+                        Chip(text: "+\(hiddenCount)", tone: .custom(Theme.surface), percent: 100, ink: Theme.blue, border: 0, size: .large)
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(language.format("Show %d more sources", hiddenCount))
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// A white pill with a soft edge on the canvas; the icon is blue when the chip opens a screen.
+    private func chip(_ source: InboxOlfatoSource, opens: Bool) -> some View {
+        Chip(
+            text: source.title,
+            tone: .custom(Theme.surface),
+            icon: source.icon,
+            percent: 100,
+            ink: Theme.inkStrong,
+            iconInk: AnyShapeStyle(opens ? Theme.blue : Theme.inkSoft),
+            weight: .semibold,
+            border: 0,
+            size: .large,
+            detail: source.meta(in: language)
+        )
+        .frame(maxWidth: widest, alignment: .leading)
+        .contentShape(Capsule())
     }
 }
 

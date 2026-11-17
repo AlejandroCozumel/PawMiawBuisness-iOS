@@ -21,3 +21,5 @@
 "in %d min@notification" = "in %d min";
 "%d min@wait" = "%d min";
 "%d h@wait" = "%d h";
+"p. %d@source" = "p. %d";
+"page %d@source" = "page %d";
