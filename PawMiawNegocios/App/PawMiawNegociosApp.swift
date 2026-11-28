@@ -94,12 +94,17 @@ struct WorkspaceGate: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Theme.canvas.ignoresSafeArea())
             case .ready:
-                // As on the web: the plan first, then setup. A paused business opens no tools,
-                // only why and what to do (owners and admins may read it).
+                // As on the web: the plan first, then setup. A business that never paid shows
+                // whoever manages the plan the plans; a paused one opens no tools, only why and
+                // what to do (owners and admins may read it); once paid, the setup steps.
                 if let current = workspace.current, workspace.isLocked, !workspace.readOnly {
-                    WorkspacePausedView(workspace: current)
+                    if WorkspaceAccess.knowsAccess(current), WorkspaceAccess.reason(current) == "never_paid", WorkspaceAccess.managesPlan(current) {
+                        OnboardPlansScreen(workspace: current)
+                    } else {
+                        WorkspacePausedView(workspace: current)
+                    }
                 } else if let current = workspace.current, !workspace.isLocked, current.setupCompletedAt == nil {
-                    WorkspaceSetupView(workspace: current)
+                    OnboardSetupView(workspace: current)
                 } else {
                     AppShell()
                 }
@@ -123,42 +128,6 @@ struct WorkspaceGate: View {
     }
 }
 
-/// The whole workspace while its setup isn't done (web: the shell shows
-/// `ProviderActivationPanel` in place of every page). Setup is on the web.
-struct WorkspaceSetupView: View {
-    let workspace: ProviderWorkspace
-    @EnvironmentObject private var store: Workspace
-    @EnvironmentObject private var session: SessionStore
-    @Environment(\.openURL) private var openURL
-
-    var body: some View {
-        PageScroll(refresh: { await store.load() }) {
-            Image("Wordmark").resizable().scaledToFit().frame(height: 28).frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-            Card(padding: 20) {
-                HStack(spacing: 12) {
-                    IconBadge(icon: "wrench", accent: Theme.blue, size: 44)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L("Finish setting up your workspace"))
-                            .font(.brandHeading(22, relativeTo: .title2)).foregroundStyle(Theme.inkStrong)
-                        Text(workspace.name).font(.brandText(14, weight: .medium)).foregroundStyle(Theme.inkSoft)
-                    }
-                }
-                Text(L("Your business details, hours and services are set up on the web. Home opens here once they are done."))
-                    .font(.brandText(15)).foregroundStyle(Theme.inkSoft)
-                PMButton(L("Open setup on the web"), systemImage: "external-link", fullWidth: true) {
-                    openURL(APIConfig.webOrigin.appendingPathComponent("provider"))
-                }
-                PMButton(L("I already did: check again"), variant: .outline, fullWidth: true) { Task { await store.load() } }
-            }
-            if store.workspaces.count > 1 {
-                PMButton(L("Choose another business"), systemImage: "arrow-left-right", variant: .outline, fullWidth: true) { store.leaveToChooser() }
-            }
-            PMButton(L("Sign out"), systemImage: "log-out", variant: .outline, fullWidth: true) { Task { await session.signOut() } }
-        }
-    }
-}
-
 /// A business its plan paused (PawMiawIos docs/provider-plan-lifecycle-audit.md §3.2):
 /// whoever manages the plan reads what happened and the way to reopen it (paid on the
 /// web, or Stripe's page for the bill owed); owners and admins may read it meanwhile;
@@ -171,6 +140,7 @@ struct WorkspacePausedView: View {
     @State private var paying = false
     @State private var checking = false
     @State private var ownerName: String?
+    @State private var choosingPlan = false
 
     private var manages: Bool { WorkspaceAccess.managesPlan(workspace) }
     private var reason: String? { WorkspaceAccess.reason(workspace) }
@@ -213,6 +183,9 @@ struct WorkspacePausedView: View {
             PMButton(L("Sign out"), systemImage: "log-out", variant: .outline, fullWidth: true) { Task { await session.signOut() } }
         }
         .task(id: workspace.clinicId) { await loadOwner() }
+        .sheet(isPresented: $choosingPlan) {
+            OnboardPlansScreen(workspace: workspace) { choosingPlan = false }
+        }
     }
 
     /// The locked screen from before `access` (an older server).
@@ -234,10 +207,9 @@ struct WorkspacePausedView: View {
                 paying = true
                 Task { await WorkspaceAccess.payNow(openURL); paying = false }
             }
-        } else if reason == "never_paid" {
-            PMButton(L("Open the plan on the web"), systemImage: "external-link", fullWidth: true) { openURL(WorkspaceAccess.billingURL) }
         } else {
-            PMButton(L("Choose a plan"), systemImage: "external-link", fullWidth: true) { openURL(WorkspaceAccess.billingURL) }
+            // The plans, in the app (OnboardPlansScreen).
+            PMButton(L("Choose a plan"), systemImage: "sparkles", fullWidth: true) { choosingPlan = true }
         }
     }
 

@@ -9,8 +9,9 @@
 //  docs/provider-plan-lifecycle-audit.md §3.2 and §6). A server from before
 //  `access` gets the old reading of `billingStatus` instead.
 //
-//  Plans are paid on the web (Stripe): the app opens the web's Subscription
-//  page, or Stripe's page for the bill that is owed ("Pay now").
+//  Plans are chosen in the app (OnboardPlansScreen; the purchase itself is the
+//  web's checkout for now, PlanPurchase); "Pay now" opens Stripe's page for the
+//  bill that is owed, and changing a running plan is the web's Subscription page.
 //
 
 import SwiftUI
@@ -164,7 +165,7 @@ enum WorkspaceAccess {
         case "refunded":
             return (L("Your plan was refunded"), LF("Choose a plan to reopen %@.", w.name))
         default:
-            return (L("Start your 14-day trial"), L("Provider tools are paused until billing is connected. Plans are chosen on the web."))
+            return (L("Start your 14-day trial"), L("Pick a plan and add a card; nothing is charged for 14 days. Then set up your business details and hours."))
         }
     }
 
@@ -203,6 +204,7 @@ struct WorkspaceReadOnlyStrip: View {
     @EnvironmentObject private var workspace: Workspace
     @Environment(\.openURL) private var openURL
     @State private var paying = false
+    @State private var choosingPlan = false
 
     var body: some View {
         if workspace.readOnly, let current = workspace.current {
@@ -228,10 +230,13 @@ struct WorkspaceReadOnlyStrip: View {
                             paying = true
                             Task { await WorkspaceAccess.payNow(openURL); paying = false }
                         } else {
-                            openURL(WorkspaceAccess.billingURL)
+                            choosingPlan = true
                         }
                     }
                     .fixedSize()
+                    .sheet(isPresented: $choosingPlan) {
+                        OnboardPlansScreen(workspace: current) { choosingPlan = false }
+                    }
                 }
             }
             .padding(.horizontal, 16)

@@ -67,8 +67,10 @@ Status: ⬜ not started · 🟡 partial (works, more of the web to port; see the
   unless `private`/`fileprivate`.
 - **Out of scope** (left for the owner): push notifications, RevenueCat, env files and
   secrets. In-app purchase of the business plan is not offered (the backend answers 503 for
-  Apple/Google provider purchases): plans are bought on the web through Stripe; the app reads
-  the plan state and opens the web.
+  Apple/Google provider purchases): the plans screen is in the app (`Onboarding/PlansScreen.swift`,
+  placeholder prices in `Workspace/PlanCatalog.swift`) and its button opens the web's Stripe checkout
+  through `PlanPurchase.start` (the one place StoreKit/RevenueCat goes later). Setup's four steps
+  are native (`Onboarding/Setup*.swift`).
 
 ### Build (never boot a simulator)
 ```bash

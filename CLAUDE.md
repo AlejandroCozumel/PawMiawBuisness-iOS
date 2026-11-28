@@ -21,4 +21,4 @@ native SwiftUI app. Read `PORTING.md` first: its conventions are the owner's sta
 
 ## Left for the owner
 - Push notifications (APNs entitlement, device registration), RevenueCat, env files, Apple/Google
-  sign-in client ids. Plans are bought on the web (Stripe); the app only reads the plan.
+  sign-in client ids. The plans are shown in the app (`Onboarding/PlansScreen.swift`, placeholder prices in `Workspace/PlanCatalog.swift`), but the purchase is still the web's Stripe checkout (`PlanPurchase.start`, a StoreKit/RevenueCat TODO). Setup's four steps run natively (`Onboarding/Setup*.swift`).
