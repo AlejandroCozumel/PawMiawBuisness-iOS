@@ -33,6 +33,7 @@ struct StaffMemberScreen: View {
     @State private var accessOpen = false
     @State private var suspendOpen = false
     @State private var removeOpen = false
+    @State private var makeOwnerOpen = false
     @State private var reactivating = false
     @State private var removed = false
     /// "See them in the Schedule" from a sheet: the sheet closes, then the Schedule opens with this person.
@@ -183,6 +184,8 @@ struct StaffMemberScreen: View {
         // Nobody changes their own access, the owner's, or — until they are back — a suspended person's.
         let canEditAccess = canEdit && !isOwner && !member.isMe && !suspended
         let canPause = canRemove && !member.isMe && !isOwner
+        // Only the owner hands the business over, and only to an active admin (the server's rule).
+        let canHandOver = workspace.role == .owner && member.roleKey == "admin" && !member.isMe && !suspended
         let defaults = TeamPermissions.roleDefaults(roles, member.roleKey)
         let waitingAccess = suspended ? defaults.map { TeamPermissions.effective(defaults: $0, allow: member.allow, deny: member.deny) } : nil
         let wouldTakeVisits = suspended ? (waitingAccess?.contains(Permission.appointmentsComplete.rawValue) ?? false) : member.takesVisits
@@ -252,8 +255,8 @@ struct StaffMemberScreen: View {
                     TeamMemberOlfatoCard(memberId: member.id, isSelf: member.isMe, name: member.shownName, seesTeam: TeamOlfatoAccess.seesTeam(workspace))
                 }
 
-                if canPause {
-                    onTheTeam(member, suspended: suspended)
+                if canPause || canHandOver {
+                    onTheTeam(member, suspended: suspended, canPause: canPause, canHandOver: canHandOver)
                 } else if member.isMe {
                     Text(isOwner ? L("This is you, the owner. The owner can’t be suspended, removed or changed to another role.") : L("This is you. To leave the workspace, ask the owner to remove you."))
                         .font(Theme.text(14)).foregroundStyle(Theme.inkSoft).padding(.horizontal, 4)
@@ -285,6 +288,16 @@ struct StaffMemberScreen: View {
                     L("They keep their seat on the plan."),
                 ])
                 bookedNotice(kind: "suspend")
+            }
+        }
+        .sheet(isPresented: $makeOwnerOpen) {
+            TeamMakeOwnerSheet(member: member, businessName: workspace.current?.name ?? "") { typed in
+                guard let clinicId else { return }
+                let _: EmptyResponse = try await API.post("/provider-workspaces/\(clinicId)/members/\(member.id)/make-owner", body: ["confirmName": typed])
+                Toast.show(LF("%@ is now the owner. You stay on as an admin.", member.shownName))
+                await Workspace.shared.refresh()
+                await load()
+                announceDataChanged()
             }
         }
         .sheet(isPresented: $removeOpen, onDismiss: { if removed { dismiss() } else { openScheduleIfAsked() } }) {
@@ -417,21 +430,29 @@ struct StaffMemberScreen: View {
         .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.mix(Theme.destructive, 40, with: Theme.borderSoft), lineWidth: 2))
     }
 
-    /// "En el equipo": suspend or remove (web: the card with the coral edge).
-    private func onTheTeam(_ member: TeamMember, suspended: Bool) -> some View {
+    /// "En el equipo": hand the business over, suspend or remove (web: the card with the coral edge).
+    private func onTheTeam(_ member: TeamMember, suspended: Bool, canPause: Bool, canHandOver: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(L("On the team")).font(.brandHeading(20, relativeTo: .title3)).foregroundStyle(Theme.inkStrong)
                 .padding(.horizontal, 16).padding(.vertical, 14)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .overlay(alignment: .bottom) { RowDivider() }
-            if !suspended {
-                teamAction(L("Suspend access"), L("For a leave or while something is sorted out. They can’t get in; nothing is erased, and you give it back with one tap.")) {
-                    PMButton(L("Suspend"), systemImage: "circle-pause", variant: .outline, size: .compact) { suspendOpen = true }
+            if canHandOver {
+                teamAction(L("Make owner"), LF("%@ becomes the owner: the plan, the billing and the whole team. You stay on as an admin.", member.shownName)) {
+                    PMButton(L("Make owner"), systemImage: "crown", variant: .outline, size: .compact) { makeOwnerOpen = true }
                 }
-                RowDivider()
+                if canPause { RowDivider() }
             }
-            teamAction(L("Remove from the team"), L("For someone who no longer works here. They lose access right away; you can invite them again later.")) {
-                PMButton(L("Remove"), systemImage: "user-minus", variant: .destructive, size: .compact) { removeOpen = true }
+            if canPause {
+                if !suspended {
+                    teamAction(L("Suspend access"), L("For a leave or while something is sorted out. They can’t get in; nothing is erased, and you give it back with one tap.")) {
+                        PMButton(L("Suspend"), systemImage: "circle-pause", variant: .outline, size: .compact) { suspendOpen = true }
+                    }
+                    RowDivider()
+                }
+                teamAction(L("Remove from the team"), L("For someone who no longer works here. They lose access right away; you can invite them again later.")) {
+                    PMButton(L("Remove"), systemImage: "user-minus", variant: .destructive, size: .compact) { removeOpen = true }
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -452,5 +473,66 @@ struct StaffMemberScreen: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Handing the business to an admin (POST …/make-owner): the owner types the business's
+/// name before it unlocks, as deleting does. The server's own sentence shows when it refuses
+/// (`confirm_name`, `admin_required`).
+private struct TeamMakeOwnerSheet: View {
+    let member: TeamMember
+    let businessName: String
+    let action: (String) async throws -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var typed = ""
+    @State private var working = false
+    @State private var refusal: String?
+
+    private var matches: Bool {
+        let name = businessName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return !name.isEmpty && typed.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == name
+    }
+
+    var body: some View {
+        ProviderModal(title: LF("Make %@ the owner?", member.shownName),
+                      subtitle: L("Only one person owns the business. This can’t be undone from your side: only the new owner can hand it back."),
+                      systemImage: "crown", accent: .pink, isDirty: !typed.isEmpty,
+                      primaryTitle: L("Make owner"), primaryVariant: .destructive, isWorking: working,
+                      cancelTitle: L("Keep it as it is"), primaryIcon: "crown", primaryDisabled: !matches) {
+            working = true
+            refusal = nil
+            Task {
+                defer { working = false }
+                do {
+                    try await action(typed.trimmingCharacters(in: .whitespacesAndNewlines))
+                    dismiss()
+                } catch let error as APIError where error.status == 400 || error.status == 409 || error.status == 403 {
+                    refusal = error.message
+                } catch {
+                    Toast.error(error)
+                }
+            }
+        } content: {
+            TeamPersonLine(name: member.shownName, image: member.image, detail: [TeamRole.label(member.role), member.email].compactMap { $0?.nonEmpty }.joined(separator: " · "))
+            TeamConsequences(lines: [
+                LF("%@ becomes the owner: the plan, the billing and the whole team.", member.shownName),
+                L("You stay on the team as an admin."),
+                L("Receipts and Stripe’s emails go to the new owner."),
+                L("You are both told, and it is kept in the history."),
+            ])
+            VStack(alignment: .leading, spacing: 8) {
+                Text(LF("Type %@ to confirm", businessName)).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
+                TextField(businessName, text: $typed)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .fieldChrome()
+                    .onChange(of: typed) { _, _ in refusal = nil }
+                if let refusal {
+                    Text(refusal).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.destructive)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

@@ -24,6 +24,8 @@ struct AppShell: View {
                 PhoneShell()
             }
         }
+        // A paused business an owner or admin reads: the strip stays across every page.
+        .safeAreaInset(edge: .top, spacing: 0) { WorkspaceReadOnlyStrip() }
         .environmentObject(badges)
         .task(id: workspace.scopeVersion) {
             while !Task.isCancelled {

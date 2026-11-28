@@ -73,6 +73,7 @@ struct SplashView: View {
 struct WorkspaceGate: View {
     @EnvironmentObject private var workspace: Workspace
     @EnvironmentObject private var session: SessionStore
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
@@ -91,27 +92,32 @@ struct WorkspaceGate: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Theme.canvas.ignoresSafeArea())
             case .ready:
-                if let current = workspace.current, current.setupCompletedAt == nil || !HomeAccess.canUse(current) {
-                    // As on the web: a business whose setup or plan isn't done opens no tools, only what to do next.
-                    WorkspaceLockedView(workspace: current)
+                // As on the web: the plan first, then setup. A paused business opens no tools,
+                // only why and what to do (owners and admins may read it).
+                if let current = workspace.current, workspace.isLocked, !workspace.readOnly {
+                    WorkspacePausedView(workspace: current)
+                } else if let current = workspace.current, !workspace.isLocked, current.setupCompletedAt == nil {
+                    WorkspaceSetupView(workspace: current)
                 } else {
                     AppShell()
                 }
             }
         }
         .task { if workspace.phase == .idle { await workspace.load() } }
+        // A plan can pause or reopen while the app was away: look again on coming back.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, workspace.phase == .ready { Task { await workspace.refresh() } }
+        }
     }
 }
 
-/// The whole workspace while its setup or plan isn't done (web: the shell shows
-/// `ProviderActivationPanel` in place of every page). Plans and setup are on the web.
-struct WorkspaceLockedView: View {
+/// The whole workspace while its setup isn't done (web: the shell shows
+/// `ProviderActivationPanel` in place of every page). Setup is on the web.
+struct WorkspaceSetupView: View {
     let workspace: ProviderWorkspace
     @EnvironmentObject private var store: Workspace
     @EnvironmentObject private var session: SessionStore
     @Environment(\.openURL) private var openURL
-
-    private var needsSetup: Bool { workspace.setupCompletedAt == nil }
 
     var body: some View {
         PageScroll(refresh: { await store.load() }) {
@@ -119,19 +125,17 @@ struct WorkspaceLockedView: View {
                 .padding(.vertical, 8)
             Card(padding: 20) {
                 HStack(spacing: 12) {
-                    IconBadge(icon: needsSetup ? "wrench" : "lock", accent: Theme.blue, size: 44)
+                    IconBadge(icon: "wrench", accent: Theme.blue, size: 44)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(needsSetup ? L("Finish setting up your workspace") : HomeAccess.lockedTitle(workspace))
+                        Text(L("Finish setting up your workspace"))
                             .font(.brandHeading(22, relativeTo: .title2)).foregroundStyle(Theme.inkStrong)
                         Text(workspace.name).font(.brandText(14, weight: .medium)).foregroundStyle(Theme.inkSoft)
                     }
                 }
-                Text(needsSetup
-                     ? L("Your business details, hours and services are set up on the web. Home opens here once they are done.")
-                     : L("Provider tools are paused until billing is connected. Plans are chosen on the web."))
+                Text(L("Your business details, hours and services are set up on the web. Home opens here once they are done."))
                     .font(.brandText(15)).foregroundStyle(Theme.inkSoft)
-                PMButton(needsSetup ? L("Open setup on the web") : L("Open the plan on the web"), systemImage: "external-link", fullWidth: true) {
-                    openURL(APIConfig.webOrigin.appendingPathComponent(needsSetup ? "provider" : "provider/billing"))
+                PMButton(L("Open setup on the web"), systemImage: "external-link", fullWidth: true) {
+                    openURL(APIConfig.webOrigin.appendingPathComponent("provider"))
                 }
                 PMButton(L("I already did: check again"), variant: .outline, fullWidth: true) { Task { await store.load() } }
             }
@@ -140,5 +144,81 @@ struct WorkspaceLockedView: View {
             }
             PMButton(L("Sign out"), systemImage: "log-out", variant: .outline, fullWidth: true) { Task { await session.signOut() } }
         }
+    }
+}
+
+/// A business its plan paused (PawMiawIos docs/provider-plan-lifecycle-audit.md §3.2):
+/// whoever manages the plan reads what happened and the way to reopen it (paid on the
+/// web, or Stripe's page for the bill owed); owners and admins may read it meanwhile;
+/// everyone else learns it is paused, that their work is saved, and who can fix it.
+struct WorkspacePausedView: View {
+    let workspace: ProviderWorkspace
+    @EnvironmentObject private var store: Workspace
+    @EnvironmentObject private var session: SessionStore
+    @Environment(\.openURL) private var openURL
+    @State private var paying = false
+    @State private var checking = false
+    @State private var ownerName: String?
+
+    private var manages: Bool { WorkspaceAccess.managesPlan(workspace) }
+    private var reason: String? { WorkspaceAccess.reason(workspace) }
+
+    var body: some View {
+        PageScroll(refresh: { await store.load() }) {
+            Image("Wordmark").resizable().scaledToFit().frame(height: 28).frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+            Card(padding: 20) {
+                let words = manages ? WorkspaceAccess.lockedWords(workspace) : memberWords
+                HStack(spacing: 12) {
+                    IconBadge(icon: manages && reason == "payment_failed" ? "credit-card" : "circle-pause", accent: manages && reason == "never_paid" ? Theme.blue : Theme.mango, size: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(words.title)
+                            .font(.brandHeading(22, relativeTo: .title2)).foregroundStyle(Theme.inkStrong)
+                        Text(workspace.name).font(.brandText(14, weight: .medium)).foregroundStyle(Theme.inkSoft)
+                    }
+                }
+                Text(words.text).font(.brandText(15)).foregroundStyle(Theme.inkSoft)
+                if manages { planButton }
+                PMButton(manages ? L("I already did: check again") : L("Check again"), variant: .outline, fullWidth: true, isWorking: checking) {
+                    checking = true
+                    Task { await store.load(); checking = false }
+                }
+                if WorkspaceAccess.mayReadWhileLocked(workspace) {
+                    PMButton(L("See it read-only"), systemImage: "eye", variant: .outline, fullWidth: true) { store.enterReadOnly() }
+                }
+            }
+            if store.workspaces.count > 1 {
+                PMButton(L("Choose another business"), systemImage: "arrow-left-right", variant: .outline, fullWidth: true) { store.leaveToChooser() }
+            }
+            PMButton(L("Sign out"), systemImage: "log-out", variant: .outline, fullWidth: true) { Task { await session.signOut() } }
+        }
+        .task(id: workspace.clinicId) { await loadOwner() }
+    }
+
+    /// For the team: paused, their work is saved, and who can fix it. Never "almost ready".
+    private var memberWords: (title: String, text: String) {
+        (LF("%@ is paused", workspace.name),
+         ownerName.map { LF("%1$@’s plan needs attention from %2$@. Your work is saved and comes back as soon as it’s resolved.", workspace.name, $0) }
+            ?? LF("%@’s plan needs attention from its owner. Your work is saved and comes back as soon as it’s resolved.", workspace.name))
+    }
+
+    @ViewBuilder private var planButton: some View {
+        if reason == "payment_failed" {
+            PMButton(L("Pay now"), systemImage: "credit-card", fullWidth: true, isWorking: paying) {
+                paying = true
+                Task { await WorkspaceAccess.payNow(openURL); paying = false }
+            }
+        } else if reason == "never_paid" {
+            PMButton(L("Open the plan on the web"), systemImage: "external-link", fullWidth: true) { openURL(WorkspaceAccess.billingURL) }
+        } else {
+            PMButton(L("Choose a plan"), systemImage: "external-link", fullWidth: true) { openURL(WorkspaceAccess.billingURL) }
+        }
+    }
+
+    /// The owner's name, when the person may read the team (an admin); others read "its owner".
+    private func loadOwner() async {
+        guard !manages, WorkspaceAccess.mayReadWhileLocked(workspace) else { return }
+        let members: [TeamMember]? = try? await API.get("/provider-workspaces/\(workspace.clinicId)/members")
+        ownerName = members?.first(where: { $0.roleKey == "owner" })?.shownName
     }
 }

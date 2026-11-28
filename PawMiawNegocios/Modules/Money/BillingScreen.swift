@@ -58,6 +58,7 @@ struct BillingScreen: View {
     @State private var members: Int?
     @State private var invitations: Int?
     @State private var switching: String?
+    @State private var paying = false
 
     private var current: ProviderWorkspace? { workspace.current }
     private var canView: Bool { (current?.canManagePlan ?? false) || workspace.moneyLevel >= .finances }
@@ -119,8 +120,22 @@ struct BillingScreen: View {
         let status = statusMeta(w.billingStatus)
         header(w, plan, status)
         if let notice = notice(w, plan) {
-            let act: (() -> Void)? = canManage && notice.action != nil ? { openWeb() } : nil
-            NoticeCard(tone: notice.tone, title: notice.title, message: notice.body, actionTitle: canManage ? notice.action : nil, action: act)
+            let act: (() -> Void)? = canManage && notice.action != nil ? {
+                if notice.payNow {
+                    paying = true
+                    Task { await WorkspaceAccess.payNow(openURL); paying = false }
+                } else {
+                    openWeb()
+                }
+            } : nil
+            NoticeCard(tone: notice.tone, title: notice.title, message: notice.body, actionTitle: canManage ? notice.action : nil,
+                       actionVariant: notice.payNow ? .primary : .outline, isWorking: notice.payNow && paying, action: act)
+        }
+        // A smaller plan booked for the end of the paid period.
+        if let pending = WorkspaceAccess.planName(w.planPending), let at = DateText.parse(w.planPendingAt) {
+            NoticeCard(tone: .info, title: LF("The plan changes to %1$@ on %2$@", pending, WorkspaceAccess.day(at)),
+                       message: L("Until then everything stays as it is. You can undo it on the web."), icon: "repeat",
+                       actionTitle: canManage ? L("Review@plan") : nil, action: canManage ? { openWeb() } : nil)
         }
         NoticeCard(tone: .info, title: L("Plans are chosen and paid on the web"),
                    message: canManage ? L("Change the plan, update the card or cancel on pawmiaw.com: Stripe’s secure page handles the payment.") : L("Only the workspace owner can change or cancel the plan. You can see everything here."))
@@ -578,9 +593,9 @@ struct BillingScreen: View {
         }
     }
 
+    /// As the web counts: the trial's last day reads "1 day left", never 0.
     private func trialHint(_ w: ProviderWorkspace) -> String? {
-        guard w.billingStatus == "trialing", let end = DateText.parse(w.trialEndsAt) else { return nil }
-        let days = max(0, DateText.calendar.dateComponents([.day], from: DateText.calendar.startOfDay(for: Date()), to: DateText.calendar.startOfDay(for: end)).day ?? 0)
+        guard let days = WorkspaceAccess.trialDaysLeft(w) else { return nil }
         return LP(days, "%d day left", "%d days left")
     }
 
@@ -632,23 +647,34 @@ struct BillingScreen: View {
         }
     }
 
-    private func notice(_ w: ProviderWorkspace, _ plan: CashPlanInfo?) -> (tone: NoticeCard.Tone, title: String, body: String, action: String?)? {
-        switch w.billingStatus {
-        case nil:
-            return (.info, L("This workspace has no plan yet"), canManage ? L("Choose a plan to open the provider tools. New workspaces start with a free trial.") : L("The workspace owner needs to choose a plan before the team can use the provider tools."), L("Choose a plan"))
-        case "trialing":
-            let endsAt = w.trialEndsAt ?? w.currentPeriodEndsAt
+    /// The notice when the plan needs someone, read from the server's `access` (WorkspaceAccess).
+    private func notice(_ w: ProviderWorkspace, _ plan: CashPlanInfo?) -> (tone: NoticeCard.Tone, title: String, body: String, action: String?, payNow: Bool)? {
+        let until = WorkspaceAccess.until(w)
+        switch WorkspaceAccess.phase(w) {
+        case "locked":
+            switch WorkspaceAccess.reason(w) {
+            case "never_paid":
+                return (.info, L("This workspace has no plan yet"), canManage ? L("Choose a plan to open the provider tools. New workspaces start with a free trial.") : L("The workspace owner needs to choose a plan before the team can use the provider tools."), L("Choose a plan"), false)
+            case "payment_failed":
+                let words = WorkspaceAccess.lockedWords(w)
+                return (.problem, words.title, canManage ? words.text : L("The business is paused until the workspace owner pays the plan. Nothing was deleted."), onStripe ? L("Pay now") : nil, onStripe)
+            default:
+                let words = WorkspaceAccess.lockedWords(w)
+                return (.warning, words.title, canManage ? words.text : L("Nothing was deleted. The workspace owner can choose a plan again to reopen the workspace for your team."), L("Choose a plan"), false)
+            }
+        case "trial":
+            let endsAt = until.map { DateText.iso($0) } ?? w.trialEndsAt ?? w.currentPeriodEndsAt
             return (.info, endsAt.map { LF("Free trial until %@", longDate($0)) } ?? L("Free trial"),
-                    byHand ? L("Nothing has been charged, and there is no card on file: our team set this plan up for you.") : store ? L("Nothing has been charged yet. When the trial ends the store charges the plan.") : L("Nothing has been charged yet."), nil)
-        case "grace_period", "past_due":
-            return (.warning, L("The last payment didn’t go through"), store ? L("Update the payment method in the store where the plan was bought so your team keeps access.") : canManage ? L("The workspace stays open while Stripe tries again. Update the card so your team keeps access.") : L("The workspace stays open while Stripe tries again. Ask the workspace owner to update the card."),
-                    onStripe ? L("Update card") : nil)
-        case "canceled", "expired":
-            let endsAt = w.currentPeriodEndsAt
-            let ended = (DateText.parse(endsAt) ?? .distantPast) <= Date() || w.billingStatus == "expired"
-            return (.warning, ended || endsAt == nil ? L("This plan has ended") : LF("Your plan ends on %@", longDate(endsAt)),
-                    ended ? L("Nothing was deleted. Choose a plan again to reopen the workspace for your team.") : canManage ? L("It won’t renew. Until then everything stays open; after that the workspace closes, and nothing is deleted. Changed your mind? Keep your plan and it renews as before.") : L("It won’t renew. Until then everything stays open; after that the workspace closes, and nothing is deleted. Only the workspace owner can keep the plan."),
-                    ended ? L("Choose a plan") : onStripe ? L("Keep my plan") : nil)
+                    byHand ? L("Nothing has been charged, and there is no card on file: our team set this plan up for you.") : store ? L("Nothing has been charged yet. When the trial ends the store charges the plan.") : L("Nothing has been charged yet."), nil, false)
+        case "payment_retrying":
+            let by = until.map { " " + LF("If it isn’t paid by %@, the workspace pauses.", WorkspaceAccess.day($0)) } ?? ""
+            return (.warning, L("The last payment didn’t go through"), (store ? L("Update the payment method in the store where the plan was bought so your team keeps access.") : canManage ? L("The workspace stays open while Stripe tries again. Update the card so your team keeps access.") : L("The workspace stays open while Stripe tries again. Ask the workspace owner to update the card.")) + by,
+                    onStripe ? L("Pay now") : nil, onStripe)
+        case "cancel_pending":
+            let endsAt = until.map { DateText.iso($0) } ?? w.currentPeriodEndsAt
+            return (.warning, endsAt.map { LF("Your plan ends on %@", longDate($0)) } ?? L("This plan has ended"),
+                    canManage ? L("It won’t renew. Until then everything stays open; after that the workspace closes, and nothing is deleted. Changed your mind? Keep your plan and it renews as before.") : L("It won’t renew. Until then everything stays open; after that the workspace closes, and nothing is deleted. Only the workspace owner can keep the plan."),
+                    onStripe ? L("Keep my plan") : nil, false)
         default:
             return nil
         }

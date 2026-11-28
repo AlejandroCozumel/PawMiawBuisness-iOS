@@ -35,6 +35,8 @@ struct APIError: LocalizedError, Equatable {
     var isOffline: Bool { status == 0 }
     /// Refused by the server (4xx): retrying the same request cannot work.
     var isRefusal: Bool { (400..<500).contains(status) }
+    /// Refused because the business's plan paused it (`code: "workspace_locked"`).
+    var isWorkspaceLocked: Bool { code == "workspace_locked" }
 
     static func offline() -> APIError {
         APIError(status: 0, message: L("You're offline. Check your connection and try again."), code: "offline", fields: [:])
@@ -230,7 +232,12 @@ enum API {
             if http.statusCode == 401, SessionToken.current != nil {
                 NotificationCenter.default.post(name: .pawMiawSessionMayHaveExpired, object: nil)
             }
-            throw errorFrom(data: data, status: http.statusCode)
+            let error = errorFrom(data: data, status: http.statusCode)
+            // The business's plan paused it: the workspace is read again, so the paused screen shows.
+            if error.isWorkspaceLocked {
+                NotificationCenter.default.post(name: .pawMiawWorkspaceLocked, object: nil)
+            }
+            throw error
         }
         return data
     }
@@ -269,7 +276,9 @@ enum API {
     static func errorFrom(data: Data, status: Int) -> APIError {
         let raw = try? decoder.decode(JSONValue.self, from: data)
         if let body = try? decoder.decode(ServerErrorBody.self, from: data) {
-            return APIError(status: status, message: body.error, code: body.code, fields: body.fields, body: raw)
+            // Paused by its plan: one plain sentence, never the server's raw refusal.
+            let message = body.code == "workspace_locked" ? L("This business is paused, so nothing can be changed until its plan is resolved.") : body.error
+            return APIError(status: status, message: message, code: body.code, fields: body.fields, body: raw)
         }
         let fallback: String
         switch status {

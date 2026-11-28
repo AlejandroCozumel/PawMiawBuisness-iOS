@@ -174,22 +174,23 @@ private struct HomeContent: View {
     var body: some View {
         PageScroll(maxWidth: 1180, refresh: { await refresh() }) {
             if let current {
-                if current.setupCompletedAt == nil {
+                // The plan first, then setup (the gate shows the paused screen; a read-only owner or admin sees the day).
+                if workspace.isLocked && !workspace.readOnly {
+                    HomeWebNotice(
+                        systemImage: "lock",
+                        title: WorkspaceAccess.lockedWords(current).title,
+                        message: WorkspaceAccess.lockedWords(current).text,
+                        actionTitle: L("Open the plan on the web"),
+                        path: "/provider/billing",
+                        tone: .warning
+                    )
+                } else if current.setupCompletedAt == nil && !workspace.isLocked {
                     HomeWebNotice(
                         systemImage: "wrench",
                         title: L("Finish setting up your workspace"),
                         message: L("Your business details, hours and services are set up on the web. Home opens here once they are done."),
                         actionTitle: L("Open setup on the web"),
                         path: "/provider"
-                    )
-                } else if !HomeAccess.canUse(current) {
-                    HomeWebNotice(
-                        systemImage: "lock",
-                        title: HomeAccess.lockedTitle(current),
-                        message: L("Provider tools are paused until billing is connected. Plans are chosen on the web."),
-                        actionTitle: L("Open the plan on the web"),
-                        path: "/provider/billing",
-                        tone: .warning
                     )
                 } else if !HomeModel.seesAnything(workspace) {
                     EmptyState(systemImage: "calendar-clock", title: L("Nothing on the Home for your role yet."),
@@ -225,6 +226,8 @@ private struct HomeContent: View {
     @ViewBuilder
     private var content: some View {
         if let current {
+            // What is about to close, before it does: for whoever manages the plan (WorkspaceAccess).
+            WorkspacePlanBanners(workspace: current)
             // A workspace set up before onboarding asked confirms its clock and money once.
             if workspace.can(.workspaceEdit) {
                 if current.needsRegionConfirmation == true {
@@ -271,27 +274,6 @@ private struct HomeContent: View {
 /// "miércoles 4 de noviembre" for the day the server says it is.
 enum HomeHeaderDate {
     static func text(_ day: String?) -> String { HomeDayKey.long(day) }
-}
-
-/// Whether the plan lets the business use its tools (web lib/provider-workspace-access.ts).
-enum HomeAccess {
-    static func canUse(_ w: ProviderWorkspace) -> Bool {
-        guard let status = w.billingStatus, w.billingProvider != nil else { return false }
-        switch status {
-        case "active", "grace_period":
-            return true
-        case "canceled":
-            return (DateText.parse(w.currentPeriodEndsAt) ?? .distantPast) > Date()
-        case "trialing":
-            return (DateText.parse(w.trialEndsAt) ?? .distantPast) > Date()
-        default:
-            return false
-        }
-    }
-
-    static func lockedTitle(_ w: ProviderWorkspace) -> String {
-        w.billingStatus == "trialing" ? L("Trial ended") : L("Activation needed")
-    }
 }
 
 /// What only the web does (setup, the plan): the kit's empty state, as a panel, with the way there.

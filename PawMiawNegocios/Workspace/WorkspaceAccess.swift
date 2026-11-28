@@ -1,0 +1,277 @@
+//
+//  WorkspaceAccess.swift
+//  PawMiawNegocios
+//
+//  Whether the business is open, and why not: the one reading the gate, the
+//  read-only strip, Home's plan banners and the Subscription page use. The
+//  server decides it and sends `access` with every workspace
+//  (paw-miaw-backend src/lib/workspace-access.ts; PawMiawIos
+//  docs/provider-plan-lifecycle-audit.md §3.2 and §6). A server from before
+//  `access` gets the old reading of `billingStatus` instead.
+//
+//  Plans are paid on the web (Stripe): the app opens the web's Subscription
+//  page, or Stripe's page for the bill that is owed ("Pay now").
+//
+
+import SwiftUI
+
+/// The server's `access` (every field optional: an older server sends none of it).
+struct WorkspaceServerAccess: Codable, Hashable {
+    let open: Bool?
+    /// trial | active | payment_retrying | cancel_pending | locked
+    let phase: String?
+    /// never_paid | trial_ended | payment_failed | plan_ended | refunded (locked only)
+    let reason: String?
+    /// Open phases: the trial end, the end of the grace days, the renewal, or the day a cancelled plan ends.
+    let until: String?
+    /// Locked: when it closed.
+    let since: String?
+    let hadPlan: Bool?
+}
+
+@MainActor
+enum WorkspaceAccess {
+    // MARK: The reading
+
+    /// The tools are open (the server's word; else the old reading of the plan).
+    static func isOpen(_ w: ProviderWorkspace) -> Bool {
+        if let open = w.access?.open { return open }
+        return legacyOpen(w)
+    }
+
+    /// trial | active | payment_retrying | cancel_pending | locked
+    static func phase(_ w: ProviderWorkspace) -> String {
+        if !isOpen(w) { return "locked" }
+        if let phase = w.access?.phase, phase != "locked" { return phase }
+        switch w.billingStatus {
+        case "trialing": return "trial"
+        case "grace_period", "past_due": return "payment_retrying"
+        case "canceled": return "cancel_pending"
+        default: return "active"
+        }
+    }
+
+    /// Why it is locked (nil while open).
+    static func reason(_ w: ProviderWorkspace) -> String? {
+        guard !isOpen(w) else { return nil }
+        if let reason = w.access?.reason { return reason }
+        guard w.billingProvider != nil else { return "never_paid" }
+        switch w.billingStatus {
+        case "trialing": return "trial_ended"
+        case "past_due", "grace_period": return "payment_failed"
+        case "canceled", "expired": return "plan_ended"
+        default: return "never_paid"
+        }
+    }
+
+    /// An open phase's date: the trial end, the grace end, the renewal, the day a cancelled plan ends.
+    static func until(_ w: ProviderWorkspace) -> Date? {
+        if let date = DateText.parse(w.access?.until) { return date }
+        guard w.access == nil else { return nil }
+        return DateText.parse(w.billingStatus == "trialing" ? (w.trialEndsAt ?? w.currentPeriodEndsAt) : w.currentPeriodEndsAt)
+    }
+
+    /// When it closed.
+    static func since(_ w: ProviderWorkspace) -> Date? {
+        if let date = DateText.parse(w.access?.since) { return date }
+        guard w.access == nil else { return nil }
+        return DateText.parse(w.billingStatus == "trialing" ? w.trialEndsAt : w.currentPeriodEndsAt)
+    }
+
+    /// The owner, or whoever has billing.manage: plan buttons and banners are for them.
+    static func managesPlan(_ w: ProviderWorkspace) -> Bool {
+        w.canManagePlan ?? w.effectivePermissions.contains(Permission.billingManage.rawValue)
+    }
+
+    /// Owners and admins may still read a paused business (D2); the server refuses every write.
+    static func mayReadWhileLocked(_ w: ProviderWorkspace) -> Bool {
+        (w.role == "owner" || w.role == "admin") && reason(w) != "never_paid"
+    }
+
+    /// Days left of a free trial, as the web counts them: the last day reads 1, never 0.
+    static func trialDaysLeft(_ w: ProviderWorkspace, now: Date = Date()) -> Int? {
+        guard phase(w) == "trial", let end = until(w) ?? DateText.parse(w.trialEndsAt) else { return nil }
+        if end <= now { return 0 }
+        let calendar = DateText.calendar
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: end)).day ?? 0
+        return max(1, days)
+    }
+
+    /// The old reading (web lib/provider-workspace-access.ts before `access`).
+    private static func legacyOpen(_ w: ProviderWorkspace) -> Bool {
+        guard let status = w.billingStatus, w.billingProvider != nil else { return false }
+        switch status {
+        case "active", "grace_period":
+            return true
+        case "canceled":
+            return (DateText.parse(w.currentPeriodEndsAt) ?? .distantPast) > Date()
+        case "trialing":
+            return (DateText.parse(w.trialEndsAt) ?? .distantPast) > Date()
+        default:
+            return false
+        }
+    }
+
+    // MARK: Words
+
+    /// Starter, Business, Clínica (the Subscription page's names).
+    static func planName(_ plan: String?) -> String? {
+        switch plan {
+        case "basic": L("Starter@plan")
+        case "pro": L("Business@plan")
+        case "enterprise": L("Clinic@plan")
+        default: nil
+        }
+    }
+
+    /// "4 de noviembre" (this year) or "4 de noviembre de 2027", on the business's clock.
+    static func day(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.locale = .app
+        f.timeZone = Workspace.shared.timeZone
+        let sameYear = DateText.calendar.component(.year, from: date) == DateText.calendar.component(.year, from: Date())
+        f.setLocalizedDateFormatFromTemplate(sameYear ? "dMMMM" : "dMMMMyyyy")
+        return f.string(from: date)
+    }
+
+    /// The paused screen's title and text for whoever manages the plan (§3.2).
+    static func lockedWords(_ w: ProviderWorkspace) -> (title: String, text: String) {
+        let date = since(w).map(day)
+        switch reason(w) {
+        case "trial_ended":
+            return (date.map { LF("Your trial ended on %@", $0) } ?? L("Your trial ended"),
+                    LF("Everything you added is saved. Choose a plan to keep using %@.", w.name))
+        case "payment_failed":
+            // The bill that failed was due on the renewal day; the lock came after the grace days.
+            let due = DateText.parse(w.currentPeriodEndsAt).map(day) ?? date
+            return (L("We couldn’t charge your plan"),
+                    due.map { LF("The payment of %1$@ didn’t go through and %2$@ is paused. Pay now and it opens right away, just as you left it.", $0, w.name) }
+                        ?? LF("The last payment didn’t go through and %@ is paused. Pay now and it opens right away, just as you left it.", w.name))
+        case "plan_ended":
+            return (date.map { LF("Your plan ended on %@", $0) } ?? L("Your plan ended"),
+                    LF("Everything is saved. Choose a plan and %@ opens again.", w.name))
+        case "refunded":
+            return (L("Your plan was refunded"), LF("Choose a plan to reopen %@.", w.name))
+        default:
+            return (L("Start your 14-day trial"), L("Provider tools are paused until billing is connected. Plans are chosen on the web."))
+        }
+    }
+
+    // MARK: Paying
+
+    static var billingURL: URL { APIConfig.webOrigin.appendingPathComponent("provider/billing") }
+
+    private struct PayNowAnswer: Decodable {
+        let kind: String
+        let url: String?
+    }
+
+    /// "Pay now": Stripe's page for the bill that is owed, the plans on the web, or (nothing owed) a fresh look.
+    static func payNow(_ openURL: OpenURLAction) async {
+        do {
+            let answer: PayNowAnswer = try await API.post("/provider-subscriptions/stripe/pay-now")
+            switch answer.kind {
+            case "invoice":
+                if let url = answer.url.flatMap(URL.init(string:)) { openURL(url) } else { openURL(billingURL) }
+            case "checkout":
+                openURL(billingURL)
+            default:
+                await Workspace.shared.load()
+            }
+        } catch {
+            Toast.error(error)
+        }
+    }
+}
+
+// MARK: - Read-only strip
+
+/// Across the top of the shell while an owner or admin reads a paused business:
+/// "{business} está en pausa · solo lectura", and the way to reopen it for whoever manages the plan.
+struct WorkspaceReadOnlyStrip: View {
+    @EnvironmentObject private var workspace: Workspace
+    @Environment(\.openURL) private var openURL
+    @State private var paying = false
+
+    var body: some View {
+        if workspace.readOnly, let current = workspace.current {
+            HStack(spacing: 10) {
+                Button { workspace.leaveReadOnly() } label: {
+                    HStack(spacing: 8) {
+                        Glyph("lock", size: 16)
+                        Text(LF("%@ is paused · read-only", current.name))
+                            .font(Theme.text(14, weight: .bold))
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                    }
+                    .foregroundStyle(Theme.inkStrong)
+                    .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(L("Shows why the business is paused."))
+                if WorkspaceAccess.managesPlan(current) {
+                    let pays = WorkspaceAccess.reason(current) == "payment_failed"
+                    PMButton(pays ? L("Pay now") : L("Choose a plan"), variant: .primary, size: .compact, isWorking: paying) {
+                        if pays {
+                            paying = true
+                            Task { await WorkspaceAccess.payNow(openURL); paying = false }
+                        } else {
+                            openURL(WorkspaceAccess.billingURL)
+                        }
+                    }
+                    .fixedSize()
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+            .background { Rectangle().fill(Theme.wash(Theme.mango, 30)).ignoresSafeArea(edges: .top) }
+            .overlay(alignment: .bottom) { Rectangle().fill(Theme.mix(Theme.mango, 55, with: Theme.borderSoft)).frame(height: 1) }
+        }
+    }
+}
+
+// MARK: - Plan banners (Home)
+
+/// What is about to close, before it does (§3.2), for whoever manages the plan:
+/// the trial's last 3 days, a payment being retried, a cancelled plan's last 7
+/// days, and a smaller plan booked for the period's end.
+struct WorkspacePlanBanners: View {
+    let workspace: ProviderWorkspace
+    @Environment(\.openURL) private var openURL
+    @State private var paying = false
+
+    private static let day: TimeInterval = 24 * 3600
+
+    var body: some View {
+        if WorkspaceAccess.managesPlan(workspace), WorkspaceAccess.isOpen(workspace) {
+            let now = Date()
+            let phase = WorkspaceAccess.phase(workspace)
+            let until = WorkspaceAccess.until(workspace)
+            if phase == "trial", let until, until > now, until.timeIntervalSince(now) <= 3 * Self.day {
+                NoticeCard(tone: .custom(Theme.mango), title: LF("Your free trial ends on %@.", WorkspaceAccess.day(until)),
+                           message: L("Then your plan is charged to your card."), icon: "calendar-clock", look: .banner,
+                           actionTitle: L("Review plan"), action: { openURL(WorkspaceAccess.billingURL) })
+            }
+            if phase == "payment_retrying" {
+                NoticeCard(tone: .problem, title: L("Your last payment didn’t go through."),
+                           message: until.map { LF("Update your card by %1$@ or %2$@ pauses.", WorkspaceAccess.day($0), workspace.name) } ?? LF("Update your card or %@ pauses.", workspace.name),
+                           icon: "credit-card", look: .banner, actionTitle: L("Pay now"), actionVariant: .primary, isWorking: paying,
+                           action: {
+                               paying = true
+                               Task { await WorkspaceAccess.payNow(openURL); paying = false }
+                           })
+            }
+            if phase == "cancel_pending", let until, until > now, until.timeIntervalSince(now) <= 7 * Self.day {
+                NoticeCard(tone: .custom(Theme.mango), title: LF("Your plan ends on %@.", WorkspaceAccess.day(until)),
+                           message: L("Everything stays saved."), icon: "calendar-x", look: .banner,
+                           actionTitle: L("Keep my plan"), action: { openURL(WorkspaceAccess.billingURL) })
+            }
+            if let plan = WorkspaceAccess.planName(workspace.planPending), let at = DateText.parse(workspace.planPendingAt) {
+                NoticeCard(tone: .info, title: LF("On %1$@ %2$@ moves to %3$@.", WorkspaceAccess.day(at), workspace.name, plan),
+                           icon: "repeat", look: .banner, actionTitle: L("Review@plan"), action: { openURL(WorkspaceAccess.billingURL) })
+            }
+        }
+    }
+}

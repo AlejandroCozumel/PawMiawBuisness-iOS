@@ -589,3 +589,42 @@
 
 /* A bill whose balance the business forgave ("Perdonar saldo"). */
 "Balance forgiven" = "Saldo perdonado";
+
+/* A business its plan paused, the read-only strip and the plan banners (WorkspaceAccess, the gate). */
+"Starter@plan" = "Starter";
+"Business@plan" = "Business";
+"Clinic@plan" = "Clínica";
+"Paused@plan" = "En pausa";
+"Your trial ended on %@" = "Tu prueba terminó el %@";
+"Your trial ended" = "Tu prueba terminó";
+"Everything you added is saved. Choose a plan to keep using %@." = "Todo lo que agregaste está guardado. Elige un plan para seguir usando %@.";
+"We couldn’t charge your plan" = "No pudimos cobrar tu plan";
+"The payment of %1$@ didn’t go through and %2$@ is paused. Pay now and it opens right away, just as you left it." = "El pago del %1$@ no se completó y %2$@ está en pausa. Paga ahora y se abre de inmediato, con todo como lo dejaste.";
+"The last payment didn’t go through and %@ is paused. Pay now and it opens right away, just as you left it." = "El último pago no se completó y %@ está en pausa. Paga ahora y se abre de inmediato, con todo como lo dejaste.";
+"Your plan ended on %@" = "Tu plan terminó el %@";
+"Your plan ended" = "Tu plan terminó";
+"Everything is saved. Choose a plan and %@ opens again." = "Todo está guardado. Elige un plan y %@ se abre de nuevo.";
+"Your plan was refunded" = "Tu plan se reembolsó";
+"Choose a plan to reopen %@." = "Elige un plan para volver a abrir %@.";
+"Start your 14-day trial" = "Empieza tu prueba de 14 días";
+"Choose a plan" = "Elegir plan";
+"Pay now" = "Pagar ahora";
+"See it read-only" = "Ver en solo lectura";
+"Check again" = "Revisar otra vez";
+"%@ is paused" = "%@ está en pausa";
+"%1$@’s plan needs attention from %2$@. Your work is saved and comes back as soon as it’s resolved." = "El plan de %1$@ necesita atención de %2$@. Tu trabajo está guardado y vuelve en cuanto se resuelva.";
+"%@’s plan needs attention from its owner. Your work is saved and comes back as soon as it’s resolved." = "El plan de %@ necesita atención de su dueño. Tu trabajo está guardado y vuelve en cuanto se resuelva.";
+"%@ is paused · read-only" = "%@ está en pausa · solo lectura";
+"Shows why the business is paused." = "Muestra por qué el negocio está en pausa.";
+"This business is paused, so nothing can be changed until its plan is resolved." = "Este negocio está en pausa: no se puede cambiar nada hasta que se resuelva su plan.";
+"Your free trial ends on %@." = "Tu prueba gratis termina el %@.";
+"Then your plan is charged to your card." = "Después se cobra tu plan a tu tarjeta.";
+"Review plan" = "Revisar plan";
+"Your last payment didn’t go through." = "Tu último pago no se completó.";
+"Update your card by %1$@ or %2$@ pauses." = "Actualiza tu tarjeta antes del %1$@ o %2$@ se pausa.";
+"Update your card or %@ pauses." = "Actualiza tu tarjeta o %@ se pausa.";
+"Your plan ends on %@." = "Tu plan termina el %@.";
+"Everything stays saved." = "Todo queda guardado.";
+"Keep my plan" = "Conservar mi plan";
+"On %1$@ %2$@ moves to %3$@." = "El %1$@ %2$@ pasa a %3$@.";
+"Review@plan" = "Revisar";

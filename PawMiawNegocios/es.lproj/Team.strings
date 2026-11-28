@@ -1470,3 +1470,15 @@
 "Other devices" = "Otros dispositivos";
 "Signed out too" = "También se cierra";
 "Signing out…" = "Cerrando sesión…";
+
+/* Handing the business to an admin ("Hacer dueño"), and the plan line. */
+"Make owner" = "Hacer dueño";
+"%@ becomes the owner: the plan, the billing and the whole team. You stay on as an admin." = "%@ pasa a ser dueño: el plan, los cobros y todo el equipo. Tú sigues como administrador.";
+"Make %@ the owner?" = "¿Hacer a %@ dueño del negocio?";
+"Only one person owns the business. This can’t be undone from your side: only the new owner can hand it back." = "Solo una persona es dueña del negocio. No puedes deshacerlo tú: solo el nuevo dueño puede devolvértelo.";
+"Keep it as it is" = "Dejarlo como está";
+"%@ becomes the owner: the plan, the billing and the whole team." = "%@ pasa a ser dueño: el plan, los cobros y todo el equipo.";
+"You stay on the team as an admin." = "Tú sigues en el equipo como administrador.";
+"Receipts and Stripe’s emails go to the new owner." = "Los recibos y los correos de Stripe llegan al nuevo dueño.";
+"You are both told, and it is kept in the history." = "Les avisamos a los dos y queda en el historial.";
+"%@ is now the owner. You stay on as an admin." = "%@ ahora es dueño del negocio. Tú sigues como administrador.";

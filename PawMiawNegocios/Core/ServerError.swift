@@ -53,4 +53,6 @@ extension Notification.Name {
     static let pawMiawSessionMayHaveExpired = Notification.Name("pawMiawSessionMayHaveExpired")
     /// Something changed that other screens show (a visit booked, a bill paid): reload.
     static let pawMiawDataChanged = Notification.Name("pawMiawDataChanged")
+    /// A request was refused because the business's plan paused it (`workspace_locked`): read the workspace again.
+    static let pawMiawWorkspaceLocked = Notification.Name("pawMiawWorkspaceLocked")
 }

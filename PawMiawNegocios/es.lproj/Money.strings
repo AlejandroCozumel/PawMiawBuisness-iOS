@@ -1870,3 +1870,11 @@
 "The family sees this date and is reminded the day before." = "La familia ve esta fecha y se le recuerda un día antes.";
 /* What families see of the fee (docs/family-money.md §5). */
 "Families see this fee, and until when they can cancel without it, when they book and on every visit." = "Las familias ven este cargo y hasta cuándo cancelar sin cargo al reservar y en cada cita.";
+
+/* Subscription: the notices read from the server's `access`, and a smaller plan booked. */
+"The business is paused until the workspace owner pays the plan. Nothing was deleted." = "El negocio está en pausa hasta que el dueño del espacio pague el plan. No se borró nada.";
+"Nothing was deleted. The workspace owner can choose a plan again to reopen the workspace for your team." = "No se borró nada. El dueño del espacio puede elegir un plan de nuevo para reabrirlo para tu equipo.";
+"If it isn’t paid by %@, the workspace pauses." = "Si no se paga antes del %@, el espacio se pausa.";
+"The plan changes to %1$@ on %2$@" = "El plan cambia a %1$@ el %2$@";
+"Until then everything stays as it is. You can undo it on the web." = "Hasta entonces todo sigue igual. Puedes deshacerlo en la web.";
+"Pay now" = "Pagar ahora";

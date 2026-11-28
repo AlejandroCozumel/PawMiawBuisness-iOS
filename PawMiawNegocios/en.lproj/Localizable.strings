@@ -1,2 +1,8 @@
 /* English: the key is the sentence. Only wordings that differ from the key go here. */
 "PawMiaw Business" = "PawMiaw Business";
+/* Plan names and the paused state: keys that carry a context after "@". */
+"Starter@plan" = "Starter";
+"Business@plan" = "Business";
+"Clinic@plan" = "Clinic";
+"Paused@plan" = "Paused";
+"Review@plan" = "Review";

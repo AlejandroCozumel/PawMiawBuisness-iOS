@@ -49,6 +49,11 @@ struct ProviderWorkspace: Codable, Identifiable, Hashable {
     let country: String?
     let clientLanguage: String?
     let offersHomeVisits: Bool?
+    /// Open or not, and why — the server's word (WorkspaceAccess). Absent on an older server.
+    let access: WorkspaceServerAccess?
+    /// A smaller plan booked for the end of the paid period, and when it starts.
+    let planPending: String?
+    let planPendingAt: String?
 
     var id: String { clinicId }
 }
@@ -104,6 +109,16 @@ final class Workspace: ObservableObject {
     @Published private(set) var currency: String = "MXN"
     /// Bumped whenever the business or the place changes: screens reload on it.
     @Published private(set) var scopeVersion = 0
+    /// The paused business an owner or admin chose to read ("Ver en solo lectura").
+    @Published private(set) var readOnlyClinicId: String?
+    private var lastLockCheck: Date = .distantPast
+
+    init() {
+        // A refusal saying the business is paused: read it again so the paused screen shows.
+        NotificationCenter.default.addObserver(forName: .pawMiawWorkspaceLocked, object: nil, queue: .main) { _ in
+            Task { @MainActor in await Workspace.shared.lockedRefusal() }
+        }
+    }
 
     static let allLocations = "all"
 
@@ -127,6 +142,29 @@ final class Workspace: ObservableObject {
     var offersHomeVisits: Bool { current?.offersHomeVisits ?? false }
     /// Setup essentials not finished: the server refuses money, invitations and bookings.
     var inSetup: Bool { current != nil && current?.setupCompletedAt == nil }
+
+    // MARK: Plan
+
+    /// The plan has paused the business (the server's `access`).
+    var isLocked: Bool { current.map { !WorkspaceAccess.isOpen($0) } ?? false }
+    /// An owner or admin reading the paused business: every write is refused.
+    var readOnly: Bool { isLocked && readOnlyClinicId != nil && readOnlyClinicId == current?.clinicId }
+
+    func enterReadOnly() {
+        guard let current, WorkspaceAccess.mayReadWhileLocked(current) else { return }
+        readOnlyClinicId = current.clinicId
+    }
+
+    /// Back to the paused screen (why, and what to do).
+    func leaveReadOnly() { readOnlyClinicId = nil }
+
+    /// A request was refused because the business is paused while the app still showed it open.
+    func lockedRefusal() async {
+        guard phase == .ready, let current, WorkspaceAccess.isOpen(current) else { return }
+        guard Date().timeIntervalSince(lastLockCheck) > 5 else { return }
+        lastLockCheck = Date()
+        await refresh()
+    }
 
     // MARK: Locations
 
@@ -236,6 +274,7 @@ final class Workspace: ObservableObject {
     }
 
     func leaveToChooser() {
+        readOnlyClinicId = nil
         phase = workspaces.isEmpty ? .none : .choosing
     }
 
@@ -259,6 +298,7 @@ final class Workspace: ObservableObject {
         current = nil
         locationsResponse = nil
         storedLocationId = nil
+        readOnlyClinicId = nil
         phase = .idle
     }
 }

@@ -128,13 +128,9 @@ private enum TeamSettingsAccess {
     }
 
     static func planLine(_ current: ProviderWorkspace) -> String {
-        let plan: String? = switch current.plan {
-        case "basic": "Basic"
-        case "pro": "Pro"
-        case "enterprise": "Enterprise"
-        default: nil
-        }
-        let status: String = switch current.billingStatus {
+        // The Subscription page's names: Starter, Business, Clínica.
+        let plan = WorkspaceAccess.planName(current.plan)
+        let billing: String = switch current.billingStatus {
         case "trialing": L("Trial")
         case "active": L("Active")
         case "past_due": L("Payment due")
@@ -143,6 +139,7 @@ private enum TeamSettingsAccess {
         case "grace_period": L("Grace period")
         default: L("No plan")
         }
+        let status = WorkspaceAccess.isOpen(current) ? billing : L("Paused@plan")
         return plan.map { LF("%1$@ plan · %2$@", $0, status) } ?? status
     }
 
