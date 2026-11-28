@@ -258,7 +258,11 @@ final class Workspace: ObservableObject {
         guard let id = current?.clinicId else { return }
         if let list: [ProviderWorkspace] = try? await API.get("/provider-workspaces") {
             workspaces = list
-            if let updated = list.first(where: { $0.clinicId == id }) { current = updated }
+            if let updated = list.first(where: { $0.clinicId == id }) {
+                current = updated
+                // Reopened: forget "read-only", so a later pause shows why first, not the tools.
+                if updated.access?.open == true { readOnlyClinicId = nil }
+            }
         }
         await loadLocations()
     }
@@ -280,6 +284,7 @@ final class Workspace: ObservableObject {
 
     private func enter(_ workspace: ProviderWorkspace) async {
         current = workspace
+        if workspace.access?.open == true { readOnlyClinicId = nil }
         storedLocationId = UserDefaults.standard.string(forKey: Self.locationKey(workspace.clinicId))
         await loadLocations()
         if let settings: StoreSettingsCurrency = try? await API.get("/provider-store/settings"), let code = settings.currency?.nonEmpty {

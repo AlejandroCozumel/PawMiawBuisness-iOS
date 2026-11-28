@@ -298,6 +298,11 @@ struct StaffMemberScreen: View {
                 await Workspace.shared.refresh()
                 await load()
                 announceDataChanged()
+            } overtaken: {
+                // The team changed under the sheet (409 handover_overtaken): read it again.
+                await Workspace.shared.refresh()
+                await load()
+                announceDataChanged()
             }
         }
         .sheet(isPresented: $removeOpen, onDismiss: { if removed { dismiss() } else { openScheduleIfAsked() } }) {
@@ -483,6 +488,8 @@ private struct TeamMakeOwnerSheet: View {
     let member: TeamMember
     let businessName: String
     let action: (String) async throws -> Void
+    /// Someone else changed the team first: the sheet closes with the server's sentence.
+    let overtaken: () async -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var typed = ""
@@ -507,6 +514,10 @@ private struct TeamMakeOwnerSheet: View {
                 do {
                     try await action(typed.trimmingCharacters(in: .whitespacesAndNewlines))
                     dismiss()
+                } catch let error as APIError where error.code == "handover_overtaken" {
+                    Toast.error(errorText(error))
+                    dismiss()
+                    await overtaken()
                 } catch let error as APIError where error.status == 400 || error.status == 409 || error.status == 403 {
                     refusal = error.message
                 } catch {

@@ -74,6 +74,8 @@ struct WorkspaceGate: View {
     @EnvironmentObject private var workspace: Workspace
     @EnvironmentObject private var session: SessionStore
     @Environment(\.scenePhase) private var scenePhase
+    /// The app went to the background (not just inactive: Control Center, Face ID, an alert).
+    @State private var wasInBackground = false
 
     var body: some View {
         Group {
@@ -104,9 +106,19 @@ struct WorkspaceGate: View {
             }
         }
         .task { if workspace.phase == .idle { await workspace.load() } }
-        // A plan can pause or reopen while the app was away: look again on coming back.
+        // A plan can pause or reopen while the app was away: look again on coming back from
+        // the background, never on every inactive → active (Control Center, Face ID, alerts).
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active, workspace.phase == .ready { Task { await workspace.refresh() } }
+            switch phase {
+            case .background:
+                wasInBackground = true
+            case .active:
+                guard wasInBackground else { return }
+                wasInBackground = false
+                if workspace.phase == .ready { Task { await workspace.refresh() } }
+            default:
+                break
+            }
         }
     }
 }
@@ -162,15 +174,19 @@ struct WorkspacePausedView: View {
 
     private var manages: Bool { WorkspaceAccess.managesPlan(workspace) }
     private var reason: String? { WorkspaceAccess.reason(workspace) }
+    /// An older server (no `access`): the old locked screen, as the web and Android keep it.
+    /// It refuses a paused business's reads and has no Pay now, so neither is offered.
+    private var legacy: Bool { !WorkspaceAccess.knowsAccess(workspace) }
 
     var body: some View {
         PageScroll(refresh: { await store.load() }) {
             Image("Wordmark").resizable().scaledToFit().frame(height: 28).frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
             Card(padding: 20) {
-                let words = manages ? WorkspaceAccess.lockedWords(workspace) : memberWords
+                let words = legacy ? legacyWords : manages ? WorkspaceAccess.lockedWords(workspace) : memberWords
                 HStack(spacing: 12) {
-                    IconBadge(icon: manages && reason == "payment_failed" ? "credit-card" : "circle-pause", accent: manages && reason == "never_paid" ? Theme.blue : Theme.mango, size: 44)
+                    IconBadge(icon: legacy ? "lock" : manages && reason == "payment_failed" ? "credit-card" : "circle-pause",
+                              accent: legacy || (manages && reason == "never_paid") ? Theme.blue : Theme.mango, size: 44)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(words.title)
                             .font(.brandHeading(22, relativeTo: .title2)).foregroundStyle(Theme.inkStrong)
@@ -178,8 +194,12 @@ struct WorkspacePausedView: View {
                     }
                 }
                 Text(words.text).font(.brandText(15)).foregroundStyle(Theme.inkSoft)
-                if manages { planButton }
-                PMButton(manages ? L("I already did: check again") : L("Check again"), variant: .outline, fullWidth: true, isWorking: checking) {
+                if legacy {
+                    PMButton(L("Open the plan on the web"), systemImage: "external-link", fullWidth: true) { openURL(WorkspaceAccess.billingURL) }
+                } else if manages {
+                    planButton
+                }
+                PMButton(manages || legacy ? L("I already did: check again") : L("Check again"), variant: .outline, fullWidth: true, isWorking: checking) {
                     checking = true
                     Task { await store.load(); checking = false }
                 }
@@ -193,6 +213,12 @@ struct WorkspacePausedView: View {
             PMButton(L("Sign out"), systemImage: "log-out", variant: .outline, fullWidth: true) { Task { await session.signOut() } }
         }
         .task(id: workspace.clinicId) { await loadOwner() }
+    }
+
+    /// The locked screen from before `access` (an older server).
+    private var legacyWords: (title: String, text: String) {
+        (workspace.billingStatus == "trialing" ? L("Trial ended") : L("Activation needed"),
+         L("Provider tools are paused until billing is connected. Plans are chosen on the web."))
     }
 
     /// For the team: paused, their work is saved, and who can fix it. Never "almost ready".

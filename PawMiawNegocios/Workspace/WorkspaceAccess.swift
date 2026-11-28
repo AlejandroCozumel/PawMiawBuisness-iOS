@@ -27,11 +27,19 @@ struct WorkspaceServerAccess: Codable, Hashable {
     /// Locked: when it closed.
     let since: String?
     let hadPlan: Bool?
+    /// When the payment failed (while it is retried, and once paused for it). Stripe has
+    /// already moved the period's end a month ahead by then, so never date it from that.
+    let paymentFailedAt: String?
 }
 
 @MainActor
 enum WorkspaceAccess {
     // MARK: The reading
+
+    /// The server sent `access` (it knows the paused states, read-only and `/pay-now`).
+    /// An older server doesn't: it refuses a paused business's reads and has no Pay now,
+    /// so the app shows the old locked screen there, as the web and Android do.
+    static func knowsAccess(_ w: ProviderWorkspace) -> Bool { w.access != nil }
 
     /// The tools are open (the server's word; else the old reading of the plan).
     static func isOpen(_ w: ProviderWorkspace) -> Bool {
@@ -85,8 +93,11 @@ enum WorkspaceAccess {
 
     /// Owners and admins may still read a paused business (D2); the server refuses every write.
     static func mayReadWhileLocked(_ w: ProviderWorkspace) -> Bool {
-        (w.role == "owner" || w.role == "admin") && reason(w) != "never_paid"
+        knowsAccess(w) && (w.role == "owner" || w.role == "admin") && reason(w) != "never_paid"
     }
+
+    /// "Pay now" (Stripe's page for the bill owed) needs a server with `/pay-now`.
+    static func mayPayNow(_ w: ProviderWorkspace) -> Bool { knowsAccess(w) }
 
     /// Days left of a free trial, as the web counts them: the last day reads 1, never 0.
     static func trialDaysLeft(_ w: ProviderWorkspace, now: Date = Date()) -> Int? {
@@ -142,8 +153,8 @@ enum WorkspaceAccess {
             return (date.map { LF("Your trial ended on %@", $0) } ?? L("Your trial ended"),
                     LF("Everything you added is saved. Choose a plan to keep using %@.", w.name))
         case "payment_failed":
-            // The bill that failed was due on the renewal day; the lock came after the grace days.
-            let due = DateText.parse(w.currentPeriodEndsAt).map(day) ?? date
+            // The day the payment failed (the server's); without it the sentence has no date.
+            let due = DateText.parse(w.access?.paymentFailedAt).map(day)
             return (L("We couldn’t charge your plan"),
                     due.map { LF("The payment of %1$@ didn’t go through and %2$@ is paused. Pay now and it opens right away, just as you left it.", $0, w.name) }
                         ?? LF("The last payment didn’t go through and %@ is paused. Pay now and it opens right away, just as you left it.", w.name))
@@ -257,8 +268,11 @@ struct WorkspacePlanBanners: View {
             if phase == "payment_retrying" {
                 NoticeCard(tone: .problem, title: L("Your last payment didn’t go through."),
                            message: until.map { LF("Update your card by %1$@ or %2$@ pauses.", WorkspaceAccess.day($0), workspace.name) } ?? LF("Update your card or %@ pauses.", workspace.name),
-                           icon: "credit-card", look: .banner, actionTitle: L("Pay now"), actionVariant: .primary, isWorking: paying,
+                           icon: "credit-card", look: .banner,
+                           actionTitle: WorkspaceAccess.mayPayNow(workspace) ? L("Pay now") : L("Review plan"), actionVariant: .primary, isWorking: paying,
                            action: {
+                               // An older server has no /pay-now: the web's Subscription page instead.
+                               guard WorkspaceAccess.mayPayNow(workspace) else { openURL(WorkspaceAccess.billingURL); return }
                                paying = true
                                Task { await WorkspaceAccess.payNow(openURL); paying = false }
                            })

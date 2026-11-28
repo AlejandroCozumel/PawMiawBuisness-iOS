@@ -657,7 +657,8 @@ struct BillingScreen: View {
                 return (.info, L("This workspace has no plan yet"), canManage ? L("Choose a plan to open the provider tools. New workspaces start with a free trial.") : L("The workspace owner needs to choose a plan before the team can use the provider tools."), L("Choose a plan"), false)
             case "payment_failed":
                 let words = WorkspaceAccess.lockedWords(w)
-                return (.problem, words.title, canManage ? words.text : L("The business is paused until the workspace owner pays the plan. Nothing was deleted."), onStripe ? L("Pay now") : nil, onStripe)
+                let pays = onStripe && WorkspaceAccess.mayPayNow(w)
+                return (.problem, words.title, canManage ? words.text : L("The business is paused until the workspace owner pays the plan. Nothing was deleted."), pays ? L("Pay now") : onStripe ? L("Review plan") : nil, pays)
             default:
                 let words = WorkspaceAccess.lockedWords(w)
                 return (.warning, words.title, canManage ? words.text : L("Nothing was deleted. The workspace owner can choose a plan again to reopen the workspace for your team."), L("Choose a plan"), false)
@@ -669,7 +670,7 @@ struct BillingScreen: View {
         case "payment_retrying":
             let by = until.map { " " + LF("If it isn’t paid by %@, the workspace pauses.", WorkspaceAccess.day($0)) } ?? ""
             return (.warning, L("The last payment didn’t go through"), (store ? L("Update the payment method in the store where the plan was bought so your team keeps access.") : canManage ? L("The workspace stays open while Stripe tries again. Update the card so your team keeps access.") : L("The workspace stays open while Stripe tries again. Ask the workspace owner to update the card.")) + by,
-                    onStripe ? L("Pay now") : nil, onStripe)
+                    onStripe ? (WorkspaceAccess.mayPayNow(w) ? L("Pay now") : L("Review plan")) : nil, onStripe && WorkspaceAccess.mayPayNow(w))
         case "cancel_pending":
             let endsAt = until.map { DateText.iso($0) } ?? w.currentPeriodEndsAt
             return (.warning, endsAt.map { LF("Your plan ends on %@", longDate($0)) } ?? L("This plan has ended"),
