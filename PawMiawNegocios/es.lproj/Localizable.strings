@@ -808,3 +808,9 @@
 "Details" = "Datos";
 "Check-out by" = "Salida a más tardar";
 "Pickup by" = "Recogida hasta";
+
+/* Plan recovery: a new card pays the bill owed and the renewals. */
+"The payment of %1$@ didn’t go through and %2$@ is paused. Update the card or pay the bill, and it opens right away, just as you left it." = "El pago del %1$@ no se completó y %2$@ está en pausa. Actualiza la tarjeta o paga la factura y se abre de inmediato, con todo como lo dejaste.";
+"The last payment didn’t go through and %@ is paused. Update the card or pay the bill, and it opens right away, just as you left it." = "El último pago no se completó y %@ está en pausa. Actualiza la tarjeta o paga la factura y se abre de inmediato, con todo como lo dejaste.";
+"Update card and pay" = "Actualizar tarjeta y pagar";
+"Pay the bill owed" = "Pagar la factura pendiente";

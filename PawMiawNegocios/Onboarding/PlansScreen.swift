@@ -211,6 +211,8 @@ struct OnboardPlansScreen: View {
     private func check() async {
         checking = true
         defer { checking = false }
+        // Stripe first, so a plan just paid there opens without waiting for its webhook.
+        if workspace != nil { await WorkspaceAccess.askStripe() }
         await store.load()
         if let onClose, let current = store.current, WorkspaceAccess.isOpen(current) { onClose() }
     }

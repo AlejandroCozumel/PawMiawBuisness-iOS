@@ -120,7 +120,13 @@ struct WorkspaceGate: View {
             case .active:
                 guard wasInBackground else { return }
                 wasInBackground = false
-                if workspace.phase == .ready { Task { await workspace.refresh() } }
+                // A plan in trouble asks Stripe first (back from its page, a payment may be in).
+                if workspace.phase == .ready {
+                    Task {
+                        if WorkspaceAccess.inTrouble(workspace.current) { await WorkspaceAccess.askStripe() }
+                        await workspace.refresh()
+                    }
+                }
             default:
                 break
             }
@@ -141,6 +147,7 @@ struct WorkspacePausedView: View {
     @State private var checking = false
     @State private var ownerName: String?
     @State private var choosingPlan = false
+    @State private var updatingCard = false
 
     private var manages: Bool { WorkspaceAccess.managesPlan(workspace) }
     private var reason: String? { WorkspaceAccess.reason(workspace) }
@@ -171,7 +178,8 @@ struct WorkspacePausedView: View {
                 }
                 PMButton(manages || legacy ? L("I already did: check again") : L("Check again"), variant: .outline, fullWidth: true, isWorking: checking) {
                     checking = true
-                    Task { await store.load(); checking = false }
+                    // Stripe first, so a payment its webhook hasn't brought yet opens the business now.
+                    Task { if !legacy { await WorkspaceAccess.askStripe() }; await store.load(); checking = false }
                 }
                 if WorkspaceAccess.mayReadWhileLocked(workspace) {
                     PMButton(L("See it read-only"), systemImage: "eye", variant: .outline, fullWidth: true) { store.enterReadOnly() }
@@ -203,7 +211,15 @@ struct WorkspacePausedView: View {
 
     @ViewBuilder private var planButton: some View {
         if reason == "payment_failed" {
-            PMButton(L("Pay now"), systemImage: "credit-card", fullWidth: true, isWorking: paying) {
+            // A new card pays the bill and the renewals; paying the bill alone keeps the old card on file.
+            PMButton(L("Update card and pay"), systemImage: "credit-card", fullWidth: true, isWorking: updatingCard) {
+                updatingCard = true
+                Task {
+                    if !(await WorkspaceAccess.updateCard(openURL)) { choosingPlan = !WorkspaceAccess.isOpen(store.current ?? workspace) }
+                    updatingCard = false
+                }
+            }
+            PMButton(L("Pay the bill owed"), systemImage: "receipt", variant: .outline, fullWidth: true, isWorking: paying) {
                 paying = true
                 Task { await WorkspaceAccess.payNow(openURL); paying = false }
             }

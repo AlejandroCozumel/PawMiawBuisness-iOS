@@ -122,8 +122,9 @@ struct BillingScreen: View {
         if let notice = notice(w, plan) {
             let act: (() -> Void)? = canManage && notice.action != nil ? {
                 if notice.payNow {
+                    // A new card pays the bill owed and the renewals (WorkspaceAccess.updateCard).
                     paying = true
-                    Task { await WorkspaceAccess.payNow(openURL); paying = false }
+                    Task { await WorkspaceAccess.updateCard(openURL); paying = false }
                 } else {
                     openWeb()
                 }
@@ -658,7 +659,7 @@ struct BillingScreen: View {
             case "payment_failed":
                 let words = WorkspaceAccess.lockedWords(w)
                 let pays = onStripe && WorkspaceAccess.mayPayNow(w)
-                return (.problem, words.title, canManage ? words.text : L("The business is paused until the workspace owner pays the plan. Nothing was deleted."), pays ? L("Pay now") : onStripe ? L("Review plan") : nil, pays)
+                return (.problem, words.title, canManage ? words.text : L("The business is paused until the workspace owner pays the plan. Nothing was deleted."), pays ? L("Update card and pay") : onStripe ? L("Review plan") : nil, pays)
             default:
                 let words = WorkspaceAccess.lockedWords(w)
                 return (.warning, words.title, canManage ? words.text : L("Nothing was deleted. The workspace owner can choose a plan again to reopen the workspace for your team."), L("Choose a plan"), false)
@@ -670,7 +671,7 @@ struct BillingScreen: View {
         case "payment_retrying":
             let by = until.map { " " + LF("If it isn’t paid by %@, the workspace pauses.", WorkspaceAccess.day($0)) } ?? ""
             return (.warning, L("The last payment didn’t go through"), (store ? L("Update the payment method in the store where the plan was bought so your team keeps access.") : canManage ? L("The workspace stays open while Stripe tries again. Update the card so your team keeps access.") : L("The workspace stays open while Stripe tries again. Ask the workspace owner to update the card.")) + by,
-                    onStripe ? (WorkspaceAccess.mayPayNow(w) ? L("Pay now") : L("Review plan")) : nil, onStripe && WorkspaceAccess.mayPayNow(w))
+                    onStripe ? (WorkspaceAccess.mayPayNow(w) ? L("Update card and pay") : L("Review plan")) : nil, onStripe && WorkspaceAccess.mayPayNow(w))
         case "cancel_pending":
             let endsAt = until.map { DateText.iso($0) } ?? w.currentPeriodEndsAt
             return (.warning, endsAt.map { LF("Your plan ends on %@", longDate($0)) } ?? L("This plan has ended"),

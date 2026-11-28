@@ -157,8 +157,8 @@ enum WorkspaceAccess {
             // The day the payment failed (the server's); without it the sentence has no date.
             let due = DateText.parse(w.access?.paymentFailedAt).map(day)
             return (L("We couldn’t charge your plan"),
-                    due.map { LF("The payment of %1$@ didn’t go through and %2$@ is paused. Pay now and it opens right away, just as you left it.", $0, w.name) }
-                        ?? LF("The last payment didn’t go through and %@ is paused. Pay now and it opens right away, just as you left it.", w.name))
+                    due.map { LF("The payment of %1$@ didn’t go through and %2$@ is paused. Update the card or pay the bill, and it opens right away, just as you left it.", $0, w.name) }
+                        ?? LF("The last payment didn’t go through and %@ is paused. Update the card or pay the bill, and it opens right away, just as you left it.", w.name))
         case "plan_ended":
             return (date.map { LF("Your plan ended on %@", $0) } ?? L("Your plan ended"),
                     LF("Everything is saved. Choose a plan and %@ opens again.", w.name))
@@ -176,6 +176,45 @@ enum WorkspaceAccess {
     private struct PayNowAnswer: Decodable {
         let kind: String
         let url: String?
+    }
+
+    private struct CardAnswer: Decodable { let url: String }
+
+    /// "Actualizar tarjeta": Stripe's page saves a new card for the plan, which then pays the bill
+    /// owed and every renewal (paying the bill alone keeps the old card on file for the next one;
+    /// paw-miaw-backend `applyUpdatedCard`). Returns false when there is no plan left to put a card
+    /// on (the workspace is read again, so the plans show); an older server opens the web's page.
+    @discardableResult
+    static func updateCard(_ openURL: OpenURLAction) async -> Bool {
+        do {
+            let answer: CardAnswer = try await API.post("/provider-subscriptions/stripe/card", body: ["returnPath": "/provider/billing"])
+            if let url = URL(string: answer.url) { openURL(url) }
+            return true
+        } catch let error as APIError where error.code == "plan_missing" {
+            await Workspace.shared.load()
+            return false
+        } catch let error as APIError where error.status == 404 {
+            openURL(billingURL)
+            return true
+        } catch {
+            Toast.error(error)
+            return true
+        }
+    }
+
+    private struct RefreshAnswer: Decodable { let asked: Bool? }
+
+    /// "Revisar otra vez", and coming back to the app: Stripe is asked about the plan now, so a
+    /// payment its webhook hasn't brought yet opens the business at once. Never fails: an older
+    /// server, or Stripe being slow, only means the saved status is read after it.
+    static func askStripe() async {
+        let _: RefreshAnswer? = try? await API.post("/provider-subscriptions/stripe/refresh")
+    }
+
+    /// A plan worth asking Stripe about on returning: paused, or a payment being retried.
+    static func inTrouble(_ w: ProviderWorkspace?) -> Bool {
+        guard let w, knowsAccess(w) else { return false }
+        return !isOpen(w) || phase(w) == "payment_retrying"
     }
 
     /// "Pay now": Stripe's page for the bill that is owed, the plans on the web, or (nothing owed) a fresh look.
@@ -225,10 +264,10 @@ struct WorkspaceReadOnlyStrip: View {
                 .accessibilityHint(L("Shows why the business is paused."))
                 if WorkspaceAccess.managesPlan(current) {
                     let pays = WorkspaceAccess.reason(current) == "payment_failed"
-                    PMButton(pays ? L("Pay now") : L("Choose a plan"), variant: .primary, size: .compact, isWorking: paying) {
+                    PMButton(pays ? L("Update card and pay") : L("Choose a plan"), variant: .primary, size: .compact, isWorking: paying) {
                         if pays {
                             paying = true
-                            Task { await WorkspaceAccess.payNow(openURL); paying = false }
+                            Task { await WorkspaceAccess.updateCard(openURL); paying = false }
                         } else {
                             choosingPlan = true
                         }
@@ -274,12 +313,12 @@ struct WorkspacePlanBanners: View {
                 NoticeCard(tone: .problem, title: L("Your last payment didn’t go through."),
                            message: until.map { LF("Update your card by %1$@ or %2$@ pauses.", WorkspaceAccess.day($0), workspace.name) } ?? LF("Update your card or %@ pauses.", workspace.name),
                            icon: "credit-card", look: .banner,
-                           actionTitle: WorkspaceAccess.mayPayNow(workspace) ? L("Pay now") : L("Review plan"), actionVariant: .primary, isWorking: paying,
+                           actionTitle: WorkspaceAccess.mayPayNow(workspace) ? L("Update card and pay") : L("Review plan"), actionVariant: .primary, isWorking: paying,
                            action: {
-                               // An older server has no /pay-now: the web's Subscription page instead.
+                               // An older server has no card flow: the web's Subscription page instead.
                                guard WorkspaceAccess.mayPayNow(workspace) else { openURL(WorkspaceAccess.billingURL); return }
                                paying = true
-                               Task { await WorkspaceAccess.payNow(openURL); paying = false }
+                               Task { await WorkspaceAccess.updateCard(openURL); paying = false }
                            })
             }
             if phase == "cancel_pending", let until, until > now, until.timeIntervalSince(now) <= 7 * Self.day {
