@@ -212,7 +212,7 @@ struct StaysRoomsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(LF("Rates and stay bills are in %@, the business currency.", currency))
                             if workspace.can(.workspaceEdit) {
-                                NavigationLink(value: ProviderRoute.section(.settings)) {
+                                RouteLink(ProviderRoute.section(.settings)) {
                                     Text(L("Settings → Region and money")).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.blue)
                                 }
                                 .buttonStyle(.plain)

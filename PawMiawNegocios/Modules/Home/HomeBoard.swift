@@ -3,7 +3,7 @@
 //  PawMiawNegocios
 //
 //  The day's board (web components/app/today/today-board.tsx): families on
-//  their way with an emergency first; ‹ Hoy › on a phone's own line; the
+//  their way with an emergency first (Home's week is above); the
 //  "Hoy" header with the day's activities as tiles (or, for a business that
 //  only sees visits, the visits' four numbers as the agenda's filter); the
 //  Agenda card — Todos | Mías and "⋯", the state tabs, a service filter, the
@@ -24,11 +24,8 @@ struct HomeBoard: View {
     let today: HomeToday
     @ObservedObject var model: HomeModel
     let open: (ProviderRoute) -> Void
-    /// ‹ Hoy ›: another day opens in place; nil when this role can't see the agenda.
-    var changeDay: ((String?) -> Void)? = nil
 
     @EnvironmentObject private var workspace: Workspace
-    @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(HomeActions.self) private var actions: HomeActions?
     @State private var lens: HomeLens = .everyone
     @State private var filter: HomeLane?
@@ -41,7 +38,6 @@ struct HomeBoard: View {
     private var categories: [String] { workspace.current?.enabledCategories ?? [] }
     private var memberId: String? { today.viewer?.memberId }
     private var activityKey: String? { HomeActivityStore.key(workspace.current?.clinicId, memberId) }
-    private var phone: Bool { sizeClass != .regular }
     /// The agenda and "Te necesita" side by side once there is room (web `xl`).
     private var sideBySide: Bool { width >= 940 }
 
@@ -175,6 +171,10 @@ struct HomeBoard: View {
     private var groomsNeeding: [HomeGroomItem] { (model.grooming?.items ?? []).filter { $0.attention != nil } }
     private var lateHomeVisits: [HomeHomeVisit] { (model.homeVisits?.items ?? []).filter { $0.late == true } }
 
+    private var earlierOpen: Bool { (today.needsYou?.unfinished?.count ?? 0) > 0 }
+    /// No visit left on today's board while some from other days are still open.
+    private var onlyEarlierWork: Bool { filter == nil && earlierOpen && showsVisits && groups.isEmpty }
+
     private var longestWait: Int? { today.lane(.waiting).compactMap(\.waitingMinutes).max() }
 
     // MARK: Body
@@ -186,23 +186,21 @@ struct HomeBoard: View {
             if !arrivals.isEmpty {
                 HomeArrivalsBlock(arrivals: arrivals, canAct: permissions.checkIn)
             }
-            // A phone: the day switcher on its own line (the header's buttons stay on one).
-            if phone, let switcher { switcher }
             header
-            if sideBySide {
-                HStack(alignment: .top, spacing: 16) {
-                    board.frame(maxWidth: .infinity, alignment: .top)
-                    if needs.hasAnything { needs.frame(width: 352) }
-                }
-            } else {
-                board
-                if needs.hasAnything { needs }
+            // One board in both: folding the sidebar can change the layout, never what is open in it.
+            let layout = sideBySide ? AnyLayout(HStackLayout(alignment: .top, spacing: 16)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
+            // Nothing left today but visits still open from other days: those come first.
+            let needsFirst = !sideBySide && onlyEarlierWork
+            layout {
+                if needs.hasAnything && needsFirst { needs }
+                board.frame(maxWidth: .infinity, alignment: .top)
+                if needs.hasAnything && !needsFirst { needs.frame(width: sideBySide ? 352 : nil) }
             }
             // "All clear" only when it is: never under a late visit or a groom that needs someone.
             if !needs.hasAnything {
                 HStack(spacing: 6) {
                     Glyph("badge-check", size: 16).foregroundStyle(Theme.blue)
-                    Text(L("All clear. Nothing else needs you today.")).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkSoft)
+                    Text(L("Nothing else needs you today.")).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkSoft)
                 }
                 .padding(.horizontal, 4)
             }
@@ -211,19 +209,12 @@ struct HomeBoard: View {
         .opacity(model.loading && model.today == nil ? 0.7 : 1)
     }
 
-    private var switcher: DayStepper? {
-        guard let changeDay, let date = today.date else { return nil }
-        return homeDayStepper(date: date, today: date, onChange: changeDay)
-    }
-
     // MARK: The "Hoy" header
 
     @ViewBuilder
     private var header: some View {
-        let hasActions = canBook || (!phone && switcher != nil)
-        if hasActions {
+        if canBook {
             ModuleHeader(icon: "calendar-clock", title: L("Today"), subtitle: HomeDayKey.long(today.date), accent: Theme.blue, stats: stats, storageKey: "home") {
-                if !phone, let switcher { switcher }
                 if canWalkIn, let actions {
                     PMButton(L("Walk-in"), systemImage: "zap", variant: .outline) { actions.walkIn() }
                 }
@@ -395,23 +386,24 @@ struct HomeBoard: View {
                 VStack(spacing: 0) {
                     EmptyState(
                         systemImage: nothingToday ? "calendar-clock" : "badge-check",
-                        title: nothingToday ? L("Nothing booked for today") : (filter == nil ? L("Everyone has been seen") : HomeBoard.emptyText(filter)),
-                        message: nothingToday ? L("Walk-ins and new bookings show up here as they come.") : L("Finished visits are below."),
+                        title: nothingToday ? L("Nothing booked for today") : (filter == nil ? (earlierOpen ? L("Nothing left today") : L("Everyone has been seen")) : HomeBoard.emptyText(filter)),
+                        message: nothingToday ? L("Walk-ins and new bookings show up here as they come.") : (earlierOpen && filter == nil ? L("Some visits from other days are still open.") : L("Finished visits are below.")),
                         accent: Theme.blue
                     )
                     if nothingToday {
-                        FlowLayout(spacing: 8) {
+                        FlowLayout(spacing: 8, centered: true) {
                             if canWalkIn, let actions {
                                 PMButton(L("Walk-in"), systemImage: "zap", variant: .outline, size: .header) { actions.walkIn() }
                             }
                             if canBook, let actions {
                                 PMButton(L("New appointment"), systemImage: "calendar-plus", size: .header) { actions.newAppointment() }
                             }
-                            NavigationLink(value: ProviderRoute.section(.schedule)) {
+                            RouteLink(ProviderRoute.section(.schedule)) {
                                 PMButtonContent(title: L("Open the schedule"), icon: "calendar-days", variant: .link, size: .slim)
                             }
                             .buttonStyle(.pm(.link, size: .slim))
                         }
+                        .padding(.horizontal, 16)
                         .padding(.top, -12)
                         .padding(.bottom, 24)
                     }

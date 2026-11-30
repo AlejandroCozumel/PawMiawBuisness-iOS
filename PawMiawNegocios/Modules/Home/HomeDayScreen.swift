@@ -4,7 +4,7 @@
 //
 //  Home on another day (web components/app/today/home-day.tsx,
 //  `GET /provider-day`), shown in place of today's board as on the web:
-//  ‹ › on a phone's own line, the day's header with its numbers as filters —
+//  Home's week stays above it; the day's header with its numbers as filters —
 //  a day ahead is the list to get ready for (not confirmed, consents
 //  missing, no price, double booked, first visits); a day gone is its recap
 //  (unpaid, notes to sign, reports incomplete, what was collected) — the
@@ -20,38 +20,58 @@ final class HomeDayModel: ObservableObject {
     @Published var error: String?
     @Published var loading = false
 
-    func load(_ date: String, _ w: Workspace) async {
+    /// Each reading's turn, and the last one that answered.
+    private var asking = 0
+    private var answered = 0
+    /// Whose day `day` is: another place's is never left under this one's name.
+    private var place = ""
+
+    /// `then` runs with the answer, in the same turn: the page changes day together with its
+    /// data, so nothing is drawn in between. An answer is dropped when its day isn't `wanted`
+    /// any more, or when a later reading already answered. One that was only asked for doesn't
+    /// count: a pull to refresh can be cancelled, and would leave the page waiting for nobody.
+    func load(_ date: String, _ w: Workspace, wanted: () -> Bool, then: () -> Void) async {
+        asking += 1
+        let turn = asking
+        let asked = "\(w.current?.clinicId ?? "")|\(w.locationId ?? "")"
         loading = true
-        defer { loading = false }
-        do {
-            day = try await API.get("/provider-day", query: ["date": date, "locationId": w.locationId])
+        let answer: Result<HomeOtherDay, Error>
+        do { answer = .success(try await API.get("/provider-day", query: ["date": date, "locationId": w.locationId])) } catch { answer = .failure(error) }
+        if turn == asking { loading = false }
+        if case .failure(let failure) = answer, Task.isCancelled || failure is CancellationError { return }
+        guard turn > answered, wanted(), asked == "\(w.current?.clinicId ?? "")|\(w.locationId ?? "")" else { return }
+        answered = turn
+        switch answer {
+        case .success(let value):
+            day = value
+            place = asked
             error = nil
-        } catch is CancellationError {
-        } catch {
-            self.error = errorText(error)
+        case .failure(let failure):
+            if place != asked { day = nil }
+            error = errorText(failure)
         }
+        then()
     }
 }
 
 struct HomeDayView: View {
     let date: String
+    /// The day chosen (`date` stays on screen until it is read).
+    let asked: String
     let today: String
     @ObservedObject var model: HomeDayModel
-    let onChangeDay: (String?) -> Void
+    let retry: () -> Void
     /// Booked from another day's Home: that day. Nil when this person can't book.
     let onNewAppointment: (() -> Void)?
 
     @EnvironmentObject private var workspace: Workspace
-    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var filter: HomeDayFilter = .all
     @State private var width: CGFloat = 0
 
     private var ahead: Bool { date > today }
-    private var phone: Bool { sizeClass != .regular }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if phone { switcher }
             if let day = model.day, day.date == date {
                 header(stats(day))
                 content(day)
@@ -59,43 +79,34 @@ struct HomeDayView: View {
                 header([])
                 if model.error != nil {
                     EmptyState(systemImage: "triangle-alert", title: L("This day couldn’t be loaded"), message: L("Check the connection and try again."),
-                               actionTitle: L("Try again"), action: { Task { await model.load(date, workspace) } }, accent: Theme.mango, panel: true)
+                               actionTitle: L("Try again"), action: retry, accent: Theme.mango, panel: true)
                 } else {
                     LoadingState()
                 }
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .opacity(model.loading && model.day != nil ? 0.8 : 1)
-        .task(id: "\(date)-\(workspace.scopeVersion)") { await model.load(date, workspace) }
+        .opacity(model.loading && asked == date && model.day != nil ? 0.8 : 1)
         .onChange(of: date) { _, _ in filter = .all }
-    }
-
-    private var switcher: DayStepper {
-        homeDayStepper(date: date, today: today) { next in
-            filter = .all
-            onChangeDay(next)
-        }
     }
 
     // MARK: The header
 
     @ViewBuilder
     private func header(_ stats: [ModuleStat]) -> some View {
-        // "Mañana · sábado, 3 de octubre"; a day with no such name is just its date.
+        // "Mañana", or "Sáb 3 oct" (the whole date is cut off on a phone), over "Sábado, 3 de octubre".
         let name = HomeDayKey.name(date, today: today)
         let full = HomeDayKey.long(date)
         let icon = ahead ? "calendar-check-2" : "calendar-days"
         let accent = ahead ? Theme.lavender : Theme.butter
-        if !phone || (ahead && onNewAppointment != nil) {
-            ModuleHeader(icon: icon, title: name ?? full, subtitle: name == nil ? nil : full, accent: accent, stats: stats, storageKey: "home-day") {
-                if !phone { switcher }
-                if ahead, let onNewAppointment {
+        if ahead && onNewAppointment != nil {
+            ModuleHeader(icon: icon, title: name ?? HomeDayKey.short(date), subtitle: full, accent: accent, stats: stats, storageKey: "home-day") {
+                if let onNewAppointment {
                     PMButton(L("New appointment"), systemImage: "calendar-plus", action: onNewAppointment)
                 }
             }
         } else {
-            ModuleHeader(icon: icon, title: name ?? full, subtitle: name == nil ? nil : full, accent: accent, stats: stats, storageKey: "home-day")
+            ModuleHeader(icon: icon, title: name ?? HomeDayKey.short(date), subtitle: full, accent: accent, stats: stats, storageKey: "home-day")
         }
     }
 
@@ -255,7 +266,7 @@ struct HomeDayView: View {
             .padding(.top, 12)
             .padding(.bottom, 4)
             ForEach(list) { stay in
-                NavigationLink(value: ProviderRoute.stay(stay.id)) {
+                RouteLink(ProviderRoute.stay(stay.id)) {
                     HStack(alignment: .center, spacing: 12) {
                         Text(arriving ? (stay.checkInTime ?? "—") : (stay.checkOutTime ?? "—"))
                             .font(.brandHeading(14)).monospacedDigit().foregroundStyle(Theme.inkStrong)
@@ -357,21 +368,20 @@ private struct HomeDayRow: View {
 
     var body: some View {
         let state = state
-        NavigationLink(value: ProviderRoute.appointment(visit.id)) {
+        RouteLink(ProviderRoute.appointment(visit.id)) {
             EdgeRow(edge: stripe, time: DateText.time(visit.startsAt), timeNote: state.text, timeNoteColor: state.color) {
-                HStack(alignment: .center, spacing: 12) {
+                EdgeRowBody {
                     PetAvatar(name: visit.pet?.name, species: visit.pet?.species, photoURL: visit.pet?.photoUrl, size: 40)
-                    VStack(alignment: .leading, spacing: 0) {
-                        (Text(visit.pet?.name ?? "—").font(Theme.text(16, weight: .bold)).foregroundColor(Theme.inkStrong)
-                         + Text(" · " + (visit.serviceLabel ?? "")).font(Theme.text(16)).foregroundColor(Theme.inkSoft))
-                            .lineLimit(1)
-                        Text(people).font(Theme.text(12.8)).foregroundStyle(Theme.inkSoft).lineLimit(1).padding(.top, 2)
-                        let shown = chips
-                        if !shown.isEmpty {
-                            FlowLayout(spacing: 6) { ForEach(shown) { $0.view } }.padding(.top, 6)
-                        }
+                } words: {
+                    (Text(visit.pet?.name ?? "—").font(Theme.text(16, weight: .bold)).foregroundColor(Theme.inkStrong)
+                     + Text(" · " + (visit.serviceLabel ?? "")).font(Theme.text(16)).foregroundColor(Theme.inkSoft))
+                        .lineLimit(1)
+                    Text(people).font(Theme.text(12.8)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                } facts: {
+                    let shown = chips
+                    if !shown.isEmpty {
+                        FlowLayout(spacing: 6) { ForEach(shown) { $0.view } }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .opacity(Self.missed(visit) ? 0.7 : 1)

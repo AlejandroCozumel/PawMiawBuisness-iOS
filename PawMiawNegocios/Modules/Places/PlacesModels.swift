@@ -503,6 +503,17 @@ enum PlacesLocationRules {
         return blockers(stats).isEmpty ? nil : .inUse
     }
 
+    /// A location's name without the words every location starts with ("Sucursal Centro" beside
+    /// "Sucursal Norte" → "Centro"); whole when there are none, or nothing would be left.
+    static func distinctName(_ name: String, among names: [String]) -> String {
+        let all = names.map { $0.split(separator: " ") }
+        guard all.count > 1, let first = all.first else { return name }
+        var shared = 0
+        while shared < first.count, all.allSatisfy({ $0.count > shared + 1 && $0[shared].lowercased() == first[shared].lowercased() }) { shared += 1 }
+        let rest = name.split(separator: " ").dropFirst(shared).joined(separator: " ")
+        return rest.isEmpty ? name : rest
+    }
+
     /// "Mexico City" from "America/Mexico_City".
     static func city(_ zone: String) -> String {
         (zone.split(separator: "/").last.map(String.init) ?? zone).replacingOccurrences(of: "_", with: " ")

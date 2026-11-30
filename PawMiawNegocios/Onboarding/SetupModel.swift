@@ -89,6 +89,8 @@ struct OnboardCountryDefaults: Decodable {
         let pricesIncludeTax: Bool?
         let language: String?
         let timezone: String?
+        /// Cents in `currency`: about five US dollars.
+        let cashDifferenceAlertAmount: Int?
     }
     let countries: [Entry]?
 }
@@ -152,7 +154,9 @@ final class OnboardSetupModel: ObservableObject {
     @Published var tax = ""
     @Published var included = true
     @Published var language = "es"
-    @Published var cashAlert: Int? = 50_000
+    @Published var cashAlert: Int?
+    /// The amount suggested last: while it is still the one in the box, a new currency brings its own.
+    private var suggestedAlert: Int?
 
     // The business.
     @Published var personName = ""
@@ -231,10 +235,12 @@ final class OnboardSetupModel: ObservableObject {
             country = region?.country?.uppercased() ?? ""
             language = region?.clientLanguage ?? TeamRegion.defaultLanguage(country) ?? "es"
             cashAlert = region?.cashDifferenceAlertAmount
+            suggestedAlert = alertDefault(for: currency)
             return
         }
         language = LocalizationManager.shared.currentLanguage.rawValue == "es" ? "es" : "en"
-        cashAlert = region?.cashDifferenceAlertAmount ?? 50_000
+        cashAlert = alertDefault(for: currency)
+        suggestedAlert = cashAlert
         // A guess the person confirms: what is saved, else this device's region when we know it.
         let device = Locale.current.region?.identifier.uppercased()
         let guess = region?.country?.uppercased() ?? device.flatMap { code in countries.contains { $0.country == code } ? code : nil }
@@ -255,7 +261,20 @@ final class OnboardSetupModel: ObservableObject {
         tax = TeamRegion.percent(preset.defaultTaxRateBps ?? 0)
         included = preset.pricesIncludeTax ?? included
         language = TeamRegion.defaultLanguage(code) ?? preset.language ?? language
-        cashAlert = 50_000
+        suggestAlert()
+    }
+
+    /// 500 (the owner's choice, 29 Sep 2026), or the currency's own when 500 is next to nothing in it (Colombian pesos).
+    private func alertDefault(for currency: String) -> Int {
+        max(50_000, countries.first { $0.currency == currency }?.cashDifferenceAlertAmount ?? 0)
+    }
+
+    /// The suggestion follows the currency, unless the person typed theirs.
+    func suggestAlert() {
+        guard cashAlert == suggestedAlert else { return }
+        let suggestion = alertDefault(for: currency)
+        cashAlert = suggestion
+        suggestedAlert = suggestion
     }
 
     var taxBps: Int? {
@@ -451,7 +470,8 @@ final class OnboardSetupModel: ObservableObject {
             daycareStart = settings["daycareStartTime"]?.string ?? ""
             daycareEnd = settings["daycareEndTime"]?.string ?? ""
             let active = activeUnits
-            stayPlace = active.count > 1 ? .many : (active.count == 1 ? .one : .unanswered)
+            stayPlace = active.count > 1 ? .many : // One place is the only way to start: more are added in Stays.
+                .one
             stayCapacity = active.count == 1 ? max(1, active[0].capacity ?? 1) : 1
         }
     }

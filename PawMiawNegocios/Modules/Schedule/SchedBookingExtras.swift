@@ -401,5 +401,6 @@ struct SchedTriageFields: View {
         }
         .padding(shown ? 12 : 0)
         .background(shown ? AnyShapeStyle(Theme.wash(Theme.pink, 14)) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+        .id("triage")
     }
 }

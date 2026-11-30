@@ -269,10 +269,8 @@ private struct StaysStayDetailView: View {
                             Text(pet.petBreed ?? StaysWords.petSpecies(pet.petSpecies)).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
                         }
                         Spacer(minLength: 0)
-                        if let petId = pet.providerClientPetId {
-                            IconCircleButton(systemImage: "file-text", label: L("Open the chart"), tint: Theme.blue) { pushed = .patientChart(petId: petId) }
-                        }
                     }
+                    PetHistoryButton(petName: pet.petName, clientId: stay.providerClientId, petId: pet.providerClientPetId)
                     StaysAllergies(allergies: pet.allergies ?? [])
                     if let checks = pet.vaccineCheck, !checks.isEmpty {
                         FlowLayout(spacing: 6) {

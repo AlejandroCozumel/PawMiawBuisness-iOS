@@ -30,6 +30,8 @@ struct TeamMember: Codable, Identifiable, Hashable {
     let profileNotes: String?
     let maxConcurrentVisits: Int?
     let locationIds: [String]?
+    /// Whose history they see: "all", "assigned", or nil = what the business chose.
+    let patientAccess: String?
     let role: String?
     let permissionAllow: [String]?
     let permissionDeny: [String]?

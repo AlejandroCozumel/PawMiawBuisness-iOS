@@ -654,7 +654,7 @@ struct CatalogScreen: View {
                            message: L("Add what you charge for — consults, grooms, nights — and what you sell, so visits, invoices and the store start from the same prices."),
                            accent: Theme.mango)
                 if canCreate {
-                    FlowLayout(spacing: 8) {
+                    FlowLayout(spacing: 8, centered: true) {
                         PMButton(L("New service"), systemImage: "briefcase-medical", size: .header) { creating = "service" }
                         PMButton(L("New product"), systemImage: "package", variant: .outline, size: .header) { creating = "product" }
                         PMButton(L("Import from a CSV file"), systemImage: "file-up", variant: .outline, size: .header) { importing = true }

@@ -1112,13 +1112,15 @@ struct HospVitalsDraft: Equatable {
             (.crtSeconds, crtSeconds, 0, 10, false),
         ]
         for (field, text, min, max, whole) in checks {
-            guard let value = HospFmt.read(text) else { continue }
-            if value.isNaN || value < min || value > max || (whole && value != value.rounded()) { return .failure(HospVitalsError(field: field)) }
+            guard text.nonEmpty != nil else { continue }
+            guard let value = HospFmt.read(text), (min...max).contains(value), !whole || value == value.rounded() else {
+                return .failure(HospVitalsError(field: field))
+            }
             out[field.rawValue] = whole ? Int(value) as Any : value as Any
         }
-        if let weight = HospFmt.read(weightKg) {
-            if weight.isNaN || weight <= 0 || weight > 200 { return .failure(HospVitalsError(field: .weightKg)) }
-            out["weightGrams"] = Int((weight * 1000).rounded())
+        if weightKg.nonEmpty != nil {
+            guard let weight = PetWeight.grams(weightKg, maximumGrams: 200_000) else { return .failure(HospVitalsError(field: .weightKg)) }
+            out["weightGrams"] = weight
         }
         if let gums = mucousMembranes.nonEmpty { out["mucousMembranes"] = gums }
         return .success(out.isEmpty ? nil : out)

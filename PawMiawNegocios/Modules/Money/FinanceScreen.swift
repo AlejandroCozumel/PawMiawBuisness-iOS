@@ -834,7 +834,7 @@ struct CashFinanceOverview: View {
         let cash = dashboard.cash
         return CashFinCard(title: L("Register"), hint: L("Shifts closed in this period and what their count was off by."), icon: "scale", action: {
             if cashCanRunShift(workspace) {
-                NavigationLink(value: ProviderRoute.section(.store)) { CashFinCardLinkLabel(title: L("Open the register")) }.buttonStyle(.plain)
+                RouteLink(ProviderRoute.section(.store)) { CashFinCardLinkLabel(title: L("Open the register")) }.buttonStyle(.plain)
             }
         }) {
             if let cash, cash.closedShifts > 0 {
@@ -900,7 +900,7 @@ struct CashFinanceOverview: View {
     // MARK: On the shelf
 
     private func shelf(_ inventory: CashDashboard.Inventory) -> some View {
-        NavigationLink(value: ProviderRoute.section(.inventory)) {
+        RouteLink(ProviderRoute.section(.inventory)) {
             Card(padding: 16, spacing: 16) {
                 HStack(spacing: 12) {
                     IconBadge(icon: "boxes", accent: Theme.aqua, size: 40, iconSize: 18, ink: .strong)

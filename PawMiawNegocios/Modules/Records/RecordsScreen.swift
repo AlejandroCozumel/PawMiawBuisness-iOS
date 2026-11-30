@@ -23,7 +23,8 @@ struct RecordsSheetTarget: Identifiable {
 
 struct RecordsScreen: View {
     @EnvironmentObject private var workspace: Workspace
-    @StateObject private var model = RecordsListModel()
+    @StateObject private var model: RecordsListModel
+    private let initialView: RecordsListView?
     @State private var query = ""
     @State private var sheet: RecordsSheetTarget?
     @State private var signTarget: RecordsRecord?
@@ -37,13 +38,18 @@ struct RecordsScreen: View {
 
     private var access: RecordsAccess { RecordsAccess(workspace) }
 
+    init(initialView: RecordsListView? = nil) {
+        self.initialView = initialView
+        _model = StateObject(wrappedValue: RecordsListModel(initialView: initialView))
+    }
+
     var body: some View {
         PageScroll(refresh: { await model.load(workspace) }) {
             if !access.seesPage {
                 NoAccessState(message: L("Ask the workspace owner to let your role see records or follow-ups."))
             } else {
                 header
-                if model.clientsTotal == 0 && !model.filtered {
+                if model.businessHasNoClients && !model.filtered {
                     EmptyState(
                         systemImage: "paw-print",
                         title: L("Add your first client and pet"),
@@ -57,7 +63,7 @@ struct RecordsScreen: View {
                 }
             }
         }
-        .providerPage(L("Records"), root: true)
+        .providerPage(L("Records"), root: initialView == nil)
         .reloadsOnScope { await model.load(workspace) }
         .debounced(query) { model.applySearch($0) }
         .navigationDestination(item: $pushed) { RouteView(route: $0) }
@@ -94,7 +100,7 @@ struct RecordsScreen: View {
 
     private func openCreate() {
         guard access.writeRecords else { return }
-        if model.clientsTotal == 0 {
+        if model.businessHasNoClients {
             if access.viewClients { pushed = .section(.clients) }
             return
         }
@@ -444,7 +450,7 @@ struct RecordsScreen: View {
         VStack(spacing: 0) {
             EmptyState(systemImage: isRecords ? "file-text" : "bell-ring", title: title, message: message, accent: isRecords ? Theme.aqua : Theme.pink)
             if filtered || create || seeRecords {
-                FlowLayout(spacing: 8) {
+                FlowLayout(spacing: 8, centered: true) {
                     if filtered {
                         PMButton(drafts && needle.isEmpty ? L("See all records") : L("Clear filters"), systemImage: drafts && needle.isEmpty ? nil : "x", variant: .outline, size: .header, action: clearFilters)
                     }
@@ -455,6 +461,7 @@ struct RecordsScreen: View {
                         PMButton(L("See records"), systemImage: "file-text", variant: .outline, size: .header) { model.switchView(.records) }
                     }
                 }
+                .padding(.horizontal, 16)
                 .padding(.top, -12)
                 .padding(.bottom, 28)
             }

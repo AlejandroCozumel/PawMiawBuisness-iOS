@@ -41,10 +41,10 @@ enum CashCatalogRules {
         let currency = settings?.currency
         if bps <= 0 { return LF("A client pays %@. No tax is charged.", cashMoney(price, currency)) }
         if settings?.pricesIncludeTax ?? true {
-            let tax = Int((Double(price * bps) / Double(10_000 + bps)).rounded())
+            let tax = Int((Double(price) * Double(bps) / Double(10_000 + bps)).rounded())
             return LF("A client pays %@, which includes %@ of tax.", cashMoney(price, currency), cashMoney(tax, currency))
         }
-        let tax = Int((Double(price * bps) / 10_000).rounded())
+        let tax = Int((Double(price) * Double(bps) / 10_000).rounded())
         return LF("A client pays %@: %@ plus %@ of tax.", cashMoney(price + tax, currency), cashMoney(price, currency), cashMoney(tax, currency))
     }
 

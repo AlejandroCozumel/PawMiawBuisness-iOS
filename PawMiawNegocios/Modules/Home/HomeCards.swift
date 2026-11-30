@@ -17,11 +17,18 @@ struct HomeChecklistCard: View {
     let checklist: HomeChecklist
     let onChange: (HomeChecklist) -> Void
 
-    @State private var open = UserDefaults.standard.string(forKey: HomeChecklistCard.openKey) != "closed"
+    @State private var open: Bool
     @State private var showHidden = false
     @State private var busy: String?
 
-    static let openKey = "pawmiaw_negocios_setup_checklist_open"
+    /// Each business its own: folding one never folds another's.
+    private static var openKey: String { "pawmiaw_negocios_setup_checklist_open.\(Workspace.shared.current?.clinicId ?? "")" }
+
+    init(checklist: HomeChecklist, onChange: @escaping (HomeChecklist) -> Void) {
+        self.checklist = checklist
+        self.onChange = onChange
+        _open = State(initialValue: UserDefaults.standard.string(forKey: Self.openKey) != "closed")
+    }
 
     private var visible: [HomeChecklistItem] { (checklist.items ?? []).filter { $0.dismissed != true } }
     private var hidden: [HomeChecklistItem] { (checklist.items ?? []).filter { $0.dismissed == true } }
@@ -238,7 +245,7 @@ private struct HomeChecklistRow: View {
                     Text(HomeChecklistMeta.title(item.id)).font(Theme.text(16, weight: .semibold)).foregroundStyle(Theme.inkStrong)
                     Text(HomeChecklistMeta.why(item)).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
                     if done, let extra = extraLink {
-                        NavigationLink(value: ProviderRoute.section(.staff)) {
+                        RouteLink(ProviderRoute.section(.staff)) {
                             Text(extra).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.blue)
                         }
                         .buttonStyle(.plain)
@@ -253,7 +260,7 @@ private struct HomeChecklistRow: View {
                     if let sheet = HomeSetupSheet.forItem(item), let actions {
                         PMButton(HomeChecklistMeta.action(item), size: .compact) { actions.sheet = .setup(sheet) }
                     } else if let route = HomeChecklistMeta.route(item) {
-                        NavigationLink(value: route) { Text(HomeChecklistMeta.action(item)) }
+                        RouteLink(route) { Text(HomeChecklistMeta.action(item)) }
                             .buttonStyle(.pm(.primary, size: .compact))
                     } else {
                         PMButton(HomeChecklistMeta.action(item), systemImage: "external-link", size: .compact) {
@@ -387,7 +394,7 @@ struct HomeRelocateBanner: View {
 
     var body: some View {
         let places = visits.compactMap(\.locationName).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        NavigationLink(value: ProviderRoute.section(.relocate)) {
+        RouteLink(ProviderRoute.section(.relocate)) {
             Card(tint: Theme.mango) {
                 HStack(alignment: .center, spacing: 12) {
                     HomeDisc(icon: "arrow-right-left", size: 40, iconSize: 20, fill: Theme.surface)

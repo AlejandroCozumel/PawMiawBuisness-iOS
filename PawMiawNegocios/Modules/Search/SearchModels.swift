@@ -131,7 +131,8 @@ enum SearchRules {
     static func allowedGroups(_ w: Workspace) -> Set<SearchResultGroup> {
         var groups = Set<SearchResultGroup>()
         let clientReach = w.can(.clientsView) && w.canAny(.clientsAssignAnyone, .clientsAssignSelf)
-        if clientReach && w.can(.recordsView) { groups.insert(.pets) }
+        // Patients are the ones whose history opens for them, not only their clients'.
+        if w.canAll(.clientsView, .recordsView) { groups.insert(.pets) }
         // The ward's reach: every client's patients in the hospital.
         if w.can(.hospitalView) { groups.insert(.hospital) }
         if clientReach { groups.insert(.clients) }

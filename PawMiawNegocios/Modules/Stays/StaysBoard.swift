@@ -119,6 +119,7 @@ struct StaysBoardView: View {
                 // The rooms' column stays put while the days scroll.
                 VStack(alignment: .leading, spacing: 0) {
                     Text(L("Rooms").uppercased()).font(.brandText(12, weight: .bold)).tracking(12 * 0.14).foregroundStyle(Theme.inkSoft)
+                        .lineLimit(1).minimumScaleFactor(0.6)
                         .padding(.horizontal, 16)
                         .padding(.bottom, 12)
                         .frame(width: labelWidth, height: headerHeight, alignment: .bottomLeading)
@@ -214,7 +215,7 @@ struct StaysBoardView: View {
                 }
             }
             ForEach(row.placed) { placed in
-                NavigationLink(value: ProviderRoute.stay(placed.stay.id)) {
+                RouteLink(ProviderRoute.stay(placed.stay.id)) {
                     StaysBar(stay: placed.stay)
                         .frame(width: max(30, CGFloat(placed.end - placed.start) * dayWidth), height: barHeight)
                 }

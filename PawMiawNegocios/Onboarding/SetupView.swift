@@ -17,6 +17,7 @@ struct OnboardSetupView: View {
     @StateObject private var model = OnboardSetupModel()
     @StateObject private var form = FormState()
     @State private var pickingZone = false
+    @State private var unreadableAmount = false
 
     var body: some View {
         NavigationStack {
@@ -36,7 +37,7 @@ struct OnboardSetupView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
         }
-        .task(id: workspace.clinicId) { if model.state == nil, store.can(.workspaceEdit) { await model.load() } }
+        .task(id: store.can(.workspaceEdit)) { if model.state == nil, store.can(.workspaceEdit) { await model.load() } }
         // Presented from the setup's root, so the drafts never reset when it opens.
         .sheet(isPresented: $pickingZone) {
             let device = TimeZone.current.identifier
@@ -78,6 +79,11 @@ struct OnboardSetupView: View {
                 }
             }
         }
+        // Each step and section opens at its top: a page of its own, not the last one scrolled.
+        .id("\(model.step.number)-\(model.pane == .services)")
+        .onPreferenceChange(UnreadableAmounts.self) { unreadableAmount = $0 }
+        // What scrolls never shows under the clock.
+        .safeAreaInset(edge: .top, spacing: 0) { Theme.canvas.frame(height: 0).background(Theme.canvas.ignoresSafeArea(edges: .top)) }
         .safeAreaInset(edge: .bottom) { footer(state) }
         .animation(.easeOut(duration: 0.2), value: model.step)
         .onChange(of: model.step) { _, _ in form.errors = [:] }
@@ -110,9 +116,8 @@ struct OnboardSetupView: View {
             Image("Wordmark").resizable().scaledToFit().frame(height: 24)
                 .padding(.bottom, 4)
             HStack(spacing: 8) {
-                Eyebrow(model.step == .business && model.pane == .services
-                        ? LF("Step %@ of %d", "\(number).1", OnboardStep.total)
-                        : LF("Step %@ of %d", "\(number)", OnboardStep.total), color: Theme.blue)
+                // The step's two sections are named by the switch under the title.
+                Eyebrow(LF("Step %@ of %d", "\(number)", OnboardStep.total), color: Theme.blue)
                 Spacer(minLength: 8)
                 Text(workspace.name).font(Theme.text(13, weight: .semibold)).foregroundStyle(Theme.inkSoft).lineLimit(1)
             }
@@ -170,6 +175,7 @@ struct OnboardSetupView: View {
 
     private func advance() {
         guard !model.saving else { return }
+        if unreadableAmount { Toast.error(Money.unreadableMessage); return }
         Task { _ = await model.next(form: form) }
     }
 
@@ -281,9 +287,10 @@ struct OnboardRegionStep: View {
                 ChoiceCards(options: [("es", "Español", nil), ("en", "English", nil)], selection: $model.language)
             }
             MoneyField(label: L("Warn me when the cash count is off by more than"), cents: $model.cashAlert, key: "cash", form: form,
-                       hint: L("When a register closes off by more, it asks for a note and tells the owners. Leave empty for no warning."), optional: true)
+                       hint: L("When a register closes off by more, it asks for a note and tells the owners. Leave empty for no warning."), optional: true, currency: model.currency)
         }
         .disabled(model.saving || model.state?.canEditRegion == false)
+        .onChange(of: model.currency) { _, _ in model.suggestAlert() }
     }
 }
 

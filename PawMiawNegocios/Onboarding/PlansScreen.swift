@@ -213,7 +213,8 @@ struct OnboardPlansScreen: View {
         defer { checking = false }
         // Stripe first, so a plan just paid there opens without waiting for its webhook.
         if workspace != nil { await WorkspaceAccess.askStripe() }
-        await store.load()
+        // The plans stay open when it fails, so it says why here.
+        if let error = await store.load(showLoading: false), !(error is CancellationError) { Toast.error(error) }
         if let onClose, let current = store.current, WorkspaceAccess.isOpen(current) { onClose() }
     }
 }

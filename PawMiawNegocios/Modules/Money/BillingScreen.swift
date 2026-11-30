@@ -51,6 +51,7 @@ private struct CashPlanInfo {
 struct BillingScreen: View {
     @EnvironmentObject private var workspace: Workspace
     @Environment(\.openURL) private var openURL
+    @Environment(\.leaveTeamEditor) private var leaveTeamEditor
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var billing: CashBillingSummary?
     @State private var billingError: String?
@@ -219,7 +220,7 @@ struct BillingScreen: View {
                     }
                     if let seats { seatMeter(seats) }
                     if workspace.can(.staffView) {
-                        NavigationLink(value: ProviderRoute.section(.staff)) {
+                        RouteLink(ProviderRoute.section(.staff)) {
                             HStack(spacing: 6) {
                                 Glyph("users-round", size: 16)
                                 Text(L("Open staff"))
@@ -498,8 +499,10 @@ struct BillingScreen: View {
                         .padding(.leading, 52)
                     } else {
                         PMButton(L("Switch to it"), systemImage: "repeat", variant: .outline, size: .compact, isWorking: switching == entry.clinicId) {
-                            switching = entry.clinicId
-                            Task { await workspace.choose(entry); switching = nil }
+                            leaveTeamEditor {
+                                switching = entry.clinicId
+                                Task { await workspace.choose(entry); switching = nil }
+                            }
                         }
                         .disabled(switching != nil)
                         .padding(.leading, 52)

@@ -62,9 +62,7 @@ enum ClientsText {
 
     /// Kilograms typed by a person ("12.5", "12,5") to grams.
     static func grams(fromKilograms text: String) -> Int? {
-        let cleaned = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
-        guard let value = Double(cleaned), value > 0 else { return nil }
-        return Int((value * 1000).rounded())
+        PetWeight.grams(text)
     }
 
     static func kilogramsInput(_ grams: Double?) -> String {

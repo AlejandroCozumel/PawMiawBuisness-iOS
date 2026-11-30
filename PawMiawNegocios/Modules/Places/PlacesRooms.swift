@@ -337,7 +337,7 @@ private struct PlacesRoomsPage: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title).font(.brandHeading(18, relativeTo: .headline)).foregroundStyle(Theme.inkStrong)
                     Text(body).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                    NavigationLink(value: route) {
+                    RouteLink(route) {
                         HStack(spacing: 4) {
                             Text(link)
                             Glyph("chevron-right", size: 16)

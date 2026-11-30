@@ -250,7 +250,7 @@ private struct HomeCredentialRow: View {
                 if !line.isEmpty { Text(line.joined(separator: " · ")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft) }
             }
             Spacer(minLength: 0)
-            TeamCredentialStatusChip(status: credential.status, verified: credential.verified)
+            TeamCredentialStatusChip(status: credential.status, verified: credential.verified, registryChecked: credential.registryCheckedAt != nil)
         }
         .padding(10)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))

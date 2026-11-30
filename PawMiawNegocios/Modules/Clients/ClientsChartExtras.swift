@@ -18,6 +18,7 @@ import SwiftUI
 struct ClientsPrescriptionsCard: View {
     let chart: ClientsChart
     @EnvironmentObject private var workspace: Workspace
+    @Environment(\.chartReading) private var reading
     @State private var items: [StockPrescription]?
     @State private var failed = false
     @State private var writing = false
@@ -25,17 +26,18 @@ struct ClientsPrescriptionsCard: View {
 
     var body: some View {
         let rights = StockRxRights(workspace)
+        let canWrite = rights.canWrite && !reading && chart.viewer?.canChange != false
         if rights.canRead {
             SectionCard(title: L("Prescriptions"), subtitle: L("Signed, printable, and in the family’s app"), icon: "pill", accent: Theme.lime) {
                 // Empty, the button waits in the empty state; once there is one, "another" sits up here.
-                if rights.canWrite && !(items ?? []).isEmpty {
+                if canWrite && !(items ?? []).isEmpty {
                     PMButton(L("Prescribe"), systemImage: "plus", size: .compact) { writing = true }
                 }
             } content: {
                 VStack(spacing: 0) {
                     if let items {
                         if items.isEmpty {
-                            EmptyState(systemImage: "pill", title: L("No prescriptions yet."), actionTitle: rights.canWrite ? L("Prescribe") : nil, action: { writing = true }, accent: Theme.mango)
+                            EmptyState(systemImage: "pill", title: L("No prescriptions yet."), actionTitle: canWrite ? L("Prescribe") : nil, action: { writing = true }, accent: Theme.mango)
                         } else {
                             ForEach(items) { prescription in
                                 NavigationLink { StockPrescriptionScreen(prescriptionId: prescription.id) } label: { row(prescription) }
@@ -127,7 +129,7 @@ struct ClientsHospitalCard: View {
 
     private func row(_ stay: HospSummary) -> some View {
         let active = stay.status == "admitted" || stay.status == "pending"
-        return NavigationLink(value: ProviderRoute.hospitalization(stay.id)) {
+        return RouteLink(ProviderRoute.hospitalization(stay.id)) {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     FlowLayout(spacing: 6) {
@@ -294,7 +296,7 @@ struct ClientsStaysSection: View {
     var body: some View {
         if !active.isEmpty || !past.isEmpty {
             SectionCard(title: L("Stays"), icon: "bed-double", accent: Theme.aqua) {
-                NavigationLink(value: ProviderRoute.section(.stays)) {
+                RouteLink(ProviderRoute.section(.stays)) {
                     Text(L("Open stays")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blue)
                 }
                 .buttonStyle(.plain)
@@ -303,7 +305,7 @@ struct ClientsStaysSection: View {
                 VStack(spacing: 0) {
                     ForEach(Array(all.enumerated()), id: \.element.id) { index, stay in
                         if index > 0 { RowDivider() }
-                        NavigationLink(value: ProviderRoute.stay(stay.id)) { row(stay) }.buttonStyle(.plain)
+                        RouteLink(ProviderRoute.stay(stay.id)) { row(stay) }.buttonStyle(.plain)
                     }
                 }
             }

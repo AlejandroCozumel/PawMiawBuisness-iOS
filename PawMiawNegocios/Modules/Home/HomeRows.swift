@@ -28,7 +28,6 @@ struct HomeVisitRow: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(HomeActions.self) private var actions: HomeActions?
     @State private var working = false
-    @State private var topHeight: CGFloat = 0
 
     private enum Action {
         case navigate(String, String)
@@ -54,19 +53,9 @@ struct HomeVisitRow: View {
 
     var body: some View {
         EdgeRow(edge: tone, time: DateText.time(visit.startsAt), timeNote: clock?.text ?? groomState?.label ?? stateLabel,
-                timeNoteColor: clock?.color ?? tone, dimmed: visit.laneValue == .missed || compact) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .center, spacing: 12) {
-                    avatar
-                    details.frame(maxWidth: .infinity, alignment: .leading)
-                    if !phone { actionLine }
-                }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topHeight = $0 }
-                // A phone: the step on its own line, under the words (indented past the time).
-                if phone { actionLine }
-            }
-            // The time column stays centred on the row's first line, not on the step under it.
-            .alignmentGuide(VerticalAlignment.center) { d in phone && topHeight > 0 ? topHeight / 2 : d[VerticalAlignment.center] }
+                // Pink is too faint for the wide column's words; a phone's pill only wears it.
+                timeNoteColor: clock?.color ?? (visit.laneValue == .toPay && !phone ? Theme.inkStrong : tone), dimmed: visit.laneValue == .missed || compact) {
+            EdgeRowBody { avatar } words: { words } facts: { facts } step: { actionLine }
         }
         .onTapGesture { openRow() }
         .accessibilityAction(named: checksInOnTap ? L("Check in@visit") : L("Open visit")) { openRow() }
@@ -85,8 +74,8 @@ struct HomeVisitRow: View {
         }
     }
 
-    private var details: some View {
-        VStack(alignment: .leading, spacing: 0) {
+    @ViewBuilder
+    private var words: some View {
             (Text(HomeText.names([visit.petName] + together.map(\.petName))).font(Theme.text(16, weight: .bold)).foregroundColor(Theme.inkStrong)
              + Text(" · " + (visit.serviceLabel ?? "")).font(Theme.text(16)).foregroundColor(Theme.inkSoft))
                 .lineLimit(1)
@@ -99,16 +88,17 @@ struct HomeVisitRow: View {
                         .accessibilityLabel(L("Not on PawMiaw"))
                 }
             }
-            .padding(.top, 2)
-            if !compact, let note = visit.arrivalNote?.nonEmpty, [.waiting, .inService].contains(visit.laneValue) {
-                Text(note).font(Theme.text(12)).italic().foregroundStyle(Theme.inkSoft).lineLimit(1).padding(.top, 2)
-            }
-            let shown = chips
-            if !shown.isEmpty {
-                FlowLayout(spacing: 6) {
-                    ForEach(shown) { chip in chip.view }
-                }
-                .padding(.top, 6)
+    }
+
+    @ViewBuilder
+    private var facts: some View {
+        if !compact, let note = visit.arrivalNote?.nonEmpty, [.waiting, .inService].contains(visit.laneValue) {
+            Text(note).font(Theme.text(13)).italic().foregroundStyle(Theme.inkSoft).lineLimit(2)
+        }
+        let shown = chips
+        if !shown.isEmpty {
+            FlowLayout(spacing: 6) {
+                ForEach(shown) { chip in chip.view }
             }
         }
     }
@@ -227,10 +217,10 @@ struct HomeVisitRow: View {
     private func actionView(_ action: Action) -> some View {
         switch action {
         case .navigate(let title, let icon):
-            NavigationLink(value: ProviderRoute.appointment(visit.id)) { PMButtonContent(title: title, icon: icon) }
+            RouteLink(ProviderRoute.appointment(visit.id)) { PMButtonContent(title: title, icon: icon) }
                 .buttonStyle(.pm(.outline, size: .header, fullWidth: phone))
         case .route(let title, let icon, let route):
-            NavigationLink(value: route) { PMButtonContent(title: title, icon: icon) }
+            RouteLink(route) { PMButtonContent(title: title, icon: icon) }
                 .buttonStyle(.pm(.outline, size: .header, fullWidth: phone))
         case .call(let title, let icon, let action):
             PMButton(title, systemImage: icon, variant: .outline, size: .header, fullWidth: phone, isWorking: busy, action: action)
@@ -343,7 +333,6 @@ struct HomeSessionRow: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(HomeActions.self) private var actions: HomeActions?
     @State private var opened = false
-    @State private var topHeight: CGFloat = 0
 
     private var phone: Bool { sizeClass != .regular }
 
@@ -361,32 +350,34 @@ struct HomeSessionRow: View {
 
     var body: some View {
         EdgeRow(edge: Theme.blue, time: DateText.time(session.startsAt), timeNote: stateLabel, timeNoteColor: Theme.blue) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .center, spacing: 12) {
-                    if session.staying.isEmpty {
-                        HomeDisc(icon: "users", size: 40, iconSize: 16, fill: Theme.surfaceMuted, ink: Theme.inkSoft)
-                    } else {
-                        PetStack(pets: session.staying.map { (name: $0.name ?? "", species: $0.species, photo: $0.photoUrl) }, size: 40)
-                    }
-                    details.frame(maxWidth: .infinity, alignment: .leading)
-                    if !phone, let next { step(next) }
+            EdgeRowBody {
+                if session.staying.isEmpty {
+                    HomeDisc(icon: "users", size: 40, iconSize: 16, fill: Theme.surfaceMuted, ink: Theme.inkSoft)
+                } else {
+                    PetStack(pets: session.staying.map { (name: $0.name ?? "", species: $0.species, photo: $0.photoUrl) }, size: 40)
                 }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topHeight = $0 }
-                if phone, let next { step(next) }
+            } words: {
+                words
+            } facts: {
+                facts
+            } step: {
+                if let next { step(next) }
             }
-            .alignmentGuide(VerticalAlignment.center) { d in phone && next != nil && topHeight > 0 ? topHeight / 2 : d[VerticalAlignment.center] }
         }
         .onTapGesture { opened = true }
         .navigationDestination(isPresented: $opened) { SvcSessionScreen(sessionId: session.id) }
     }
 
-    private var details: some View {
-        VStack(alignment: .leading, spacing: 0) {
+    @ViewBuilder
+    private var words: some View {
             (Text(session.serviceLabel ?? "").font(Theme.text(16, weight: .bold)).foregroundColor(Theme.inkStrong)
              + Text(" · " + places).font(Theme.text(16)).foregroundColor(Theme.inkSoft))
                 .lineLimit(1)
             Text(session.staying.isEmpty ? L("Nobody here yet") : session.staying.compactMap(\.name).joined(separator: ", "))
-                .font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                .font(Theme.text(12.8)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+    }
+
+    private var facts: some View {
             FlowLayout(spacing: 6) {
                 Chip(text: L("Group session"), tone: .info, icon: "users")
                 if let name = session.assignedMember?.name { Chip(text: name, icon: "user-round") }
@@ -397,8 +388,6 @@ struct HomeSessionRow: View {
                     Chip(text: point, icon: "map-pin")
                 }
             }
-            .padding(.top, 6)
-        }
     }
 
     @ViewBuilder
@@ -448,7 +437,7 @@ struct HomeHubSection: View {
             if showEmpty {
                 VStack(spacing: 0) {
                     EmptyState(systemImage: module.icon, title: emptyTitle, message: emptyBody, accent: Theme.blue)
-                    NavigationLink(value: ProviderRoute.section(module.section)) {
+                    RouteLink(ProviderRoute.section(module.section)) {
                         PMButtonContent(title: link, trailingIcon: "chevron-right", variant: .link, size: .slim)
                     }
                     .buttonStyle(.pm(.link, size: .slim))
@@ -573,27 +562,26 @@ private struct HomeHubRow: View {
         let pets = entry.pets ?? []
         let names = pets.compactMap(\.name).joined(separator: ", ")
         let done = entry.status == "done" || entry.status == "checked_out"
-        NavigationLink(value: route) {
+        RouteLink(route) {
             EdgeRow(edge: done ? Theme.borderSoft : state.tone, time: when, timeNote: state.label, timeNoteColor: state.tone, showsChevron: true, dimmed: done) {
-                HStack(alignment: .center, spacing: 12) {
+                EdgeRowBody {
                     if pets.count > 1 {
                         PetStack(pets: pets.map { (name: $0.name ?? "", species: $0.species, photo: $0.photoUrl) }, size: 40)
                     } else {
                         PetAvatar(name: pets.first?.name ?? kind, species: pets.first?.species, photoURL: pets.first?.photoUrl, size: 40)
                     }
-                    VStack(alignment: .leading, spacing: 0) {
-                        (Text(names.isEmpty ? "—" : names).font(Theme.text(16, weight: .bold)).foregroundColor(Theme.inkStrong)
-                         + Text(" · " + kind).font(Theme.text(16)).foregroundColor(Theme.inkSoft))
-                            .lineLimit(1)
-                        if !details.isEmpty {
-                            Text(details).font(Theme.text(12.8)).foregroundStyle(Theme.inkSoft).lineLimit(1).padding(.top, 2)
-                        }
-                        let shown = chips
-                        if !shown.isEmpty {
-                            FlowLayout(spacing: 6) { ForEach(shown) { $0.view } }.padding(.top, 6)
-                        }
+                } words: {
+                    (Text(names.isEmpty ? "—" : names).font(Theme.text(16, weight: .bold)).foregroundColor(Theme.inkStrong)
+                     + Text(" · " + kind).font(Theme.text(16)).foregroundColor(Theme.inkSoft))
+                        .lineLimit(1)
+                    if !details.isEmpty {
+                        Text(details).font(Theme.text(12.8)).foregroundStyle(Theme.inkSoft).lineLimit(1)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                } facts: {
+                    let shown = chips
+                    if !shown.isEmpty {
+                        FlowLayout(spacing: 6) { ForEach(shown) { $0.view } }
+                    }
                 }
             }
         }
@@ -647,7 +635,7 @@ struct HomeGroomingSection: View {
             if full {
                 VStack(spacing: 0) {
                     EmptyState(systemImage: "scissors", title: L("Nothing in grooming today"), message: L("The day's grooms show up here, stage by stage."), accent: Theme.blue)
-                    NavigationLink(value: ProviderRoute.section(.grooming)) {
+                    RouteLink(ProviderRoute.section(.grooming)) {
                         PMButtonContent(title: L("Open grooming"), trailingIcon: "chevron-right", variant: .link, size: .slim)
                     }
                     .buttonStyle(.pm(.link, size: .slim))
@@ -695,11 +683,8 @@ private struct HomeGroomRow: View {
     let item: HomeGroomItem
 
     @EnvironmentObject private var workspace: Workspace
-    @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(HomeActions.self) private var actions: HomeActions?
-    @State private var topHeight: CGFloat = 0
 
-    private var phone: Bool { sizeClass != .regular }
     private var stage: String { item.groomStage ?? "scheduled" }
     private var simple: Bool { actions?.simpleStages ?? false }
     private var busy: Bool { actions?.isBusy(item.appointmentId) ?? false }
@@ -711,16 +696,15 @@ private struct HomeGroomRow: View {
 
     var body: some View {
         EdgeRow(edge: tone, time: DateText.time(item.startsAt)) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .center, spacing: 12) {
-                    PetAvatar(name: item.pet?.name, species: item.pet?.species, photoURL: item.pet?.photoUrl, size: 40)
-                    details.frame(maxWidth: .infinity, alignment: .leading)
-                    if !phone, let actions { buttons(actions) }
-                }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topHeight = $0 }
-                if phone, let actions { buttons(actions) }
+            EdgeRowBody {
+                PetAvatar(name: item.pet?.name, species: item.pet?.species, photoURL: item.pet?.photoUrl, size: 40)
+            } words: {
+                words
+            } facts: {
+                facts
+            } step: {
+                if let actions { buttons(actions) }
             }
-            .alignmentGuide(VerticalAlignment.center) { d in phone && actions != nil && topHeight > 0 ? topHeight / 2 : d[VerticalAlignment.center] }
         }
         .onTapGesture { openVisit() }
         .accessibilityAction(named: L("Open@needs")) { openVisit() }
@@ -728,13 +712,16 @@ private struct HomeGroomRow: View {
 
     private func openVisit() { actions?.route = .appointment(item.appointmentId) }
 
-    private var details: some View {
-        VStack(alignment: .leading, spacing: 0) {
+    @ViewBuilder
+    private var words: some View {
             (Text(item.pet?.name ?? "—").font(Theme.text(16, weight: .bold)).foregroundColor(Theme.inkStrong)
              + Text(" · " + (item.serviceLabel ?? "")).font(Theme.text(16)).foregroundColor(Theme.inkSoft))
                 .lineLimit(1)
             let details = [item.client?.name, item.groomer?.name.map { LF("with %@", $0) }, item.requestSummary].compactMap { $0?.nonEmpty }.joined(separator: " · ")
-            if !details.isEmpty { Text(details).font(Theme.text(12.8)).foregroundStyle(Theme.inkSoft).lineLimit(1).padding(.top, 2) }
+            if !details.isEmpty { Text(details).font(Theme.text(12.8)).foregroundStyle(Theme.inkSoft).lineLimit(1) }
+    }
+
+    private var facts: some View {
             FlowLayout(spacing: 6) {
                 Chip(text: actions == nil ? HomeText.groomStage(stage) : SvcGroomStage.label(stage, simple: simple), tone: .custom(tone), dot: tone)
                 // Already told: so nobody messages the same family twice.
@@ -742,8 +729,6 @@ private struct HomeGroomRow: View {
                     Chip(text: LF("Notified %@", DateText.time(told)), tone: .muted, icon: "check-check")
                 }
             }
-            .padding(.top, 6)
-        }
     }
 
     @ViewBuilder
@@ -848,13 +833,14 @@ private struct HomeArrivalRow: View {
 
     var body: some View {
         EdgeRow(edge: late ? Theme.mango : (acknowledged ? ProviderState.done.color : Theme.destructive)) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 12) {
-                    PetAvatar(name: petName, species: arrival.pet?.species, photoURL: arrival.pet?.photoUrl, size: 48)
-                    VStack(alignment: .leading, spacing: 0) {
+            EdgeRowBody {
+                PetAvatar(name: petName, species: arrival.pet?.species, photoURL: arrival.pet?.photoUrl, size: 48)
+            } words: {
                         Text(petName).font(.brandHeading(18, relativeTo: .headline)).foregroundStyle(Theme.inkStrong).lineLimit(1)
                         Text([arrival.client?.name ?? L("A family"), arrival.linked == false ? L("not a client yet") : nil, LF("ETA %@", DateText.time(arrival.etaAt))].compactMap { $0 }.joined(separator: " · "))
                             .font(Theme.text(14)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+            } facts: {
+                    VStack(alignment: .leading, spacing: 0) {
                         FlowLayout(spacing: 6) {
                             Chip(text: etaText, tone: late ? .warn : .danger, icon: "car")
                             if acknowledged { Chip(text: L("Answered"), tone: .good, icon: "check-check") }
@@ -862,7 +848,6 @@ private struct HomeArrivalRow: View {
                                 Chip(text: arrival.routedTo == "on_call" ? L("After hours · sent to on call") : L("After hours"), tone: .info, icon: "moon")
                             }
                         }
-                        .padding(.top, 6)
                         if let message = arrival.message?.nonEmpty {
                             Text("“\(message)”").font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong).padding(.top, 6)
                         }
@@ -882,8 +867,6 @@ private struct HomeArrivalRow: View {
                         }
                         .padding(.top, 8)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
                 if canAct {
                     FlowLayout(spacing: 8) {
                         if !acknowledged {
@@ -895,10 +878,8 @@ private struct HomeArrivalRow: View {
                         }
                         PMButton(L("Dismiss"), systemImage: "x", variant: .link, size: .slim, tint: Theme.inkStrong) { dismissing = true }
                     }
-                    .padding(.leading, 60)
                 }
             }
-            .padding(.trailing, 4)
         }
         .sheet(isPresented: $answering) {
             HomeAcknowledgeSheet(arrival: arrival, petName: petName)

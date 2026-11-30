@@ -108,6 +108,7 @@ enum MoneyLevel: Int, Comparable {
 enum WorkspaceRole: String, CaseIterable, Identifiable {
     case owner, admin, vet
     case supportStaff = "support_staff"
+    case careStaff = "care_staff"
     case receptionist
 
     var id: String { rawValue }
@@ -118,6 +119,7 @@ enum WorkspaceRole: String, CaseIterable, Identifiable {
         case .admin: L("Admin")
         case .vet: L("Vet")
         case .supportStaff: L("Support staff")
+        case .careStaff: L("Grooming, walking and care")
         case .receptionist: L("Receptionist")
         }
     }
@@ -128,6 +130,7 @@ enum WorkspaceRole: String, CaseIterable, Identifiable {
         case .admin: L("Manages staff, money and clinic workflows; only the owner changes the workspace plan.")
         case .vet: L("Handles clinical work, appointments, clients, pets and records, and charges their own visits.")
         case .supportStaff: L("Keeps the day moving: check-ins, visits, drafts of notes for the vet to sign, and the desk.")
+        case .careStaff: L("Takes their own visits and sees the allergies, behaviour and care of the pets given to them. Doesn’t see clinical records.")
         case .receptionist: L("Focuses on booking, check-in, client contact, and front-desk coordination.")
         }
     }

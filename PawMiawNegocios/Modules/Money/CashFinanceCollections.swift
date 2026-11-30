@@ -403,7 +403,7 @@ struct CashAccountScreen: View {
                 ForEach(Array(account.open.enumerated()), id: \.element.id) { index, bill in
                     if index > 0 { RowDivider() }
                     // A store sale opens its sale; a bill opens the bill (its refunds live there).
-                    NavigationLink(value: bill.source == "store" ? ProviderRoute.sale(bill.id) : ProviderRoute.invoice(bill.id)) {
+                    RouteLink(bill.source == "store" ? ProviderRoute.sale(bill.id) : ProviderRoute.invoice(bill.id)) {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(bill.folio).font(.system(size: 14, weight: .bold, design: .monospaced)).foregroundStyle(Theme.inkStrong)

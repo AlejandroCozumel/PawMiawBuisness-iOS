@@ -410,7 +410,10 @@ enum CashBillAction {
 
 struct InvoicesScreen: View {
     @EnvironmentObject private var workspace: Workspace
-    @StateObject private var model = CashInvoicesModel()
+    @StateObject private var model: CashInvoicesModel
+    private let opensOnCharging: Bool
+    private let chargingLocationId: String?
+    @State private var preparingLocation: Bool
     @State private var creating = false
     @State private var paying: CashInvoice?
     @State private var pushed: ProviderRoute?
@@ -430,15 +433,35 @@ struct InvoicesScreen: View {
     private var canSell: Bool { workspace.can(.salesSell) }
     private var canCreate: Bool { workspace.can(.billingCreateInvoice) }
 
+    init(opensOnCharging: Bool = false, chargingLocationId: String? = nil) {
+        self.opensOnCharging = opensOnCharging
+        self.chargingLocationId = chargingLocationId
+        _preparingLocation = State(initialValue: chargingLocationId != nil)
+        _model = StateObject(wrappedValue: {
+            let model = CashInvoicesModel()
+            model.charging = opensOnCharging
+            model.openedOnQueue = opensOnCharging
+            return model
+        }())
+    }
+
     var body: some View {
         Group {
             if level < .frontDesk {
                 PageScroll { NoAccessState(message: L("Ask the workspace owner to give you front desk money or business finances.")) }
+            } else if preparingLocation {
+                PageScroll { LoadingState() }
             } else {
                 page
             }
         }
-        .providerPage(L("Invoices"), root: true)
+        .providerPage(L("Invoices"), root: !opensOnCharging)
+        .task {
+            if preparingLocation, let id = workspace.locationChange(for: .invoicesToCharge(locationId: chargingLocationId)) {
+                workspace.setLocation(id)
+            }
+            preparingLocation = false
+        }
         .sheet(isPresented: $creating, onDismiss: presentPending) {
             CashInvoiceEditorSheet(bill: nil, template: nil) { saved, charge in afterSave(saved, charge) }
         }

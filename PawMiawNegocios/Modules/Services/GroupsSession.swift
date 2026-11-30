@@ -140,6 +140,12 @@ private struct SvcSessionFacts: View {
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.wash(Theme.aqua, 16), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+            // The header's summary may be folded: when it is, always in sight.
+            HStack(spacing: 6) {
+                Glyph("calendar-clock", size: 16)
+                Text("\(DateText.dayTime(session.startsAt)) – \(DateText.time(session.endsAt))")
+            }
+            .font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
             FlowLayout(spacing: 6) {
                 if let leader = session.assignedMember?.name { fact(leader, icon: "user-round") }
                 if let room = session.room { fact(room, icon: "door-open") }
@@ -224,7 +230,7 @@ struct SvcSessionRoster: View {
     private func statusLabel(_ status: String) -> String {
         switch status {
         case "checked_in": session.isPickup ? L("Picked up") : L("Roster · Here")
-        case "in_progress": session.isPickup ? L("On the walk") : L("In class")
+        case "in_progress": session.isWalk ? L("On the walk") : L("In class")
         case "completed": L("Roster · Done")
         case "no_show": L("Didn’t come")
         case "cancelled", "canceled": L("Session · Cancelled")
@@ -359,18 +365,22 @@ struct SvcSessionRoster: View {
             defer { working = nil }
             do {
                 let _: SvcIgnored = try await API.post("/provider-appointments/\(row.appointmentId)/check-in", body: [:])
+                defer { announceDataChanged() }
                 // Late, once the others started: they join the walk or the class right away.
                 if underWay && workspace.can(.appointmentsComplete) {
                     let _: SvcIgnored = try await API.post("/provider-sessions/\(session.id)/start", body: [:])
-                    Toast.show(session.isPickup ? LF("%@ picked up and on the walk.", row.name) : LF("%@ is here and in the class.", row.name))
+                    if session.isPickup {
+                        Toast.show(LF("%@ picked up and on the walk.", row.name))
+                    } else {
+                        Toast.show(session.isWalk ? LF("%@ joined the walk.", row.name) : LF("%@ is here and in the class.", row.name))
+                    }
                 } else {
                     Toast.show(session.isPickup ? LF("%@ picked up.", row.name) : LF("%@ is here.", row.name))
                 }
-                announceDataChanged()
-                await reload()
             } catch {
                 Toast.error(error)
             }
+            await reload()
         }
     }
 
@@ -785,8 +795,13 @@ struct SvcSessionFormSheet: View {
             notes = session.notes ?? ""
         } else {
             label = L("Group walk")
-            let nine = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: Date()) ?? Date()
-            start = nine
+            let now = Date()
+            let nine = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: now) ?? now
+            let minute = calendar.component(.minute, from: now)
+            let minuteStart = calendar.dateInterval(of: .minute, for: now)?.start ?? now
+            let nextQuarter = calendar.date(byAdding: .minute, value: 15 - minute % 15, to: minuteStart) ?? now
+            start = max(nine, nextQuarter)
+            date = start
             if people.isEmpty { loadedPeople = svcSessionLeaders(await svcLoadMembers(workspace), workspace: workspace) }
             memberId = leaders.first { $0.isCurrentMember == true && !workspace.can(.appointmentsAssignAnyone) }?.id ?? leaders.first?.id ?? ""
         }

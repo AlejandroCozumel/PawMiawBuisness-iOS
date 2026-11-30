@@ -323,11 +323,11 @@ struct StockTodoTab: View {
             }
             FlowLayout(spacing: 8) {
                 if row.bill != nil, let appointmentId = row.appointmentId {
-                    NavigationLink(value: ProviderRoute.appointment(appointmentId)) { linkLabel(L("Charge the visit’s bill"), icon: "receipt-text") }
+                    RouteLink(ProviderRoute.appointment(appointmentId)) { linkLabel(L("Charge the visit’s bill"), icon: "receipt-text") }
                         .buttonStyle(.pm(.primary, size: .modal))
                 } else if gate != .noProduct {
                     let prefill = StockHandOver.prefill(clientId: row.providerClientId, petId: row.providerClientPetId, prescriptionId: row.prescriptionId, lines: lines)
-                    NavigationLink(value: StockHandOver.route(prefill)) { linkLabel(L("Hand over"), icon: "shopping-cart") }
+                    RouteLink(StockHandOver.route(prefill)) { linkLabel(L("Hand over"), icon: "shopping-cart") }
                         .buttonStyle(.pm(.primary, size: .modal))
                         .disabled(gate != .ok || prefill == nil)
                 }
@@ -408,7 +408,7 @@ struct StockTodoTab: View {
                     }
                     if target != nil && gate != .noProduct {
                         let prefill = StockHandOver.prefill(clientId: request.providerClientId, petId: request.providerClientPetId, prescriptionId: request.prescriptionId, lines: line.map { [$0] } ?? [])
-                        NavigationLink(value: StockHandOver.route(prefill)) { linkLabel(L("Hand over"), icon: "shopping-cart") }
+                        RouteLink(StockHandOver.route(prefill)) { linkLabel(L("Hand over"), icon: "shopping-cart") }
                             .buttonStyle(.pm(.outline, size: .modal))
                             .disabled(gate != .ok || prefill == nil)
                     }

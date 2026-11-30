@@ -36,7 +36,7 @@ struct HomeNeedsYou: View {
     }
 
     private func line(_ icon: String, _ title: String, hint: String?, attention: Bool, route: ProviderRoute) -> some View {
-        NavigationLink(value: route) {
+        RouteLink(route) {
             LinkLine(title: title, icon: icon, hint: hint, attention: attention)
         }
         .buttonStyle(.plain)
@@ -260,7 +260,7 @@ private struct HomeNeedsFooterLink: View {
     let route: ProviderRoute
 
     var body: some View {
-        NavigationLink(value: route) {
+        RouteLink(route) {
             Text(title).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.blue)
         }
         .buttonStyle(.plain)
@@ -284,7 +284,7 @@ private struct HomeOpenShiftCard: View {
                         actions.closeShift(shift.sessionId)
                     }
                 }
-                NavigationLink(value: ProviderRoute.section(.store)) { PMButtonContent(title: L("Open the register"), variant: .link, size: .slim) }
+                RouteLink(ProviderRoute.section(.store)) { PMButtonContent(title: L("Open the register"), variant: .link, size: .slim) }
                     .buttonStyle(.pm(.link, size: .slim))
                     .frame(minHeight: 40)
             }
@@ -379,6 +379,7 @@ private struct HomeNoteToSignRow: View {
     let first: Bool
     let open: (ProviderRoute) -> Void
     @State private var signing = false
+    @State private var askToSign: SignatureAsk?
 
     private var late: Bool {
         guard let updated = DateText.parse(item.updatedAt) else { return false }
@@ -392,9 +393,10 @@ private struct HomeNoteToSignRow: View {
             first: first
         ) {
             if canSign {
-                PMButton(L("Sign"), systemImage: "badge-check", variant: .outline, size: .compact, isWorking: signing) { sign() }
+                PMButton(L("Sign"), systemImage: "badge-check", variant: .outline, size: .compact, isWorking: signing) { askToSign = SignatureAsk { sign() } }
             }
         }
+        .asksToSign($askToSign)
         .contentShape(Rectangle())
         .onTapGesture { open(item.appointmentId.map { ProviderRoute.appointment($0) } ?? ProviderRoute.record(item.recordId)) }
     }

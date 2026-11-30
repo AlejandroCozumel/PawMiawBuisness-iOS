@@ -1482,3 +1482,35 @@
 "Receipts and Stripe’s emails go to the new owner." = "Los recibos y los correos de Stripe llegan al nuevo dueño.";
 "You are both told, and it is kept in the history." = "Les avisamos a los dos y queda en el historial.";
 "%@ is now the owner. You stay on as an admin." = "%@ ahora es dueño del negocio. Tú sigues como administrador.";
+"Declared. It shows as verified once someone checks it in the official registry." = "Declarada. Se muestra como verificada cuando alguien la revise en el registro oficial.";
+"Declared" = "Declarada";
+"Your declaration is kept in the audit log. It shows as verified once someone checks it in the official registry." = "Tu declaración queda en la bitácora. Se muestra como verificada cuando alguien la revise en el registro oficial.";
+"Declare that this credential is yours and in force." = "Declara que esta credencial es tuya y está vigente.";
+"Credential saved and declared." = "Credencial guardada y declarada.";
+
+/* Patient access (docs/patient-access.md in PawMiawIos) */
+"Patient history" = "Historial de pacientes";
+"Whose history your vets and support staff see." = "De qué pacientes ven el historial tus veterinarios y tu personal de apoyo.";
+"Could not load this setting." = "No se pudo cargar este ajuste.";
+"All patients" = "Todos los pacientes";
+"Vets and support staff see any patient’s history in the business, at every location. Recommended." = "Veterinarios y personal de apoyo ven el historial de cualquier paciente del negocio, en todas las sedes. Recomendado.";
+"Only assigned patients" = "Solo pacientes asignados";
+"They see their clients’ pets and the ones in their care: visits, stays, hospital, and follow-ups from their visits." = "Ven a las mascotas de sus clientes y las que tienen a su cargo: citas, estancias, hospital y seguimientos de sus citas.";
+"How long they keep seeing the history after care ends" = "Cuánto tiempo siguen viendo el historial al terminar la atención";
+"Until it ends" = "Hasta que termine";
+"1 person you had already limited still sees only their patients. Change it in Team." = "1 persona que ya tenías limitada sigue viendo solo sus pacientes. Cámbialo en Equipo.";
+"%d people you had already limited still see only their patients. Change it in Team." = "%d personas que ya tenías limitadas siguen viendo solo sus pacientes. Cámbialo en Equipo.";
+"Seeing isn’t changing: editing, signing, prescribing and charging depend on each person’s permissions. Whoever hands over or charges medicines still sees everyone’s prescriptions. Each time someone opens a history, it is recorded." = "Ver no es cambiar: editar, firmar, recetar y cobrar dependen de los permisos de cada quien. Quien entrega o cobra medicamentos sigue viendo las recetas de todos. Cada vez que alguien abre un historial queda registrado.";
+"Who sees it" = "Quién lo ve";
+"As the role says: only the pets in their care" = "Según su rol: solo las mascotas a su cargo";
+"Same as the business" = "Como el negocio";
+"All@patients" = "Todos";
+"Only assigned" = "Solo asignados";
+"Grooming, walking and care" = "Estética, paseos y cuidado";
+"Takes their own visits and sees the allergies, behaviour and care of the pets given to them. Doesn’t see clinical records." = "Atiende sus citas y ve las alergias, el comportamiento y los cuidados de las mascotas que le asignan. No ve expedientes clínicos.";
+"Their Records list shows only their own" = "Su lista de Expedientes muestra solo los suyos";
+"These roles come with PawMiaw. A role is where each person starts; what one person needs differently is turned on or off on their page." = "Estos roles vienen con PawMiaw. El rol es el punto de partida de cada persona; lo que alguien necesite distinto se activa o desactiva en su página.";
+"Whose history they see. What they can change follows their permissions." = "De qué pacientes ve el historial. Lo que puede cambiar depende de sus permisos.";
+"Patients they see" = "Pacientes que ve";
+"Sees only the history of their patients" = "Ve solo el historial de sus pacientes";
+"Sees every patient’s history" = "Ve el historial de todos los pacientes";

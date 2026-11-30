@@ -147,6 +147,7 @@ struct CashInvoiceEditorSheet: View {
     private var total: Int { max(0, subtotal - (discount ?? 0)) }
     private var unpriced: Int { lines.filter(\.unpriced).count }
     private var chargeable: Bool { !lines.isEmpty && unpriced == 0 && total > 0 }
+    @State private var includesTax = false
     private var discountNeedsReason: Bool { cashDiscountNeedsReason(discount ?? 0, of: subtotal) }
 
     var body: some View {
@@ -256,10 +257,10 @@ struct CashInvoiceEditorSheet: View {
             VStack(alignment: .leading, spacing: 6) {
                 CashBillTotalRow(label: L("Subtotal"), value: cashMoney(subtotal))
                 if (discount ?? 0) > 0 { CashBillTotalRow(label: L("Discount"), value: "−\(cashMoney(discount))") }
-                CashBillTotalRow(label: L("Before tax"), value: cashMoney(total), strong: true)
+                CashBillTotalRow(label: includesTax ? L("Total, tax included") : L("Before tax"), value: cashMoney(total), strong: true)
                 if let bill, bill.refunded > 0 { CashBillTotalRow(label: L("Refunded or credited"), value: "−\(cashMoney(bill.refunded))") }
                 if let bill, bill.amountPaid > 0 { CashBillTotalRow(label: L("Paid@amount"), value: cashMoney(bill.amountPaid)) }
-                Text(L("Tax is added line by line when it is saved, at each item’s rate.") + " " + LF("In %@, the business currency.", workspace.currency) + (unpriced > 0 ? " " + LP(unpriced, "%d line still needs a price.", "%d lines still need a price.") : ""))
+                Text((includesTax ? L("Your prices already include tax. The bill shows how much of it is tax.") : L("Tax is added line by line when it is saved, at each item’s rate.")) + " " + LF("In %@, the business currency.", workspace.currency) + (unpriced > 0 ? " " + LP(unpriced, "%d line still needs a price.", "%d lines still need a price.") : ""))
                     .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
                     .padding(.top, 4)
             }
@@ -280,7 +281,7 @@ struct CashInvoiceEditorSheet: View {
         // The question with its red mark, what it comes to, then the three ways (web `OptionCardGrid`).
         VStack(alignment: .leading, spacing: 4) {
             FieldLabel(L("Where does this bill go?"), required: true)
-            Text(LF("%@ before tax for %@.", cashMoney(total), client?.name.nonEmpty ?? bill?.clientName ?? "") + " " + L("Once it leaves draft, its products leave the shelf and its medicines count against their prescription."))
+            Text(LF(includesTax ? "%@, tax included, for %@." : "%@ before tax for %@.", cashMoney(total), client?.name.nonEmpty ?? bill?.clientName ?? "") + " " + L("Once it leaves draft, its products leave the shelf and its medicines count against their prescription."))
                 .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -476,6 +477,13 @@ struct CashInvoiceEditorSheet: View {
         }
         if let source, !CashBillRules.isWalkIn(source) {
             client = try? await API.get("/provider-clients/\(source.providerClientId)")
+        }
+        // A bill past its draft keeps how it was made; a new one follows the business's prices.
+        if let bill, bill.status != "draft" {
+            includesTax = bill.pricesIncludeTax ?? false
+        } else {
+            let settings: CashStoreSettings? = try? await API.get("/provider-store/settings")
+            includesTax = settings?.pricesIncludeTax ?? bill?.pricesIncludeTax ?? false
         }
         step = steps.first ?? .bill
         loaded = true

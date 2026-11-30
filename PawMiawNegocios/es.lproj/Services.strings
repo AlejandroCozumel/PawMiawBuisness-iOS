@@ -211,6 +211,7 @@
 "Take the pet out" = "Sacar a la mascota";
 "%@ picked up and on the walk." = "%@ recogido y ya en el paseo.";
 "%@ is here and in the class." = "%@ llegó y ya está en la clase.";
+"%@ joined the walk." = "%@ se unió al paseo.";
 "%@ picked up." = "%@ recogido.";
 "%@ is here." = "%@ llegó.";
 "Add pets" = "Agregar mascotas";

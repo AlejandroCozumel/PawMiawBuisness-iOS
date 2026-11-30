@@ -12,9 +12,17 @@
 import SwiftUI
 
 enum TeamRole {
-    static let all = ["owner", "admin", "vet", "support_staff", "receptionist"]
+    static let all = ["owner", "admin", "vet", "support_staff", "care_staff", "receptionist"]
     /// Roles someone can be invited as or moved to: the owner is only the workspace's creator.
-    static let assignable = ["admin", "vet", "support_staff", "receptionist"]
+    private static let assignable = ["admin", "vet", "support_staff", "care_staff", "receptionist"]
+
+    /// The care role and each person's patient history came together: a server that lists the role has both.
+    static func hasCareRole(_ roles: [TeamRolePermissions]?) -> Bool { roles?.contains { $0.role == "care_staff" } ?? false }
+
+    /// The ones to choose from (and the one they have, whatever the server lists).
+    static func choices(_ roles: [TeamRolePermissions]?, current: String? = nil) -> [String] {
+        assignable.filter { $0 != "care_staff" || hasCareRole(roles) || current == $0 }
+    }
 
     static func label(_ role: String?) -> String {
         switch role {
@@ -22,6 +30,7 @@ enum TeamRole {
         case "admin": L("Admin")
         case "vet": L("Vet")
         case "support_staff": L("Support staff")
+        case "care_staff": L("Grooming, walking and care")
         case "receptionist": L("Receptionist")
         default: L("Member")
         }
@@ -33,6 +42,7 @@ enum TeamRole {
         case "admin": L("Runs the place: the team, money, settings and every visit. Only the owner changes the plan.")
         case "vet": L("Clinical work: their own visits and clients, writing and signing records, starting the bills.")
         case "support_staff": L("Keeps the day moving: check-ins, visits for anyone, drafts of notes for a vet to sign, the desk.")
+        case "care_staff": L("Takes their own visits and sees the allergies, behaviour and care of the pets given to them. Doesn’t see clinical records.")
         case "receptionist": L("The front desk: books for anyone, checks pets in, charges, runs the register and stays. No medical records.")
         default: ""
         }
@@ -45,6 +55,7 @@ enum TeamRole {
         case "admin": "shield-check"
         case "vet": "stethoscope"
         case "support_staff": "heart-handshake"
+        case "care_staff": "paw-print"
         case "receptionist": "headset"
         default: "user-round"
         }
@@ -57,6 +68,7 @@ enum TeamRole {
         case "admin": .sky
         case "vet": .mint
         case "support_staff": .peach
+        case "care_staff": .teal
         case "receptionist": .lavender
         default: .grey
         }
@@ -219,7 +231,7 @@ enum TeamPermissions {
         let set = Set(effective)
         let scopes: [(view: String, own: String, anyone: String, text: String)] = [
             ("clients.view", "clients.assign_self", "clients.assign_anyone", "Sees only their own clients"),
-            ("records.view", "records.assign_self", "records.assign_anyone", "Sees only their own records"),
+            ("records.view", "records.assign_self", "records.assign_anyone", "Their Records list shows only their own"),
             ("followups.view", "followups.assign_self", "followups.assign_anyone", "Sees only their own follow-ups"),
             ("appointments.create", "appointments.assign_self", "appointments.assign_anyone", "Books visits only for themselves"),
         ]

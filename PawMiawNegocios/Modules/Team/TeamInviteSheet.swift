@@ -194,7 +194,7 @@ struct TeamInviteSheet: View {
     @ViewBuilder
     private var roleStep: some View {
         VStack(spacing: 8) {
-            ForEach(TeamRole.assignable, id: \.self) { option in
+            ForEach(TeamRole.choices(roles), id: \.self) { option in
                 TeamRoleChoice(role: option, selected: role == option) { role = option }
             }
         }

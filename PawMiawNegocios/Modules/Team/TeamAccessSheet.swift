@@ -17,11 +17,15 @@ struct TeamAccessSheet: View {
     /// What the person saving can do: nobody hands out more than they have.
     let actorPermissions: [String]
     let actorManagesPlan: Bool
-    let onSave: (_ role: String, _ allow: [String], _ deny: [String]) async throws -> Void
+    /// Owners and admins also say whose history this person sees.
+    let setsPatients: Bool
+    /// `patients` is nil when it wasn't changed.
+    let onSave: (_ role: String, _ allow: [String], _ deny: [String], _ patients: TeamPatientChoice?) async throws -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var role = ""
     @State private var wanted: [String] = []
+    @State private var patients: TeamPatientChoice = .same
     @State private var query = ""
     @State private var openGroups: Set<String> = []
     @State private var pending = false
@@ -37,8 +41,11 @@ struct TeamAccessSheet: View {
     }
     private var changedCount: Int { overrides.allow.count + overrides.deny.count }
     private var dirty: Bool {
-        role != member.roleKey || Set(overrides.allow) != Set(member.allow) || Set(overrides.deny) != Set(member.deny)
+        role != member.roleKey || Set(overrides.allow) != Set(member.allow) || Set(overrides.deny) != Set(member.deny) || patientsChange != nil
     }
+    /// It is about people who read records, and owners and admins always see every patient.
+    private var asksPatients: Bool { setsPatients && TeamRole.hasCareRole(roles) && role != "admin" && wanted.contains(Permission.recordsView.rawValue) }
+    private var patientsChange: TeamPatientChoice? { asksPatients && patients != TeamPatientChoice(member.patientAccess) ? patients : nil }
     private var teamPowers: Bool { role != "admin" && overrides.allow.contains { TeamPermissions.teamAdmin.contains($0) } }
 
     var body: some View {
@@ -55,7 +62,7 @@ struct TeamAccessSheet: View {
         ) {
             ModalSection(title: L("Role")) {
                 VStack(spacing: 8) {
-                    ForEach(TeamRole.assignable, id: \.self) { option in
+                    ForEach(TeamRole.choices(roles, current: member.roleKey), id: \.self) { option in
                         let beyond = roleBlocked(option)
                         TeamRoleChoice(role: option, selected: role == option, disabledReason: beyond ? L("More access than your own, so you can’t give it.") : nil) {
                             if beyond { Toast.error(L("More access than your own, so you can’t give it.")); return }
@@ -69,6 +76,12 @@ struct TeamAccessSheet: View {
                     permissions(defaults)
                 } else {
                     NoticeCard(tone: .warning, message: L("What each role gives couldn’t load, so only the role can be changed now. Close this and try again in a moment."), icon: "triangle-alert")
+                }
+            }
+            if asksPatients {
+                ModalSection(title: L("Patient history"), subtitle: L("Whose history they see. What they can change follows their permissions.")) {
+                    MenuField(label: L("Patients they see"), options: TeamPatientChoice.allCases.map { ($0, $0.label(role: role)) }, selection: $patients)
+                        .disabled(pending)
                 }
             }
             if let error {
@@ -87,6 +100,7 @@ struct TeamAccessSheet: View {
         guard !started else { return }
         started = true
         role = member.roleKey
+        patients = TeamPatientChoice(member.patientAccess)
         if let saved = TeamPermissions.roleDefaults(roles, member.roleKey) {
             wanted = TeamPermissions.effective(defaults: saved, allow: member.allow, deny: member.deny)
         } else {
@@ -234,10 +248,11 @@ struct TeamAccessSheet: View {
         pending = true
         error = nil
         let current = overrides
+        let patients = patientsChange
         Task {
             defer { pending = false }
             do {
-                try await onSave(role, current.allow, current.deny)
+                try await onSave(role, current.allow, current.deny, patients)
                 Toast.show(LF("Access saved for %@.", name))
                 dismiss()
             } catch {

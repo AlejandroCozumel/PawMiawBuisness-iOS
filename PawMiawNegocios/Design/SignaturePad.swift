@@ -12,11 +12,14 @@ import UIKit
 struct SignaturePad: View {
     @Binding var strokes: [[CGPoint]]
     var placeholder: String = L("Sign here")
-    var height: CGFloat = 160
     /// A "Clear" link under the pad (screens with their own clear button leave it off).
     var showsClear: Bool = false
-    /// The drawing's own size; the PNG is made at it.
-    static let size = CGSize(width: 600, height: 200)
+    /// The drawing's own size; the PNG is made at it. The box on screen always has this shape
+    /// (about 330 × 154 on a phone), so what is saved is what was drawn, never stretched.
+    static let size = CGSize(width: 600, height: 280)
+    static let ink: CGFloat = 4.5
+    /// The finger left the box: what it draws when it comes back is another stroke.
+    @State private var isOutside = false
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
@@ -28,19 +31,29 @@ struct SignaturePad: View {
                         Text(placeholder).font(Theme.text(14)).foregroundStyle(Color(red: 102 / 255, green: 117 / 255, blue: 138 / 255))
                     }
                     Path { path in Self.draw(strokes, into: &path, scale: CGSize(width: proxy.size.width / Self.size.width, height: proxy.size.height / Self.size.height)) }
-                        .stroke(Theme.navy, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                        .stroke(Theme.navy, style: StrokeStyle(lineWidth: Self.ink * proxy.size.width / Self.size.width, lineCap: .round, lineJoin: .round))
                 }
+                // The ink stays in the box, as it does in the image that is saved.
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { value in
                             let point = CGPoint(x: value.location.x / Swift.max(proxy.size.width, 1) * Self.size.width,
                                                 y: value.location.y / Swift.max(proxy.size.height, 1) * Self.size.height)
-                            if value.translation == .zero || strokes.isEmpty { strokes.append([point]) } else { strokes[strokes.count - 1].append(point) }
+                            let inside = CGRect(origin: .zero, size: Self.size).contains(point)
+                            if value.translation == .zero || strokes.isEmpty || (isOutside && inside) {
+                                strokes.append([point])
+                            } else if !isOutside {
+                                strokes[strokes.count - 1].append(point)
+                            }
+                            isOutside = !inside
                         }
+                        .onEnded { _ in isOutside = false }
                 )
             }
-            .frame(height: height)
+            .aspectRatio(Self.size, contentMode: .fit)
+            .frame(maxWidth: 480)
             if showsClear && !strokes.isEmpty {
                 Button(L("Clear")) { strokes = [] }
                     .font(Theme.text(14, weight: .bold))
@@ -76,7 +89,7 @@ struct SignaturePad: View {
             var path = Path()
             draw(strokes, into: &path, scale: CGSize(width: 1, height: 1))
             let bezier = UIBezierPath(cgPath: path.cgPath)
-            bezier.lineWidth = 3
+            bezier.lineWidth = ink
             bezier.lineCapStyle = .round
             bezier.lineJoinStyle = .round
             UIColor(red: 16 / 255, green: 34 / 255, blue: 59 / 255, alpha: 1).setStroke()

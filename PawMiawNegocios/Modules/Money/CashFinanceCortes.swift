@@ -21,19 +21,33 @@ struct CashFinanceCortes: View {
     @EnvironmentObject private var workspace: Workspace
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var data: CashDayClose?
+    /// Whose `data` is: another place's money is never left under this one's name.
+    @State private var shownPlace: String?
     @State private var exceptions: CashExceptions?
     @State private var error: String?
     @State private var exceptionsError: String?
     @State private var expanded: String?
 
     private var today: String { data?.today ?? CashDay.today }
-    private var current: String { day ?? data?.day ?? today }
+    /// The day chosen, which the arrows count from; the one read stays on screen until it is.
+    private var current: String { day ?? today }
     private var firstDay: String? { workspace.moneyLevel >= .finances ? nil : CashDay.frontDeskFirst(today) }
     private var wide: Bool { sizeClass == .regular }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             dayBar
+            dayContent
+                .glidesBetweenDays(shown: data?.day ?? "", asked: data == nil ? "" : current)
+        }
+        // "Hoy" comes and goes, and on a phone it can send the PDF to a line of its own.
+        .animation(.smooth(duration: 0.3), value: current < today)
+        .task(id: "\(day ?? "today")|\(workspace.scopeVersion)") { await load() }
+        .onReceive(NotificationCenter.default.publisher(for: .pawMiawDataChanged)) { _ in Task { await load() } }
+    }
+
+    private var dayContent: some View {
+        VStack(alignment: .leading, spacing: 16) {
             if let data {
                 Text(data.isToday ? "\(L("Today")) · \(Self.dayTitle(data.day))" : Self.dayTitle(data.day))
                     .font(.brandHeading(20, relativeTo: .title3)).foregroundStyle(Theme.inkStrong)
@@ -45,8 +59,7 @@ struct CashFinanceCortes: View {
                 LoadingState()
             }
         }
-        .task(id: "\(day ?? "today")|\(workspace.scopeVersion)") { await load() }
-        .onReceive(NotificationCenter.default.publisher(for: .pawMiawDataChanged)) { _ in Task { await load() } }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// "Sábado, 3 de octubre de 2026": only the first letter raised.
@@ -68,7 +81,7 @@ struct CashFinanceCortes: View {
                 dayPill
                 IconCircleButton(systemImage: "chevron-right", label: L("Day after")) { go(CashDay.shift(current, 1)) }
                     .disabled(current >= today)
-                if data?.isToday == false {
+                if current < today {
                     PMButton(L("Today"), variant: .outline, size: .compact) { day = nil }
                 }
             }
@@ -83,16 +96,10 @@ struct CashFinanceCortes: View {
     private var dayPill: some View {
         let lower = firstDay.flatMap(CashDay.date) ?? .distantPast
         let upper = Swift.max(lower, CashDay.date(today) ?? Date())
-        return ZStack {
-            DatePicker("", selection: Binding(get: { CashDay.date(current) ?? Date() }, set: { go(DateText.dayKey($0)) }), in: lower...upper, displayedComponents: .date)
-                .labelsHidden()
-                .environment(\.timeZone, Workspace.shared.timeZone)
-                .scaleEffect(x: 2.4, y: 1.3)
-            PillField(text: CashDay.short(current), icon: "calendar-days")
-                .allowsHitTesting(false)
-        }
-        .fixedSize()
-        .clipShape(Capsule())
+        return PillField(text: CashDay.short(current), icon: "calendar-days")
+            .opensCalendar {
+                DatePicker("", selection: Binding(get: { CashDay.date(current) ?? Date() }, set: { go(DateText.dayKey($0)) }), in: lower...upper, displayedComponents: .date)
+            } zone: { Workspace.shared.timeZone }
         .accessibilityLabel(L("Day"))
     }
 
@@ -102,21 +109,37 @@ struct CashFinanceCortes: View {
     }
 
     private func load() async {
-        let query: [String: String?] = ["day": day ?? "today", "locationId": workspace.listLocationFilter]
+        let asked = day, location = workspace.listLocationFilter
+        let place = "\(workspace.current?.clinicId ?? "")|\(location ?? "")"
+        let query: [String: String?] = ["day": asked ?? "today", "locationId": location]
+        // Another day (or place) was chosen meanwhile: its own reading answers.
+        func stale() -> Bool { Task.isCancelled || asked != day || location != workspace.listLocationFilter }
         async let close: CashDayClose = API.get("/provider-finance/day-close", query: query)
         async let list: CashExceptions = API.get("/provider-finance/exceptions", query: query)
-        do {
-            data = try await close
+        let closed: Result<CashDayClose, Error>
+        do { closed = .success(try await close) } catch { closed = .failure(error) }
+        let listed: Result<CashExceptions, Error>
+        do { listed = .success(try await list) } catch { listed = .failure(error) }
+        // Both at once: the day's money never stands beside another day's exceptions.
+        guard !stale() else { return }
+        switch closed {
+        case .success(let value):
+            data = value
+            shownPlace = place
             error = nil
-        } catch {
-            if data == nil || day != nil { data = nil; self.error = errorText(error) }
+            // The day the server gave, if it wasn't quite the one asked for.
+            if let asked, value.day != asked { day = value.isToday ? nil : value.day }
+        case .failure(let failure):
+            // Another day's or another place's money is never left under the ones chosen.
+            if data == nil || asked != nil || data?.day != today || shownPlace != place { data = nil; error = errorText(failure) }
         }
-        do {
-            exceptions = try await list
+        switch listed {
+        case .success(let value):
+            exceptions = value
             exceptionsError = nil
-        } catch {
+        case .failure(let failure):
             exceptions = nil
-            exceptionsError = errorText(error)
+            exceptionsError = errorText(failure)
         }
     }
 
@@ -298,7 +321,7 @@ struct CashFinanceCortes: View {
         VStack(spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 if index > 0 { RowDivider() }
-                NavigationLink(value: ProviderRoute.invoice(item.invoiceId)) {
+                RouteLink(ProviderRoute.invoice(item.invoiceId)) {
                     HStack(alignment: .top, spacing: 12) {
                         VStack(alignment: .leading, spacing: 1) {
                             (Text(item.clientName ?? L("Walk-in")).font(Theme.text(14, weight: .bold)) + Text(" \(item.folio)").font(.system(size: 12, design: .monospaced)).foregroundColor(Theme.inkSoft))
@@ -333,7 +356,7 @@ struct CashFinanceCortes: View {
         let totals = data.shiftTotals
         return SectionCard(title: L("Register shifts"), icon: "wallet", accent: Theme.blue) {
             if cashCanRunShift(workspace) {
-                NavigationLink(value: ProviderRoute.section(.store)) { CashFinCardLinkLabel(title: L("Open the register")) }.buttonStyle(.plain)
+                RouteLink(ProviderRoute.section(.store)) { CashFinCardLinkLabel(title: L("Open the register")) }.buttonStyle(.plain)
             }
         } content: {
             if totals.shifts > 0 {
@@ -547,7 +570,7 @@ private struct CashExceptionGroup: View {
             VStack(alignment: .trailing, spacing: 4) {
                 Text("\(sign(item))\(cashMoney(item.amount, currency))").font(Theme.text(14, weight: .bold)).monospacedDigit().foregroundStyle(Theme.inkStrong)
                 if let target = route(item) {
-                    NavigationLink(value: target) { CashFinCardLinkLabel(title: L("Open@link")) }.buttonStyle(.plain)
+                    RouteLink(target) { CashFinCardLinkLabel(title: L("Open@link")) }.buttonStyle(.plain)
                 } else if item.link.to == "session" {
                     Button { onShift(item.link.id) } label: { CashFinCardLinkLabel(title: L("Open@link")) }.buttonStyle(.plain)
                 }

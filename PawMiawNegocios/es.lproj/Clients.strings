@@ -418,6 +418,9 @@
 "Done" = "Listo";
 "Invite email sent and link copied." = "Invitación enviada por correo y enlace copiado.";
 "Invite link created and copied." = "Enlace de invitación creado y copiado.";
+"Invitation created." = "Se creó la invitación.";
+"The email could not be sent. You can still share the invitation link." = "No se pudo enviar el correo. Puedes compartir el enlace de invitación.";
+"%@. It expires %@. Use the existing link or resend it instead of creating a duplicate." = "%@. Vence %@. Usa el enlace existente o reenvíalo para evitar duplicados.";
 "Send their link by WhatsApp or any app." = "Mándale su enlace por WhatsApp o cualquier app.";
 "Their link" = "Su enlace";
 "Send a secure link so the customer can approve the household and pet match." = "Envía un enlace seguro para que el cliente apruebe el vínculo de su hogar y sus mascotas.";
@@ -1421,3 +1424,28 @@
 
 /* Signed corrections (paw-miaw-backend cce7bbd, 9 Nov 2026) */
 "version %d" = "versión %d";
+"If it is the same person, choose them. If it is someone else (a relative who shares it), carry on." = "Si es la misma persona, elígela. Si es alguien más (un familiar que lo comparte), sigue.";
+"Their first pet comes next. The client and the pet are saved together at the end." = "Sigue su primera mascota. El cliente y la mascota se guardan juntos al final.";
+"“Add client” saves the client and this pet together. You can add more pets later." = "“Agregar cliente” guarda juntos al cliente y a esta mascota. Después puedes agregar más mascotas.";
+"This chart is being updated. The summary will be rewritten a few minutes after the last change." = "Este expediente se está actualizando. El resumen se reescribirá unos minutos después del último cambio.";
+"We couldn’t write a summary we can stand behind for this chart, so none is shown." = "No pudimos escribir un resumen confiable para este expediente, así que no se muestra ninguno.";
+"We couldn’t write the summary this time." = "Esta vez no pudimos escribir el resumen.";
+
+/* Patient access (docs/patient-access.md in PawMiawIos) */
+"Who opened this history" = "Quién abrió este historial";
+"Only the owner and admins see this." = "Solo lo ven el dueño y los administradores.";
+"Nobody has opened it since this log started." = "Nadie lo ha abierto desde que se lleva este registro.";
+"Open@folded" = "Abierto";
+"Closed@folded" = "Cerrado";
+"Show more" = "Ver más";
+"Try again" = "Reintentar";
+"Someone no longer on the team" = "Alguien que ya no está";
+"Unnamed" = "Sin nombre";
+"Chart" = "Expediente";
+"A record" = "Un registro";
+"A file" = "Un archivo";
+"Sees every patient" = "Ve a todos los pacientes";
+"One of their clients" = "Es de sus clientes";
+"In their care" = "Lo tiene a su cargo";
+"Their record or their work" = "Registro suyo o de su trabajo";
+"It may have been combined with another record, or it isn’t one of the patients you can see." = "Puede que se haya combinado con otro expediente o que no sea de los pacientes que puedes ver.";

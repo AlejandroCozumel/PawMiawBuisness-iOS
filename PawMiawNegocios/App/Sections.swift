@@ -34,7 +34,7 @@ enum ProviderSection: String, CaseIterable, Identifiable, Hashable {
     case home, schedule, appointments, stays, hospital, grooming, groups, homeVisits, clients, patients, due, invitations, records, olfato
     case store, inventory, pharmacy, catalog, invoices, finance
     case billing, settings, staff, availability, rooms, locations
-    case notifications, notificationSettings, relocate, accountSecurity
+    case notifications, notificationSettings, relocate, accountSecurity, workspaceInvitations
 
     var id: String { rawValue }
 
@@ -70,6 +70,7 @@ enum ProviderSection: String, CaseIterable, Identifiable, Hashable {
         case .notificationSettings: L("Notification settings")
         case .relocate: L("To relocate")
         case .accountSecurity: L("Your account")
+        case .workspaceInvitations: L("Business invitations")
         }
     }
 
@@ -85,7 +86,7 @@ enum ProviderSection: String, CaseIterable, Identifiable, Hashable {
         case .homeVisits: "house"
         case .clients, .patients: "users-round"
         case .due: "bell-ring"
-        case .invitations: "mail-plus"
+        case .invitations, .workspaceInvitations: "mail-plus"
         case .records: "file-text"
         case .olfato: "stethoscope"
         case .store: "shopping-cart"
@@ -160,6 +161,7 @@ enum ProviderSection: String, CaseIterable, Identifiable, Hashable {
         case .notificationSettings: "bell.and.waves.left.and.right.fill"
         case .relocate: "arrow.triangle.swap"
         case .accountSecurity: "lock.shield.fill"
+        case .workspaceInvitations: "envelope.badge.fill"
         }
     }
 
@@ -258,7 +260,8 @@ struct RecordPrefill: Hashable {
     var recordType: String? = nil
 }
 
-/// Every place a screen pushes. Push with `NavigationLink(value: ProviderRoute.client(id))`.
+/// Every place a screen pushes. Push with `RouteLink(ProviderRoute.client(id)) { … }`, or set
+/// the route of a `.navigationDestination(item:)`. Never `NavigationLink(value:)` (see `RouteLink`).
 enum ProviderRoute: Hashable {
     case section(ProviderSection)
     case appointment(String)
@@ -266,6 +269,9 @@ enum ProviderRoute: Hashable {
     case clientPet(clientId: String, petId: String)
     /// The patient chart (expediente) of a client's pet, from any screen.
     case patientChart(petId: String)
+    /// The same chart only to read ("Historial de Luna"), from a visit or a stay that is open.
+    /// Its client, when the asking page knows it, saves finding it first.
+    case petHistory(clientId: String?, petId: String)
     case record(String)
     case hospitalization(String)
     case staffMember(String)
@@ -273,6 +279,9 @@ enum ProviderRoute: Hashable {
     case invoice(String)
     case sale(String)
     case stay(String)
+    case storeRegister(locationId: String?)
+    case invoicesToCharge(locationId: String?)
+    case recordsToComplete
     /// Book a visit with what the asking screen knows (Schedule's booking).
     case bookVisit(BookingPrefill)
     /// The Store's counter with a client, pet and lines already in the cart.
@@ -283,6 +292,8 @@ enum ProviderRoute: Hashable {
     case newRecord(RecordPrefill)
     /// A new Olfato AI chat about one pet (the pet is the provider client pet id).
     case olfatoPetChat(petId: String)
+    /// Settings › Patient history (owners and admins).
+    case patientAccess
 }
 
 /// The screen for a route. Every NavigationStack in the app uses it.
@@ -296,6 +307,7 @@ struct RouteView: View {
         case .client(let id): ClientDetailScreen(clientId: id)
         case .clientPet(let clientId, let petId): ClientPetScreen(clientId: clientId, petId: petId)
         case .patientChart(let petId): PatientChartScreen(petId: petId)
+        case .petHistory(let clientId, let petId): PetHistoryScreen(clientId: clientId, petId: petId)
         case .record(let id): RecordDetailScreen(recordId: id)
         case .hospitalization(let id): HospitalDetailScreen(hospitalizationId: id)
         case .staffMember(let id): StaffMemberScreen(memberId: id)
@@ -303,11 +315,15 @@ struct RouteView: View {
         case .invoice(let id): InvoiceDetailScreen(invoiceId: id)
         case .sale(let id): SaleDetailScreen(saleId: id)
         case .stay(let id): StayDetailScreen(stayId: id)
+        case .storeRegister(let locationId): StoreScreen(opensRegister: true, registerLocationId: locationId)
+        case .invoicesToCharge(let locationId): InvoicesScreen(opensOnCharging: true, chargingLocationId: locationId)
+        case .recordsToComplete: RecordsScreen(initialView: .toComplete)
         case .bookVisit(let prefill): BookVisitScreen(prefill: prefill)
         case .storeCheckout(let prefill): StoreCheckoutScreen(prefill: prefill)
         case .schedule(let filter): ScheduleScreen(filter: filter)
         case .newRecord(let prefill): NewRecordScreen(prefill: prefill)
         case .olfatoPetChat(let petId): OlfatoPetChatScreen(petId: petId)
+        case .patientAccess: TeamSettingsSectionScreen(section: "patients")
         }
     }
 }
@@ -349,8 +365,28 @@ struct SectionView: View {
             case .notificationSettings: NotificationSettingsScreen()
             case .relocate: RelocateScreen()
             case .accountSecurity: AccountSecurityScreen()
+            case .workspaceInvitations: WorkspaceInvitationsScreen()
             }
         }
+    }
+}
+
+/// A link to one of the app's pages, opened on top of the page it is on.
+///
+/// Not `NavigationLink(value:)`: that one goes on the stack's path, and SwiftUI puts the path
+/// under whatever `.navigationDestination(item:)` opened. From a visit opened at Home, its
+/// links opened behind the visit and looked as if they did nothing.
+struct RouteLink<Label: View>: View {
+    private let route: ProviderRoute
+    private let label: Label
+
+    init(_ route: ProviderRoute, @ViewBuilder label: () -> Label) {
+        self.route = route
+        self.label = label()
+    }
+
+    var body: some View {
+        NavigationLink { RouteView(route: route) } label: { label }
     }
 }
 

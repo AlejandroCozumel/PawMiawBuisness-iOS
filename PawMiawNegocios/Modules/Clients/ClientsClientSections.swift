@@ -129,9 +129,8 @@ struct ClientsLinkCard: View {
         Task {
             defer { resending = false }
             do {
-                let _: ClientsInvitation = try await API.post("/provider-client-invitations/\(invitation.id)/resend")
-                // "Again" only when it had gone out before.
-                Toast.show(invitation.emailStatus == "sent" ? L("Invitation email sent again.") : L("Invitation email sent."))
+                let result: ClientsInvitation = try await API.post("/provider-client-invitations/\(invitation.id)/resend")
+                ClientsInvitationWords.reportEmailResult(result, previous: invitation)
                 await reload()
             } catch {
                 Toast.error(error, fallback: L("Could not resend the invitation."))
@@ -236,7 +235,7 @@ struct ClientsVisitsSection: View {
             if !last { RowDivider() }
         }
         ForEach(visits) { visit in
-            NavigationLink(value: ProviderRoute.appointment(visit.id)) {
+            RouteLink(ProviderRoute.appointment(visit.id)) {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(ClientsText.relativeShortDay(visit.startsAt)).font(.brandHeading(15.2)).foregroundStyle(Theme.inkStrong).lineLimit(1)
@@ -309,7 +308,7 @@ struct ClientsAccountSection: View {
             RowDivider()
             ClientsCardBand(title: L("Latest bills")) {
                 if page.billsTotal > page.bills.count && workspace.moneyLevel >= .frontDesk {
-                    NavigationLink(value: ProviderRoute.section(.invoices)) {
+                    RouteLink(ProviderRoute.section(.invoices)) {
                         Text(L("See all bills")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blue)
                     }
                     .buttonStyle(.plain)
@@ -327,7 +326,7 @@ struct ClientsAccountSection: View {
             } else {
                 ForEach(Array(page.bills.enumerated()), id: \.element.id) { index, invoice in
                     if index > 0 { RowDivider() }
-                    NavigationLink(value: ProviderRoute.invoice(invoice.id)) {
+                    RouteLink(ProviderRoute.invoice(invoice.id)) {
                         ClientsBillRow(invoice: invoice)
                     }
                     .buttonStyle(.plain)
@@ -343,7 +342,7 @@ struct ClientsAccountSection: View {
     private func actions(owed: Int) -> some View {
         if owed > 0 && workspace.can(.salesSell) {
             // The Store's counter collects the client's open bills.
-            NavigationLink(value: ProviderRoute.storeCheckout(StorePrefill(clientId: client.id))) { GlyphLabel(L("Collect"), icon: "hand-coins") }
+            RouteLink(ProviderRoute.storeCheckout(StorePrefill(clientId: client.id))) { GlyphLabel(L("Collect"), icon: "hand-coins") }
                 .buttonStyle(.pm(.primary, size: .compact))
         } else if owed > 0 && workspace.can(.billingRecordPayment) {
             // Without the Store: one payment, applied to the oldest debt first (the account's own sheet).

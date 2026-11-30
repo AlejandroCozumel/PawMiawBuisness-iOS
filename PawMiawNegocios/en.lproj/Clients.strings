@@ -17,3 +17,7 @@
 "Expired@status" = "Expired";
 "Revoked@status" = "Revoked";
 "Expires %@@when" = "Expires %@";
+
+/* Patient access */
+"Open@folded" = "Open";
+"Closed@folded" = "Closed";

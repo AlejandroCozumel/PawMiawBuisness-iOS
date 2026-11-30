@@ -58,6 +58,7 @@ struct AppointmentDetailScreen: View {
     @State private var invoice: SchedInvoice?
     @State private var members: [SchedMember] = []
     @State private var sheet: SchedVisitSheet?
+    @State private var askToSign: SignatureAsk?
     @State private var pushed: ProviderRoute?
     @State private var busy = false
     @State private var tick = Date()
@@ -89,6 +90,7 @@ struct AppointmentDetailScreen: View {
                 tick = Date()
             }
         }
+        .asksToSign($askToSign)
         .sheet(item: $sheet) { item in
             if let appointment { sheetView(item, appointment) }
         }
@@ -108,7 +110,8 @@ struct AppointmentDetailScreen: View {
             async let team = SchedData.members()
             async let bill: SchedInvoice? = readsBills ? await Self.bill(for: id) : nil
             appointment = try await visit
-            records = (await notes) ?? []
+            // Not read (no signal) isn't "none": what was there stays.
+            records = (await notes) ?? records
             members = await team
             invoice = await bill
             loadError = nil
@@ -229,7 +232,7 @@ struct AppointmentDetailScreen: View {
         if f.status == "in_progress" && (f.start || f.checksOut) {
             return Primary(title: f.checksOut ? L("Check out") : L("Finish the visit"), systemImage: f.checksOut ? "log-out" : "badge-check") { sheet = .finish }
         }
-        if f.status == "completed" && !f.drafts.isEmpty && f.signer != nil { return Primary(title: L("Sign now"), systemImage: "pen-line") { signAll(a, f.drafts) } }
+        if f.status == "completed" && !f.drafts.isEmpty && f.signer != nil { return Primary(title: L("Sign now"), systemImage: "pen-line") { askToSign = SignatureAsk(count: f.drafts.count) { signAll(a, f.drafts) } } }
         if f.status == "completed" && f.canCollect, let invoice {
             return Primary(title: LF("Collect %@", Money.format(f.collectAmount, currency: invoice.currency)), systemImage: "hand-coins") { pushed = .invoice(invoice.id) }
         }
@@ -259,7 +262,9 @@ struct AppointmentDetailScreen: View {
                 sideCards(a, f)
             }
             bookingCard(a, f)
-            AuditHistoryCard(entityType: "provider_appointment", entityId: a.id, title: L("History of changes"), description: L("Every change to this visit, who made it and when."))
+            if !workspace.onlyOwnCare {
+                AuditHistoryCard(entityType: "provider_appointment", entityId: a.id, title: L("History of changes"), description: L("Every change to this visit, who made it and when."))
+            }
         }
     }
 
@@ -430,9 +435,9 @@ struct AppointmentDetailScreen: View {
         // The header draws its lead 36 round on a phone, 56 on an iPad.
         let face = PetAvatar(name: a.petName, species: a.petSpecies, photoURL: a.petPhotoUrl, size: sizeClass == .regular ? 56 : 36)
         if workspace.can(.clientsView) {
-            NavigationLink(value: ProviderRoute.patientChart(petId: a.providerClientPetId)) { face }
+            RouteLink(ProviderRoute.petHistory(clientId: a.providerClientId, petId: a.providerClientPetId)) { face }
                 .buttonStyle(.plain)
-                .accessibilityLabel(LF("Open %@’s chart", a.petName))
+                .accessibilityLabel(LF("See %@’s history", a.petName))
         } else {
             face
         }
@@ -478,6 +483,8 @@ struct AppointmentDetailScreen: View {
                 if a.doubleBooked == true { Chip(text: L("Double booked"), tone: .danger, icon: "triangle-alert") }
                 if a.atHome == true { Chip(text: L("At the client’s home"), tone: .info, icon: "house") }
             }
+            PetHistoryButton(petName: a.petName, clientId: a.providerClientId, petId: a.providerClientPetId)
+                .padding(.top, 4)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -505,7 +512,7 @@ struct AppointmentDetailScreen: View {
             Text(a.clientName).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
         }
         if workspace.can(.clientsView) {
-            NavigationLink(value: ProviderRoute.client(a.providerClientId)) { label }.buttonStyle(.plain)
+            RouteLink(ProviderRoute.client(a.providerClientId)) { label }.buttonStyle(.plain)
         } else {
             label
         }
@@ -618,16 +625,12 @@ struct AppointmentDetailScreen: View {
                 linkRow(L("Pet"), title: a.petName, route: .clientPet(clientId: a.providerClientId, petId: a.providerClientPetId)) {
                     PetAvatar(name: a.petName, species: a.petSpecies, photoURL: a.petPhotoUrl, size: 32)
                 }
-                RowDivider()
-                linkRow(L("Allergies, weight, vaccines and history"), title: L("Patient chart"), route: .patientChart(petId: a.providerClientPetId)) {
-                    IconBadge(icon: "file-text", accent: Theme.aqua, size: 32, iconSize: 16, ink: .strong, washPercent: 35)
-                }
             }
         }
     }
 
     private func linkRow<Lead: View>(_ hint: String, title: String, route: ProviderRoute, @ViewBuilder lead: () -> Lead) -> some View {
-        NavigationLink(value: route) {
+        RouteLink(route) {
             HStack(spacing: 12) {
                 lead()
                 VStack(alignment: .leading, spacing: 1) {

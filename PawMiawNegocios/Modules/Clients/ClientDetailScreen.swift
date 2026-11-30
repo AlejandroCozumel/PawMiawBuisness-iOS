@@ -253,7 +253,9 @@ struct ClientDetailScreen: View {
                 }
                 ClientsHomeSection(page: page)
                 careCards(client)
-                AuditHistoryCard(entityType: "provider_client", entityId: client.id, description: L("Secondary audit trail for this client, linked pets, records, billing, and staff actions."))
+                if !workspace.onlyOwnCare {
+                    AuditHistoryCard(entityType: "provider_client", entityId: client.id, description: L("Secondary audit trail for this client, linked pets, records, billing, and staff actions."))
+                }
             }
         }
     }
@@ -548,7 +550,7 @@ private struct ClientsPetRow: View {
                     if let meta { Text(meta).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1) }
                     // It changed family: where it is now, or where it came from.
                     if let moved = pet.movedTo {
-                        NavigationLink(value: ProviderRoute.clientPet(clientId: moved.clientId, petId: moved.petId)) {
+                        RouteLink(ProviderRoute.clientPet(clientId: moved.clientId, petId: moved.petId)) {
                             HStack(spacing: 6) {
                                 Glyph("arrow-right-left", size: 12).foregroundStyle(Theme.inkStrong)
                                 Text(LF("Now with %@", moved.clientName ?? "—")).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.blue).lineLimit(1)
@@ -617,7 +619,8 @@ private struct ClientsPetRow: View {
         HStack(spacing: 6) {
             if canBook { PMButton(L("Book"), systemImage: "calendar-plus", variant: .outline, size: .compact, fullWidth: !wide, action: onBook).accessibilityLabel(LF("Book a visit for %@", pet.petName)) }
             if canAddRecord { PMButton(L("Record"), systemImage: "plus", variant: .outline, size: .compact, fullWidth: !wide, action: onRecord).accessibilityLabel(LF("Add record for %@", pet.petName)) }
-            if canEdit { PMButton(L("Edit"), systemImage: "pencil", variant: .outline, size: .compact, fullWidth: !wide, action: onEdit).accessibilityLabel(LF("Edit %@", pet.petName)) }
+            // On a phone Edit is in ⋯, so the other two are read whole.
+            if canEdit && wide { PMButton(L("Edit"), systemImage: "pencil", variant: .outline, size: .compact, fullWidth: !wide, action: onEdit).accessibilityLabel(LF("Edit %@", pet.petName)) }
             if canEdit || onUnlink != nil { menu }
         }
     }
@@ -625,6 +628,9 @@ private struct ClientsPetRow: View {
     private var menu: some View {
         let died = pet.deceasedAt != nil
         return Menu {
+            if canEdit && !wide {
+                Button { onEdit() } label: { GlyphLabel(L("Edit"), icon: "pencil") }
+            }
             if let onCombine {
                 Button { onCombine() } label: { GlyphLabel(L("Combine with another pet"), icon: "git-merge") }
             }

@@ -81,6 +81,9 @@ private struct SvcHomeVisitsContent: View {
     @State private var dayKey: String?
     @State private var member: String?
     @State private var day: SvcHomeVisitsDay?
+    /// Whose visits `day` has, and where (as they were asked for).
+    @State private var shownMember: String?
+    @State private var shownPlace: String?
     /// The time of the list shown from this phone's copy (no signal); nil when it is live.
     @State private var cachedAt: String?
     @State private var failed: String?
@@ -99,6 +102,9 @@ private struct SvcHomeVisitsContent: View {
     private var stamps: Bool { day?.settings?.locationStamps ?? false }
     private var walkRoutes: Bool { day?.settings?.walkRoutes ?? false }
     private var online: Bool { connectivity.online }
+    /// The day chosen, which is the one on screen once it is read.
+    private var askedDay: String? { dayKey ?? day.map(SvcHomeRules.todayKey) }
+    private var waiting: Bool { day != nil && day?.date != askedDay }
     /// The plain day (today, everyone): the one kept on the phone.
     private var plain: Bool { dayKey == nil && member == nil }
 
@@ -143,6 +149,8 @@ private struct SvcHomeVisitsContent: View {
             .safeAreaInset(edge: .bottom) {
                 if tab == .today, let day, isToday, let bar = barVisit(items) {
                     SvcNextVisitBar(item: bar, timeZone: day.timeZone, pressing: outbox.pending[bar.id]?.holdsNextPress == true, onArrive: { arrive(bar) }, onFinish: { finish(bar) }, onOnMyWay: { onMyWay(bar) }, onOpenVisit: { open(bar) })
+                        // It belongs to the day that is leaving.
+                        .disabled(waiting)
                 }
             }
         }
@@ -230,7 +238,8 @@ private struct SvcHomeVisitsContent: View {
             if let day {
                 let today = SvcHomeRules.todayKey(day)
                 let shown = items
-                SvcDaySwitcher(day: day.date, today: today) { next in dayKey = next == today ? nil : next }
+                let asked = dayKey ?? today
+                SvcDaySwitcher(day: asked, today: today) { next in dayKey = next == today ? nil : next }
                 let people = seesAll ? (day.people ?? []) : []
                 if !people.isEmpty || member != nil {
                     personChips(day, people)
@@ -238,33 +247,41 @@ private struct SvcHomeVisitsContent: View {
                 if (day.settings?.locationStamps == true || day.settings?.walkRoutes == true) && day.viewer?.canAct == true && !noticeSeen {
                     NoticeCard(tone: .info, title: L("Location is recorded on home visits"), message: L("Your location is saved when you arrive and finish. Only owners and admins see it."), actionTitle: L("Got it")) { noticeSeen = true }
                 }
-                if shown.isEmpty {
-                    EmptyState(systemImage: "house", title: seesAll && member == nil ? L("No home visits this day") : L("No home visits for you this day"), message: L("Walks, drop-ins and home appointments show up here in the order you’ll make them."),
-                               actionTitle: canBook ? L("New visit") : nil, action: { pushed = newVisit() }, accent: Theme.aqua, panel: true)
-                } else {
-                    let next = shown.first { $0.actions?.arrive == true }
-                    let pending = outbox.pending
-                    let refused = outbox.failed
-                    VStack(spacing: 14) {
-                        ForEach(shown) { item in
-                            SvcVisitCard(item: item, day: day, now: now, highlight: isToday && next?.id == item.id, pressing: pending[item.id]?.holdsNextPress == true, handlers: handlers,
-                                         pending: pending[item.id], failed: refused.filter { $0.itemId == item.id },
-                                         tracker: tracker.appointmentId != nil && tracker.appointmentId == item.appointmentId ? tracker : nil,
-                                         lastPosition: lastPosition[item.id])
-                        }
-                    }
-                    // The count sits under the list, as on Home.
-                    Text(LF("%d of %d done", shown.filter { $0.phase == "done" }.count, shown.count))
-                        .font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkSoft).frame(maxWidth: .infinity)
-                }
-                // Below the list: the day's group walks and classes, which live on their own page.
-                if workspace.offers(.walker, .trainer) {
-                    SvcGroupSessionsPointer(dayKey: day.date, timeZone: day.timeZone, push: { sessionPushed = $0 })
-                }
+                visitsOfTheDay(day, shown: shown, now: now)
+                    .glidesBetweenDays(shown: day.date, asked: asked)
             } else if failed != nil {
                 SvcLoadError(message: online ? L("The home visits couldn’t be loaded.") : L("The home visits couldn’t be loaded.") + " " + L("Open this page with a connection before you head out."), compact: false) { await load() }
             } else {
                 LoadingState()
+            }
+        }
+    }
+
+    /// What changes with the day: its visits, how many are done and its group sessions.
+    private func visitsOfTheDay(_ day: SvcHomeVisitsDay, shown: [SvcHomeVisitItem], now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if shown.isEmpty {
+                EmptyState(systemImage: "house", title: seesAll && member == nil ? L("No home visits this day") : L("No home visits for you this day"), message: L("Walks, drop-ins and home appointments show up here in the order you’ll make them."),
+                           actionTitle: canBook ? L("New visit") : nil, action: { pushed = newVisit() }, accent: Theme.aqua, panel: true)
+            } else {
+                let next = shown.first { $0.actions?.arrive == true }
+                let pending = outbox.pending
+                let refused = outbox.failed
+                VStack(spacing: 14) {
+                    ForEach(shown) { item in
+                        SvcVisitCard(item: item, day: day, now: now, highlight: isToday && next?.id == item.id, pressing: pending[item.id]?.holdsNextPress == true, handlers: handlers,
+                                     pending: pending[item.id], failed: refused.filter { $0.itemId == item.id },
+                                     tracker: tracker.appointmentId != nil && tracker.appointmentId == item.appointmentId ? tracker : nil,
+                                     lastPosition: lastPosition[item.id])
+                    }
+                }
+                // The count sits under the list, as on Home.
+                Text(LF("%d of %d done", shown.filter { $0.phase == "done" }.count, shown.count))
+                    .font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkSoft).frame(maxWidth: .infinity)
+            }
+            // Below the list: the day's group walks and classes, which live on their own page.
+            if workspace.offers(.walker, .trainer) {
+                SvcGroupSessionsPointer(dayKey: day.date, timeZone: day.timeZone, push: { sessionPushed = $0 })
             }
         }
     }
@@ -297,26 +314,48 @@ private struct SvcHomeVisitsContent: View {
     /// "New visit": the kind this business does at home, on the day shown, for the person shown.
     private func newVisit() -> ProviderRoute {
         let person = member.flatMap { $0 == "unassigned" ? nil : $0 }
-        return .bookVisit(BookingPrefill(serviceId: SvcServices.pick(category: SvcBook.homeCategory(workspace)), day: day?.date ?? dayKey, memberId: person))
+        return .bookVisit(BookingPrefill(serviceId: SvcServices.pick(category: SvcBook.homeCategory(workspace)), day: askedDay, memberId: person))
     }
 
     // MARK: Loading
 
     private func load() async {
+        let asked = dayKey, person = member, location = workspace.locationId
+        let place = "\(clinicId ?? "")|\(location ?? "")"
         do {
-            let loaded: SvcHomeVisitsDay = try await API.get("/provider-home-visits/today", query: ["locationId": workspace.locationId, "day": dayKey, "memberId": member])
+            let loaded: SvcHomeVisitsDay = try await API.get("/provider-home-visits/today", query: ["locationId": location, "day": asked, "memberId": person])
+            // Another day, person or place was chosen meanwhile: its own reading answers.
+            guard asked == dayKey, person == member, location == workspace.locationId else { return }
             day = loaded
+            shownMember = person
+            shownPlace = place
             cachedAt = nil
             failed = nil
+            // The day the server gave, if it wasn't quite the one asked for.
+            if let asked, loaded.date != asked { dayKey = loaded.isToday == true ? nil : loaded.date }
             // Today's list as it last loaded is kept on this phone, for when the signal drops.
-            if plain { SvcDayCache.save(loaded, clinicId: clinicId, userId: userId) }
+            if plain { SvcDayCache.save(loaded, clinicId: clinicId, userId: userId, locationId: location) }
         } catch is CancellationError {
         } catch {
+            guard asked == dayKey, person == member, location == workspace.locationId else { return }
             let offline = (error as? APIError)?.isOffline == true
-            if (day == nil || cachedAt != nil), offline, plain, let kept = SvcDayCache.read(clinicId: clinicId, userId: userId) {
+            // Another place's visits are never left under this one's name.
+            if day != nil, shownPlace != place { day = nil; cachedAt = nil }
+            let moved = day != nil && (waiting || shownMember != person)
+            // No signal: today as this phone kept it, also coming back to it from another day.
+            if day == nil || cachedAt != nil || moved, offline, plain, let kept = SvcDayCache.read(clinicId: clinicId, userId: userId, locationId: location) {
                 day = kept.day
+                shownMember = nil
+                shownPlace = place
                 cachedAt = SvcTime.clock(kept.savedAt, kept.day.timeZone)
                 failed = nil
+                return
+            }
+            if let shown = day, moved {
+                // That day (or person) could not be read: back to what is on screen.
+                Toast.error(error)
+                member = shownMember
+                dayKey = shown.date == SvcHomeRules.todayKey(shown) ? nil : shown.date
                 return
             }
             if day == nil {

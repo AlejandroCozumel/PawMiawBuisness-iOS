@@ -57,6 +57,8 @@ struct PlacesSwitcherMenu: View {
     var sidebar: Bool = false
 
     @EnvironmentObject private var workspace: Workspace
+    @Environment(\.leaveTeamEditor) private var leaveTeamEditor
+    @Environment(\.sidebarRail) private var rail
     @State private var toRelocate = 0
     @State private var opened: PlacesSwitcherDestination?
 
@@ -78,13 +80,29 @@ struct PlacesSwitcherMenu: View {
     private var chooser: Bool { workspace.multiLocation && workspace.canSwitchLocation }
     private var current: ProviderLocation? { workspace.allLocationsChosen ? nil : workspace.selectedLocation }
     private var placeLabel: String? { workspace.allLocationsChosen ? L("All locations") : current?.name }
+    /// In the phone's narrow pill: "Centro" and "Norte", not "Suc…" for both.
+    private var pillLabel: String {
+        if workspace.allLocationsChosen { return L("All@locations") }
+        guard let current else { return name }
+        return PlacesLocationRules.distinctName(current.name, among: choices.map(\.name))
+    }
     private var openShift: Set<String> { Set(workspace.locationsResponse?.openShiftLocationIds ?? []) }
     private var actionable: Bool { chooser || canAddLocations || showsLocations || showsSettings || !others.isEmpty }
 
     var body: some View {
         Group {
             if sidebar {
-                if actionable { Menu { menu } label: { sidebarFace(chevron: true) } } else { sidebarFace(chevron: false) }
+                Group {
+                    if actionable {
+                        Menu { menu } label: { sidebarFace(chevron: true) }
+                            .accessibilityLabel(placeLabel.map { "\(name), \($0)" } ?? name)
+                    } else {
+                        sidebarFace(chevron: false)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(placeLabel.map { "\(name), \($0)" } ?? name)
+                    }
+                }
+                .help(placeLabel.map { "\(name) · \($0)" } ?? name)
             } else if actionable {
                 Menu { menu } label: { face(chevron: true) }
                     .accessibilityLabel(LF("%@. Change location or workspace", placeLabel.map { "\(name) · \($0)" } ?? name))
@@ -101,14 +119,16 @@ struct PlacesSwitcherMenu: View {
                         ToolbarItem(placement: .cancellationAction) { Button(L("Close")) { opened = nil } }
                     }
             }
+            .modifier(TeamLeaveInSheet())
         }
     }
 
     /// The place as a pill (the top bar), web `MobileSwitcherRow`.
     private func face(chevron: Bool) -> some View {
         HStack(spacing: 6) {
-            Glyph(workspace.allLocationsChosen ? "layers" : "map-pin", size: 14).foregroundStyle(Theme.inkSoft)
-            Text(placeLabel ?? name).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
+            // No pin: the name needs the room between the wordmark and the buttons.
+            Text(pillLabel).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkStrong).lineLimit(1).minimumScaleFactor(0.85)
+                .accessibilityLabel(placeLabel ?? name)
             if chevron { Glyph("chevrons-up-down", size: 14).foregroundStyle(Theme.inkSoft.opacity(0.7)) }
         }
         .padding(.horizontal, 12)
@@ -121,21 +141,23 @@ struct PlacesSwitcherMenu: View {
     private func sidebarFace(chevron: Bool) -> some View {
         HStack(spacing: 12) {
             BusinessMarkView(name: name, logoURL: workspace.current?.logoUrl, size: 40)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.brandHeading(16)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                if let placeLabel {
-                    HStack(spacing: 4) {
-                        Glyph(workspace.allLocationsChosen ? "layers" : "map-pin", size: 12)
-                        Text(placeLabel).lineLimit(1)
+            if !rail.collapsed {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(.brandHeading(16)).foregroundStyle(Theme.inkStrong).lineLimit(1)
+                    if let placeLabel {
+                        HStack(spacing: 4) {
+                            Glyph(workspace.allLocationsChosen ? "layers" : "map-pin", size: 12)
+                            Text(placeLabel).lineLimit(1)
+                        }
+                        .font(Theme.text(12, weight: .semibold))
+                        .foregroundStyle(Theme.inkSoft)
                     }
-                    .font(Theme.text(12, weight: .semibold))
-                    .foregroundStyle(Theme.inkSoft)
                 }
+                Spacer(minLength: 4)
+                if chevron { Glyph("chevrons-up-down", size: 16).foregroundStyle(Theme.inkSoft.opacity(0.7)) }
             }
-            Spacer(minLength: 4)
-            if chevron { Glyph("chevrons-up-down", size: 16).foregroundStyle(Theme.inkSoft.opacity(0.7)) }
         }
-        .padding(8)
+        .padding(rail.collapsed ? 4 : 8)
         .contentShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
     }
 
@@ -250,23 +272,29 @@ struct PlacesSwitcherMenu: View {
     private func choose(_ location: ProviderLocation) {
         guard location.status == "active" else { return }
         if !workspace.allLocationsChosen && location.id == workspace.selectedLocation?.id { return }
-        workspace.setLocation(location.id)
-        Toast.show(LF("Now showing %@.", location.name))
+        leaveTeamEditor {
+            workspace.setLocation(location.id)
+            Toast.show(LF("Now showing %@.", location.name))
+        }
     }
 
     private func chooseAll() {
         guard !workspace.allLocationsChosen else { return }
-        workspace.setAllLocations()
-        Toast.show(L("Now showing every location."))
+        leaveTeamEditor {
+            workspace.setAllLocations()
+            Toast.show(L("Now showing every location."))
+        }
     }
 
     private func chooseWorkspace(_ other: ProviderWorkspace) {
-        Task {
-            await workspace.choose(other)
-            if workspace.current?.clinicId == other.clinicId {
-                Toast.show(LF("Now working in %@.", other.name))
-            } else {
-                Toast.error(L("That workspace couldn’t open. Try again."))
+        leaveTeamEditor {
+            Task {
+                await workspace.choose(other)
+                if workspace.current?.clinicId == other.clinicId {
+                    Toast.show(LF("Now working in %@.", other.name))
+                } else {
+                    Toast.error(L("That workspace couldn’t open. Try again."))
+                }
             }
         }
     }

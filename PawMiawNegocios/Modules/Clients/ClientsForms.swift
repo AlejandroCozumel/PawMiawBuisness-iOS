@@ -48,9 +48,7 @@ final class ClientsPetDraft: ObservableObject {
     var isEmpty: Bool { name.isEmpty && breed.isEmpty && weight.isEmpty && microchip.isEmpty && notes.isEmpty && photo.data == nil }
 
     var grams: Int? {
-        let cleaned = weight.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
-        guard let value = Double(cleaned), value > 0 else { return nil }
-        return Int((value * (unit == "kg" ? 1000 : 453.59237)).rounded())
+        PetWeight.grams(weight, unitInGrams: unit == "kg" ? 1_000 : 453.59237)
     }
 
     var weightInvalid: Bool { !weight.trimmingCharacters(in: .whitespaces).isEmpty && grams == nil }
@@ -208,6 +206,8 @@ private struct ClientsContactFields: View {
     var clientId: String? = nil
     /// "Open {name}" in that notice: the sheet closes and the client opens.
     var onOpenClient: ((String) -> Void)? = nil
+    /// The notice's client is chosen for what is being made ("Choose {name}"), not opened.
+    var choosing = false
 
     var body: some View {
         ModalSection(title: L("Client profile"), systemImage: "contact-round", tint: Theme.aqua) {
@@ -217,9 +217,12 @@ private struct ClientsContactFields: View {
         }
         ModalSection(title: L("Contact details"), systemImage: "message-square-text", tint: Theme.butter) {
             PMTextField(L("Client email"), text: $email, key: "ownerEmail", form: form, prompt: "azamora@example.com", keyboard: .emailAddress)
-            PMTextField(L("Client phone"), text: $phone, key: "ownerPhone", form: form, prompt: "+52 55 1234 5678", keyboard: .phonePad)
             // Someone on file already has this phone or email: open them instead of adding a second.
-            ClientsExistingClientNotice(phone: phone, email: email, excludeClientId: clientId, onOpenClient: onOpenClient)
+            // In the phone's own stack, so an empty notice leaves no gap (its search needs a view to run on).
+            VStack(alignment: .leading, spacing: 0) {
+                PMTextField(L("Client phone"), text: $phone, key: "ownerPhone", form: form, prompt: "+52 55 1234 5678", keyboard: .phonePad)
+                ClientsExistingClientNotice(phone: phone, email: email, excludeClientId: clientId, onOpenClient: onOpenClient, choosing: choosing)
+            }
             VStack(alignment: .leading, spacing: 8) {
                 MenuField(label: L("Language to write to this client in"), options: [("", L("Automatic")), ("en", L("English")), ("es", L("Spanish"))], selection: $language)
                 Text(L("Emails and ready-made messages to this client go out in it. Automatic uses the business’s language; someone with a PawMiaw account gets emails in their account’s language.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
@@ -239,6 +242,7 @@ private struct ClientsExistingClientNotice: View {
     let email: String
     var excludeClientId: String? = nil
     var onOpenClient: ((String) -> Void)? = nil
+    var choosing = false
 
     @State private var found: [(client: ClientsClient, shares: String)] = []
 
@@ -272,17 +276,20 @@ private struct ClientsExistingClientNotice: View {
                                         .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
                                 }
                                 Spacer(minLength: 8)
-                                if let onOpenClient {
-                                    PMButton(LF("Open %@", entry.client.ownerName.split(separator: " ").first.map(String.init) ?? entry.client.ownerName), variant: .outline, size: .slim) {
+                                if let onOpenClient, !(choosing && entry.client.isArchived) {
+                                    PMButton(LF(choosing ? "Choose %@" : "Open %@", entry.client.ownerName.split(separator: " ").first.map(String.init) ?? entry.client.ownerName), variant: .outline, size: .slim) {
                                         onOpenClient(entry.client.id)
                                     }
                                 }
                             }
                         }
-                        Text(L("If it is the same person, open their page and add the pet there. If it is someone else (a relative who shares it), carry on."))
+                        Text(choosing ? L("If it is the same person, choose them. If it is someone else (a relative who shares it), carry on.") : L("If it is the same person, open their page and add the pet there. If it is someone else (a relative who shares it), carry on."))
                             .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
                     }
                 }
+                .padding(.top, 16)
+            } else {
+                LoadAnchor()
             }
         }
         .task(id: "\(Self.phoneKey(phone) ?? "")|\(Self.emailKey(email) ?? "")") {
@@ -330,25 +337,58 @@ private let clientsFieldKeys: [String: String] = [
 // MARK: - Add a client and their first pet
 
 struct ClientsCreateSheet: View {
-    /// "Open {name}" in "A client already has this contact": the sheet closes, that client opens.
-    var onOpenClient: ((String) -> Void)? = nil
+    /// What someone typed to look for them: a name, an email or a phone, each into its own box.
+    struct Typed {
+        var firstName = "", lastName = "", email = "", phone = ""
+
+        init(_ text: String = "") {
+            let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if text.contains("@") {
+                email = text
+            } else if !text.contains(where: \.isLetter), text.contains(where: \.isNumber) {
+                phone = text
+            } else {
+                let words = text.split(separator: " ", maxSplits: 1).map(String.init)
+                firstName = words.first ?? ""
+                lastName = words.count > 1 ? words[1] : ""
+            }
+        }
+    }
+
+    /// "Open {name}" in "A client already has this contact": the sheet closes, that client opens
+    /// (or, with `choosing`, "Choose {name}": it is the one picked).
+    let onOpenClient: ((String) -> Void)?
+    let choosing: Bool
     let onCreated: (ClientsClient) -> Void
+    private let typed: Typed
+
+    init(typed: String = "", choosing: Bool = false, onOpenClient: ((String) -> Void)? = nil, onCreated: @escaping (ClientsClient) -> Void) {
+        self.onOpenClient = onOpenClient
+        self.choosing = choosing
+        self.onCreated = onCreated
+        let start = Typed(typed)
+        self.typed = start
+        _firstName = State(initialValue: start.firstName)
+        _lastName = State(initialValue: start.lastName)
+        _email = State(initialValue: start.email)
+        _phone = State(initialValue: start.phone)
+    }
 
     @Environment(\.dismiss) private var dismiss
     @StateObject private var form = FormState()
     @StateObject private var pet = ClientsPetDraft()
     @State private var step = 0
-    @State private var firstName = ""
-    @State private var lastName = ""
-    @State private var email = ""
-    @State private var phone = ""
+    @State private var firstName: String
+    @State private var lastName: String
+    @State private var email: String
+    @State private var phone: String
     @State private var language = ""
     @State private var notes = ""
     @State private var clientPhoto = PhotoDraft()
     @State private var saving = false
     @State private var selfLinkAsk = false
 
-    private var dirty: Bool { !firstName.isEmpty || !lastName.isEmpty || !email.isEmpty || !phone.isEmpty || !notes.isEmpty || !pet.isEmpty }
+    private var dirty: Bool { firstName != typed.firstName || lastName != typed.lastName || email != typed.email || phone != typed.phone || !notes.isEmpty || !pet.isEmpty }
 
     var body: some View {
         ProviderModal(
@@ -367,11 +407,14 @@ struct ClientsCreateSheet: View {
             onPrimary: step == 1 && selfLinkAsk ? nil : { if step == 0 { next() } else { save(selfLink: nil) } }
         ) {
             if step == 0 {
-                ClientsContactFields(photo: $clientPhoto, firstName: $firstName, lastName: $lastName, email: $email, phone: $phone, language: $language, notes: $notes, form: form, onOpenClient: openExisting)
-                clientsQuietNote(L("Save the client details first. The first pet comes next as its own step so the contact and pet profiles stay separate."))
+                ClientsContactFields(photo: $clientPhoto, firstName: $firstName, lastName: $lastName, email: $email, phone: $phone, language: $language, notes: $notes, form: form, onOpenClient: openExisting, choosing: choosing)
+                clientsQuietNote(L("Their first pet comes next. The client and the pet are saved together at the end."))
             } else {
+                // Said again before saving: on the first step it is under the phone, easy to miss.
+                VStack(spacing: 0) { ClientsExistingClientNotice(phone: phone, email: email, onOpenClient: openExisting, choosing: choosing) }
+                    .padding(.top, -16) // its own gap above, and none when there is nothing to say
                 ClientsPetFields(draft: pet, form: form, notesPrompt: L("Anything the clinic should remember about this pet intake."))
-                clientsQuietNote(L("This creates the first pet under the client you just added. More pets can be attached to the same client later."))
+                clientsQuietNote(L("“Add client” saves the client and this pet together. You can add more pets later."))
                 if selfLinkAsk {
                     ClientsSelfLinkCard(email: email.trimmingCharacters(in: .whitespaces), working: saving) { save(selfLink: $0) }
                 }

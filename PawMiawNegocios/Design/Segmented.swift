@@ -176,25 +176,25 @@ struct ToneTabs<Value: Hashable>: View {
     /// `.solid` tabs: 40 (Estética, Paseos, Hospital, Estancias) or 44 (Domicilio, read on the street).
     var height: CGFloat = 40
     var label: String = ""
-    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
+        ScrollViewReader { scroll in
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: look == .toned ? 2 : 0) {
                 ForEach(tabs, id: \.value) { tab in
                     let chosen = tab.value == selection
-                    let iconOnly = !chosen && sizeClass != .regular
                     Button {
                         withAnimation(.easeOut(duration: 0.15)) { selection = tab.value }
                     } label: {
                         Group {
-                            if look == .toned { toned(tab, chosen: chosen, iconOnly: iconOnly) } else { solid(tab, chosen: chosen, iconOnly: iconOnly) }
+                            if look == .toned { toned(tab, chosen: chosen) } else { solid(tab, chosen: chosen) }
                         }
                         .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(tab.count.map { $0 > 0 ? LF("%@, %d waiting", tab.title, $0) : tab.title } ?? tab.title)
                     .accessibilityAddTraits(chosen ? .isSelected : [])
+                    .id(tab.value)
                 }
             }
             .padding(4)
@@ -204,30 +204,34 @@ struct ToneTabs<Value: Hashable>: View {
         }
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .fixedSize(horizontal: false, vertical: true)
+        // Every tab says its name; the bar slides, and the chosen one is always in view.
+        .onAppear { scroll.scrollTo(selection, anchor: .center) }
+        .onChange(of: selection) { _, value in withAnimation(.easeOut(duration: 0.2)) { scroll.scrollTo(value, anchor: .center) } }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
     }
 
-    private func toned(_ tab: Tab, chosen: Bool, iconOnly: Bool) -> some View {
+    private func toned(_ tab: Tab, chosen: Bool) -> some View {
         HStack(spacing: 8) {
             ToneIcon(icon: tab.icon, tone: tab.tone, selected: chosen, size: 28, glyph: 16)
-            if !iconOnly { Text(tab.title).lineLimit(1) }
+            Text(tab.title).lineLimit(1)
             if let count = tab.count, count > 0 { ToneCount(count: count, tone: tab.tone, selected: chosen) }
         }
         .font(.brandText(14, weight: .bold))
         .foregroundStyle(chosen ? Color.white : Theme.inkSoft)
         .padding(.leading, 10)
-        .padding(.trailing, iconOnly ? 10 : 16)
+        .padding(.trailing, 16)
         .frame(minWidth: 44, minHeight: 44)
         .background {
             if chosen { Capsule().fill(tab.tone.fill).shadow(color: Theme.navy.opacity(0.1), radius: 1.5, y: 1) }
         }
     }
 
-    private func solid(_ tab: Tab, chosen: Bool, iconOnly: Bool) -> some View {
+    private func solid(_ tab: Tab, chosen: Bool) -> some View {
         HStack(spacing: 8) {
             Glyph(tab.icon, size: 16)
-            if !iconOnly { Text(tab.title).lineLimit(1) }
+            Text(tab.title).lineLimit(1)
             if let count = tab.count, count > 0 {
                 Text("\(count)")
                     .font(.brandText(12, weight: .bold))
@@ -240,7 +244,7 @@ struct ToneTabs<Value: Hashable>: View {
         }
         .font(.brandText(14, weight: .bold))
         .foregroundStyle(chosen ? Theme.onBlue : Theme.inkSoft)
-        .padding(.horizontal, iconOnly ? 12 : 16)
+        .padding(.horizontal, 16)
         .frame(minHeight: height)
         .background {
             if chosen { Capsule().fill(Theme.blue).shadow(color: Theme.navy.opacity(0.1), radius: 1.5, y: 1) }
@@ -258,15 +262,11 @@ extension ToneTabs.Tab {
     }
 }
 
-/// ‹ Hoy › (web `HomeDaySwitcher`, home-day.tsx, and the Schedule's date navigator): one
-/// 42 pt pill, 32 blue arrows, the middle "Today" grey while it is today. Away from today
-/// the middle names the day (`todayTitle`) and takes you back; with `washesAway` (Home) it
-/// sits on a PAW Blue wash, as the web's Home does, else it is plain blue text (Agenda).
+/// ‹ Hoy › (the Schedule's date navigator): one 42 pt pill, 32 blue arrows, the middle
+/// "Today" grey while it is today; away from it, blue, and it takes you back. (Home has
+/// its week: `WeekStrip`.)
 struct DayStepper: View {
     let isToday: Bool
-    var todayTitle: String = L("Today")
-    /// Home: away from today the middle is a blue-washed capsule, at least 88 wide.
-    var washesAway: Bool = false
     let previous: () -> Void
     let today: () -> Void
     let next: () -> Void
@@ -275,14 +275,12 @@ struct DayStepper: View {
         HStack(spacing: 4) {
             arrow("chevron-left", label: L("Previous day"), action: previous)
             Button(action: today) {
-                Text(todayTitle)
+                Text(L("Today"))
                     .font(.brandText(14, weight: .bold))
                     .foregroundStyle(isToday ? Theme.inkSoft : Theme.blue)
                     .lineLimit(1)
                     .padding(.horizontal, 12)
-                    .frame(minWidth: washesAway ? 88 : nil)
                     .frame(height: 32)
-                    .background(washesAway && !isToday ? AnyShapeStyle(Theme.wash(Theme.blue, 12)) : AnyShapeStyle(Color.clear), in: Capsule())
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
@@ -341,17 +339,44 @@ struct PillDatePicker: View {
     var zone: TimeZone? = nil
 
     var body: some View {
-        // The system picker sits under the pill (which draws over it and lets
-        // touches through), stretched to take a tap anywhere on the pill.
-        ZStack {
-            DatePicker("", selection: $date, displayedComponents: .date)
-                .labelsHidden()
-                .environment(\.timeZone, zone ?? .current)
-                .scaleEffect(x: 2.4, y: 1.3)
-            PillField(text: text, icon: "calendar")
-                .allowsHitTesting(false)
-        }
-        .fixedSize()
-        .clipShape(Capsule())
+        PillField(text: text, icon: "calendar")
+            .opensCalendar { DatePicker("", selection: $date, displayedComponents: .date) } zone: { zone ?? .current }
+    }
+}
+
+extension View {
+    /// Lays a pill over a system date picker that opens from anywhere on it — and only on it. The
+    /// picker is stretched to the pill's own size, measured: `clipShape` hides what a fixed
+    /// stretch leaves outside, but that still took the taps of whatever was beside it.
+    func opensCalendar<Picker: View>(@ViewBuilder _ picker: @escaping () -> Picker, zone: @escaping () -> TimeZone) -> some View {
+        modifier(CalendarUnder(picker: picker, zone: zone))
+    }
+}
+
+private struct CalendarUnder<Picker: View>: ViewModifier {
+    let picker: () -> Picker
+    let zone: () -> TimeZone
+    @State private var pill = CGSize.zero
+    @State private var natural = CGSize.zero
+
+    private var stretch: CGSize {
+        guard natural.width > 0, natural.height > 0, pill.width > 0 else { return CGSize(width: 1, height: 1) }
+        return CGSize(width: pill.width / natural.width, height: pill.height / natural.height)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .fixedSize()
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { pill = $0 }
+            .allowsHitTesting(false)
+            .background {
+                picker()
+                    .labelsHidden()
+                    .environment(\.timeZone, zone())
+                    .fixedSize()
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { natural = $0 }
+                    .scaleEffect(stretch)
+            }
+            .clipShape(Capsule())
     }
 }

@@ -12,6 +12,8 @@ struct FlowLayout: Layout {
     var spacing: CGFloat = 8
     /// Space between lines; the same as `spacing` unless given.
     var lineSpacing: CGFloat? = nil
+    /// Each line in the middle: buttons under a centred message (an `EmptyState`'s).
+    var centered = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? .infinity
@@ -32,18 +34,29 @@ struct FlowLayout: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX, y = bounds.minY, line: CGFloat = 0
+        var line: [(view: LayoutSubview, size: CGSize)] = []
+        var width: CGFloat = 0, y = bounds.minY
+
+        func placeLine() {
+            var x = bounds.minX + (centered ? max(0, (bounds.width - width) / 2) : 0)
+            for item in line {
+                item.view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: item.size.width, height: item.size.height))
+                x += item.size.width + spacing
+            }
+        }
+
         for view in subviews {
             var size = view.sizeThatFits(.unspecified)
             size.width = min(size.width, bounds.width)
-            if x > bounds.minX && x + size.width > bounds.maxX {
-                y += line + (lineSpacing ?? spacing)
-                x = bounds.minX
-                line = 0
+            if !line.isEmpty && width + spacing + size.width > bounds.width {
+                placeLine()
+                y += (line.map(\.size.height).max() ?? 0) + (lineSpacing ?? spacing)
+                line = []
+                width = 0
             }
-            view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: size.width, height: size.height))
-            x += size.width + spacing
-            line = max(line, size.height)
+            width += (line.isEmpty ? 0 : spacing) + size.width
+            line.append((view, size))
         }
+        placeLine()
     }
 }

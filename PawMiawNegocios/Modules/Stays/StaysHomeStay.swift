@@ -348,10 +348,8 @@ struct StaysHomeStayView: View {
                             Text(pet.petBreed ?? StaysWords.petSpecies(pet.petSpecies)).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
                         }
                         Spacer(minLength: 0)
-                        if let petId = pet.providerClientPetId {
-                            IconCircleButton(systemImage: "file-text", label: L("Open the chart"), tint: Theme.blue) { pushed = .patientChart(petId: petId) }
-                        }
                     }
+                    PetHistoryButton(petName: pet.petName, clientId: stay.providerClientId, petId: pet.providerClientPetId)
                     StaysAllergies(allergies: pet.allergies ?? [])
                     if (pet.carePlan?.items ?? []).isEmpty {
                         Text(stay.isOpen && canManage ? L("No care plan yet: write what the sitter does at each visit.") : L("No care plan yet. When the family shares their routines, they show up here."))

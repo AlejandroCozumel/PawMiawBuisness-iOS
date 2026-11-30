@@ -423,17 +423,20 @@ struct SvcCachedDay: Codable {
 }
 
 enum SvcDayCache {
-    private static func key(_ clinicId: String, _ userId: String) -> String { "day.v1.\(clinicId).\(userId)" }
+    /// One location's day is never shown as another's.
+    private static func key(_ clinicId: String, _ userId: String, _ locationId: String?) -> String {
+        "day.v2.\(clinicId).\(userId).\(locationId ?? "all")"
+    }
 
     /// Only today is kept, and only the list as the server sent it (it carries no access values).
-    static func save(_ day: SvcHomeVisitsDay, clinicId: String?, userId: String?) {
+    static func save(_ day: SvcHomeVisitsDay, clinicId: String?, userId: String?, locationId: String?) {
         guard day.isToday == true, let clinicId, let userId else { return }
-        SvcDeviceStore.write(key(clinicId, userId), try? JSONEncoder().encode(SvcCachedDay(savedAt: DateText.iso(Date()), day: day)))
+        SvcDeviceStore.write(key(clinicId, userId, locationId), try? JSONEncoder().encode(SvcCachedDay(savedAt: DateText.iso(Date()), day: day)))
     }
 
     /// A kept day is shown only while it is still its day.
-    static func read(clinicId: String?, userId: String?) -> SvcCachedDay? {
-        guard let clinicId, let userId, let data = SvcDeviceStore.read(key(clinicId, userId)),
+    static func read(clinicId: String?, userId: String?, locationId: String?) -> SvcCachedDay? {
+        guard let clinicId, let userId, let data = SvcDeviceStore.read(key(clinicId, userId, locationId)),
               let kept = try? JSONDecoder().decode(SvcCachedDay.self, from: data) else { return nil }
         let today = DateText.dayKey(Date(), zone: SvcTime.zone(kept.day.timeZone))
         return kept.day.date == today ? kept : nil

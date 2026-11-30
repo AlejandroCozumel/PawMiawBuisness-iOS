@@ -273,6 +273,7 @@ struct TeamBookedNotice: View {
                                 }
                             }
                     }
+                    .modifier(TeamLeaveInSheet())
                 }
             }
     }

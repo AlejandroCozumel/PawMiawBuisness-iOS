@@ -28,6 +28,7 @@ struct ClientsInviteSheet: View {
     @State private var saving = false
     @State private var resending = false
     @State private var created: ClientsInvitation?
+    @State private var requestedEmail = false
     @State private var reviewing: ClientsInvitation?
     @State private var readdressing: ClientsInvitation?
 
@@ -55,7 +56,8 @@ struct ClientsInviteSheet: View {
     var body: some View {
         if let created {
             ProviderModal(title: L("Invite customer to connect"), systemImage: "link-2", accent: .aqua, cancelTitle: L("Done")) {
-                NoticeCard(tone: .success, title: created.emailStatus == "sent" || created.emailSentAt != nil ? L("Invite email sent and link copied.") : L("Invite link created and copied."), message: LF("Invitation for %@", created.recipientEmail ?? ""))
+                let delivery = creationFeedback(created)
+                NoticeCard(tone: delivery.tone, title: delivery.title, message: LF("Invitation for %@", created.recipientEmail ?? ""))
                 if let url = created.url.flatMap(URL.init(string:)) {
                     Text(L("Send their link by WhatsApp or any app.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
                     ShareLink(item: url) { GlyphLabel(L("Their link"), icon: "share") }.buttonStyle(.pm(.primary, fullWidth: true))
@@ -63,6 +65,15 @@ struct ClientsInviteSheet: View {
             }
         } else {
             editor
+        }
+    }
+
+    private func creationFeedback(_ invitation: ClientsInvitation) -> (tone: NoticeCard.Tone, title: String) {
+        switch invitation.emailStatus {
+        case "sent": return (.success, invitation.url == nil ? L("Invitation email sent.") : L("Invite email sent and link copied."))
+        case "queued", "sending": return (.info, L("Sending email…"))
+        case _ where requestedEmail: return (.warning, L("The email could not be sent. You can still share the invitation link."))
+        default: return (.success, invitation.url == nil ? L("Invitation created.") : L("Invite link created and copied."))
         }
     }
 
@@ -131,6 +142,8 @@ struct ClientsInviteSheet: View {
     /// Its link is copied from the footer ("Copy existing link"), as on the web.
     private func openNotice(_ invitation: ClientsInvitation) -> some View {
         let awaitingClinic = invitation.status == "awaiting_clinic"
+        let email = invitation.recipientEmail ?? "—"
+        let recipient = ClientsInvitationWords.wasEmailed(invitation) ? LF("Invitation sent to %@", email) : LF("Invitation link created for %@", email)
         return NoticeCard(
             tone: .custom(Theme.aqua),
             title: awaitingClinic ? L("Someone accepted the open invitation") : L("Active invite already exists"),
@@ -138,8 +151,8 @@ struct ClientsInviteSheet: View {
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 Text(awaitingClinic
-                     ? LF("They used another account than %@. Confirm or decline it in Invitations before inviting again.", invitation.recipientEmail ?? "")
-                     : LF("Sent to %@. It expires %@. Use the existing link or resend it instead of creating a duplicate.", invitation.recipientEmail ?? "", ClientsText.dayTime(invitation.expiresAt)))
+                     ? LF("They used another account than %@. Confirm or decline it in Invitations before inviting again.", email)
+                     : LF("%@. It expires %@. Use the existing link or resend it instead of creating a duplicate.", recipient, ClientsText.dayTime(invitation.expiresAt)))
                     .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
                 FlowLayout(spacing: 8) {
                     if awaitingClinic {
@@ -261,9 +274,9 @@ struct ClientsInviteSheet: View {
                     "sendEmail": sendEmail,
                 ])
                 if let url = invitation.url { UIPasteboard.general.string = url }
-                Toast.show(sendEmail ? L("Invite email sent and link copied.") : L("Invite link created and copied."))
-                announceDataChanged()
+                requestedEmail = sendEmail
                 created = invitation
+                announceDataChanged()
             } catch {
                 let code = (error as? APIError)?.code
                 if code == "already_pending" {
@@ -284,8 +297,9 @@ struct ClientsInviteSheet: View {
         Task {
             defer { resending = false }
             do {
-                let _: ClientsInvitation = try await API.post("/provider-client-invitations/\(invitation.id)/resend")
-                Toast.show(L("Existing invite email resent."))
+                let result: ClientsInvitation = try await API.post("/provider-client-invitations/\(invitation.id)/resend")
+                ClientsInvitationWords.reportEmailResult(result, previous: invitation)
+                await loadInvitations()
                 announceDataChanged()
             } catch {
                 Toast.error(error, fallback: L("Could not resend the existing invitation."))

@@ -127,12 +127,22 @@ struct TeamMemberAccessCard: View {
     let onEdit: () -> Void
     @State private var everyOpen = false
 
+    /// Whose history they see, when it is their own setting (it counts for who reads records).
+    private func patientLine(_ effective: [String]) -> [String] {
+        guard effective.contains(Permission.recordsView.rawValue), !["owner", "admin"].contains(member.roleKey) else { return [] }
+        switch TeamPatientChoice(member.patientAccess) {
+        case .assigned: return [L("Sees only the history of their patients")]
+        case .all: return [L("Sees every patient’s history")]
+        case .same: return []
+        }
+    }
+
     var body: some View {
         let effective = member.isSuspended ? (roleAccess ?? []) : member.effective
         let groups = TeamPermissions.byGroup(effective)
         let some = groups.filter { !$0.on.isEmpty }
         let none = groups.filter { $0.on.isEmpty }
-        let limits = TeamPermissions.limits(effective)
+        let limits = TeamPermissions.limits(effective) + patientLine(effective)
         let added = Set(member.allow), removed = Set(member.deny)
         TeamPanel(
             title: L("Role and access"),
@@ -601,7 +611,7 @@ struct TeamMemberUpcomingCard: View {
                 VStack(spacing: 0) {
                     ForEach(visits) { visit in
                         if visit.id != visits.first?.id { RowDivider() }
-                        NavigationLink(value: ProviderRoute.appointment(visit.id)) {
+                        RouteLink(ProviderRoute.appointment(visit.id)) {
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text([visit.petName, visit.serviceLabel].compactMap { $0?.nonEmpty }.joined(separator: " · "))
@@ -623,12 +633,12 @@ struct TeamMemberUpcomingCard: View {
                 }
             }
             if let memberId {
-                NavigationLink(value: ProviderRoute.schedule(ScheduleFilter(memberId: memberId, view: "list"))) {
+                RouteLink(ProviderRoute.schedule(ScheduleFilter(memberId: memberId, view: "list"))) {
                     Text(total > visits.count ? LF("See all %d in the Schedule", total) : L("Open in the Schedule")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blue)
                 }
                 .buttonStyle(.plain)
             } else if total > visits.count {
-                NavigationLink(value: ProviderRoute.section(.appointments)) {
+                RouteLink(ProviderRoute.section(.appointments)) {
                     Text(LF("See all %d in the Schedule", total)).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blue)
                 }
                 .buttonStyle(.plain)

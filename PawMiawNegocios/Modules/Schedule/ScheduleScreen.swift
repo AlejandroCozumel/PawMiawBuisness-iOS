@@ -41,7 +41,10 @@ private struct SchedAgendaPage: View {
     @AppStorage("pawmiaw.negocios.agenda.cancelled") private var showCancelled = false
     /// A view the asking screen chose (web: the URL's), not remembered as the person's own.
     @State private var chosenView: String?
+    /// The day on screen (a week's first), with its visits.
     @State private var day = SchedDay.today
+    /// The day chosen: it becomes `day` together with its visits, never before them.
+    @State private var askedDay = SchedDay.today
     @State private var person = ""
 
     @State private var appointments: [SchedAppointment] = []
@@ -73,8 +76,10 @@ private struct SchedAgendaPage: View {
 
     private var view: String { chosenView ?? storedView }
     private var today: String { SchedDay.today }
-    private var rangeDays: [String] { view == "week" ? (0..<7).map { SchedDay.addDays(day, $0) } : [day] }
-    private var rangeKey: String { "\(view)|\(rangeDays.first ?? "")|\(person)|\(workspace.locationId ?? "")|\(workspace.scopeVersion)" }
+    private var rangeDays: [String] { days(from: day) }
+    private var askedDays: [String] { days(from: askedDay) }
+    private func days(from first: String) -> [String] { view == "week" ? (0..<7).map { SchedDay.addDays(first, $0) } : [first] }
+    private var rangeKey: String { "\(view)|\(askedDay)|\(person)|\(workspace.locationId ?? "")|\(workspace.scopeVersion)" }
     private var canAssignAnyone: Bool { workspace.can(.appointmentsAssignAnyone) }
     private var canCreate: Bool { workspace.can(.appointmentsCreate) && (canAssignAnyone || workspace.can(.appointmentsAssignSelf)) }
     private var me: SchedMember? { members.first(where: \.isMe) }
@@ -197,7 +202,7 @@ private struct SchedAgendaPage: View {
                     listDoubled = doubled
                 }
             } else {
-                gridCard
+                gridCard.glidesBetweenDays(shown: day, asked: askedDay)
             }
         }
         .onAppear { applyFilter() }
@@ -227,7 +232,10 @@ private struct SchedAgendaPage: View {
     private func applyFilter() {
         guard !filterApplied else { return }
         filterApplied = true
-        if let wanted = filter.day, wanted.count == 10 { day = wanted }
+        if let wanted = filter.day, wanted.count == 10 {
+            day = wanted
+            askedDay = wanted
+        }
         if let wanted = filter.view, ["day", "week", "list"].contains(wanted) { chosenView = wanted }
         if let grouping = filter.by, ["staff", "rooms"].contains(grouping), view != "list" { by = grouping }
         if let room = filter.roomId {
@@ -259,7 +267,7 @@ private struct SchedAgendaPage: View {
                     PMButton(L("Group session"), systemImage: "users-round", variant: .outline) { planningSession = true }
                 }
                 if hasClients != false {
-                    PMButton(L("New visit"), systemImage: "plus") { book(day: view == "list" ? today : day) }
+                    PMButton(L("New visit"), systemImage: "plus") { book(day: view == "list" ? today : askedDay) }
                 }
             }
         }
@@ -274,7 +282,8 @@ private struct SchedAgendaPage: View {
             let free = nextFree
             stats.append(ModuleStat("free", label: L("Next free time"), value: nextFreeValue, hint: nextFreeHint, icon: "clock-3", accent: Theme.lime,
                                     attention: free == -1,
-                                    action: free.map { $0 >= 0 } == true && canCreate ? {
+                                    // Not while another day is being read: it would book the one that is leaving.
+                                    action: free.map { $0 >= 0 } == true && canCreate && loadedRange == rangeKey ? {
                                         book(day: day, minute: free, memberId: !person.isEmpty && person != "none" ? person : nil)
                                     } : nil))
         }
@@ -320,9 +329,9 @@ private struct SchedAgendaPage: View {
             ], selection: Binding(get: { view }, set: { switchView($0) }), label: L("View"))
             if view != "list" {
                 HStack(spacing: 8) {
-                    DayStepper(isToday: day == today, previous: { day = SchedDay.addDays(day, view == "week" ? -7 : -1) }, today: { day = today }, next: { day = SchedDay.addDays(day, view == "week" ? 7 : 1) })
-                    PillDatePicker(text: view == "week" ? SchedDay.weekLabel(rangeDays.first ?? day, rangeDays.last ?? day) : SchedDay.shortLabel(day),
-                                   date: Binding(get: { SchedDay.date(fromKey: day) }, set: { day = SchedDay.key($0) }), zone: SchedDay.zone)
+                    DayStepper(isToday: askedDay == today, previous: { askedDay = SchedDay.addDays(askedDay, view == "week" ? -7 : -1) }, today: { askedDay = today }, next: { askedDay = SchedDay.addDays(askedDay, view == "week" ? 7 : 1) })
+                    PillDatePicker(text: view == "week" ? SchedDay.weekLabel(askedDays.first ?? askedDay, askedDays.last ?? askedDay) : SchedDay.shortLabel(askedDay),
+                                   date: Binding(get: { SchedDay.date(fromKey: askedDay) }, set: { askedDay = SchedDay.key($0) }), zone: SchedDay.zone)
                     Spacer(minLength: 0)
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -391,8 +400,9 @@ private struct SchedAgendaPage: View {
                         book(day: column.day, minute: minute, memberId: column.createMemberId, roomId: column.bookRoomId)
                     }
                 )
-                .opacity(loadedRange == rangeKey ? 1 : 0.6)
-                .animation(.easeOut(duration: 0.2), value: loadedRange == rangeKey)
+                // Moving to another day fades the whole card (`glidesBetweenDays`).
+                .opacity(loadedRange == rangeKey || day != askedDay ? 1 : 0.6)
+                .animation(.easeOut(duration: 0.2), value: loadedRange == rangeKey || day != askedDay)
             }
         }
         .frame(maxWidth: .infinity)
@@ -436,7 +446,8 @@ private struct SchedAgendaPage: View {
     private func reloadAll() async {
         guard workspace.can(.appointmentsView) else { return }
         let location = workspace.locationId
-        let readsClients = workspace.can(.clientsView)
+        // Only who sees every client knows there are none: anyone else may just have none of their own.
+        let readsClients = workspace.canAll(.clientsView, .clientsAssignAnyone)
         async let team = SchedData.members()
         async let places = SchedData.rooms(locationId: location)
         async let week = SchedData.availability(locationId: nil)
@@ -463,9 +474,10 @@ private struct SchedAgendaPage: View {
     private func loadRange() async {
         guard view != "list" else { return }
         let key = rangeKey
-        let days = rangeDays
-        let from = SchedDay.start(days.first ?? day)
-        let to = SchedDay.start(SchedDay.addDays(days.last ?? day, 1))
+        let asked = askedDay
+        let days = askedDays
+        let from = SchedDay.start(days.first ?? asked)
+        let to = SchedDay.start(SchedDay.addDays(days.last ?? asked, 1))
         let location = workspace.locationId
         let who = person
         let groups = workspace.offers(.walker, .trainer)
@@ -477,6 +489,7 @@ private struct SchedAgendaPage: View {
             let loadedSessions = await groupSessions
             let loadedLoad = await taken
             guard key == rangeKey else { return }
+            day = asked
             appointments = loadedVisits
             sessions = loadedSessions
             load = loadedLoad
@@ -484,8 +497,19 @@ private struct SchedAgendaPage: View {
             rangeError = nil
         } catch is CancellationError {
         } catch {
+            guard key == rangeKey else { return }
             rangeError = errorText(error)
-            if loadedRange != nil { Toast.error(error) }
+            if loadedRange != key {
+                // Another day, person, place or view that could not be read: its error, with Try again,
+                // never what was on screen for the last one.
+                day = asked
+                appointments = []
+                sessions = []
+                load = nil
+                loadedRange = nil
+            } else {
+                Toast.error(error)
+            }
         }
     }
 

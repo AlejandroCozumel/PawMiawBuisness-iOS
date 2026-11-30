@@ -28,6 +28,8 @@ final class TeamSettingsModel: ObservableObject {
     @Published var openDays: Int?
     /// Every room the Rooms page lists (the hospital's too), for its line.
     @Published var roomCount: Int?
+    /// The server doesn't have the patient history setting yet.
+    @Published var noPatientAccess = false
     @Published var loaded = false
 
     func load(_ workspace: Workspace) async {
@@ -59,6 +61,12 @@ final class TeamSettingsModel: ObservableObject {
             let rooms: [JSONValue]? = try? await API.get("/provider-rooms", query: ["locationId": workspace.locationId])
             roomCount = rooms?.count
         }
+        if workspace.isOwnerOrAdmin {
+            do {
+                let _: TeamPatientAccess = try await API.get(TeamPatientAccess.path)
+                noPatientAccess = false
+            } catch { noPatientAccess = (error as? APIError)?.status == 404 }
+        }
         loaded = true
     }
 
@@ -76,7 +84,7 @@ final class TeamSettingsModel: ObservableObject {
 }
 
 private enum TeamSettingsSection: String, CaseIterable, Hashable, Identifiable {
-    case profile, contact, services, regional, legal, consents, ai, notifications, history
+    case profile, contact, services, regional, legal, patients, consents, ai, notifications, history
     var id: String { rawValue }
 
     var title: String {
@@ -86,6 +94,7 @@ private enum TeamSettingsSection: String, CaseIterable, Hashable, Identifiable {
         case .services: L("Services you offer")
         case .regional: L("Region and money")
         case .legal: L("Legal details")
+        case .patients: L("Patient history")
         case .consents: L("Consents")
         case .ai: "Olfato AI"
         case .notifications: L("Your notifications")
@@ -101,6 +110,7 @@ private enum TeamSettingsSection: String, CaseIterable, Hashable, Identifiable {
         case .services: "tags"
         case .regional: "earth"
         case .legal: "landmark"
+        case .patients: "file-heart"
         case .consents: "file-pen-line"
         case .ai: "olfato"
         case .notifications: "bell"
@@ -144,7 +154,7 @@ private enum TeamSettingsAccess {
     }
 
     static func city(_ zone: String) -> String {
-        zone.split(separator: "/").last.map { $0.replacingOccurrences(of: "_", with: " ") } ?? zone
+        PlacesTimeZones.cityName(zone)
     }
 }
 
@@ -301,10 +311,12 @@ struct SettingsScreen: View {
         .providerPage(L("Settings"), root: true)
         .reloadsOnScope { await model.load(workspace) }
         .navigationDestination(item: $opened) { TeamSettingsSectionPage(section: $0, model: model) }
+        // iPad: the section beside the rail is edited on this page, so leaving it asks too.
+        .modifier(TeamLeaveGuard(dirty: sizeClass == .regular && !railUnsaved.isEmpty, message: railMessage))
         .sheet(item: $pendingSection) { next in
             ConfirmSheet(
                 title: L("Leave without saving?"),
-                message: LF("Your changes to %@ are not saved yet.", railUnsaved.joined(separator: ", ")),
+                message: railMessage,
                 confirmTitle: L("Leave without saving"),
                 destructive: true,
                 cancelTitle: L("Keep editing")
@@ -314,6 +326,8 @@ struct SettingsScreen: View {
             }
         }
     }
+
+    private var railMessage: String { LF("Your changes to %@ are not saved yet.", railUnsaved.joined(separator: ", ")) }
 
     /// Opens a section: pushed on a phone; beside the rail on an iPad, asking first when the open one has unsaved changes.
     private func open(_ section: TeamSettingsSection) {
@@ -356,6 +370,7 @@ struct SettingsScreen: View {
                 row(.services, hint: LP(current.enabledCategories.count, "1 kind of care", "%d kinds of care"))
                 row(.regional, hint: [city, model.store?.currency].compactMap { $0 }.joined(separator: " · "))
                 row(.legal, hint: model.setup?.legal?.taxId.nonEmpty ?? L("What prints on your documents"))
+                if workspace.isOwnerOrAdmin && !model.noPatientAccess { row(.patients, hint: L("Who sees it")) }
                 if TeamSettingsAccess.canSeeConsents(workspace) { row(.consents, hint: L("What families sign")) }
                 if TeamSettingsAccess.canOpenAi(workspace) { row(.ai, hint: L("A brief on each chart")) }
                 row(.notifications, hint: L("Just for you"))
@@ -398,7 +413,7 @@ struct SettingsScreen: View {
     }
 
     private func link(_ section: ProviderSection, _ title: String, hint: String, icon: String) -> some View {
-        NavigationLink(value: ProviderRoute.section(section)) {
+        RouteLink(ProviderRoute.section(section)) {
             TeamSettingsNavRow(title: title, hint: hint, icon: icon, external: true)
         }
         .buttonStyle(.plain)
@@ -407,7 +422,7 @@ struct SettingsScreen: View {
 
 /// One Settings section opened from another page (a staff member's online card → Services).
 struct TeamSettingsSectionScreen: View {
-    /// "profile", "contact", "services", "regional", "legal", "consents", "ai", "notifications" or "history".
+    /// "profile", "contact", "services", "regional", "legal", "patients", "consents", "ai", "notifications" or "history".
     let section: String
     @StateObject private var model = TeamSettingsModel()
 
@@ -456,6 +471,8 @@ private struct TeamSettingsSectionBody: View {
             if workspace.can(.workspaceEdit) { TeamOnlineServicesPanel() }
         case .regional: TeamRegionSection(model: model)
         case .legal: TeamLegalSection(model: model)
+        case .patients:
+            if workspace.isOwnerOrAdmin { TeamPatientAccessSection() }
         case .consents:
             TeamConsentTemplatesSection(model: model)
         case .ai:
@@ -478,6 +495,7 @@ private struct TeamSettingsSectionBody: View {
                         AuditArea(key: "services", label: L("Services you offer"), actions: ["clinic.services.updated"]),
                         AuditArea(key: "regional", label: L("Region and money"), actions: ["clinic.region.updated", "provider_store.settings.updated"]),
                         AuditArea(key: "legal", label: L("Legal details"), actions: ["clinic.legal.updated"]),
+                        AuditArea(key: "patients", label: L("Patient history"), actions: ["provider_patient_access.updated"]),
                         AuditArea(key: "ai", label: "Olfato AI", actions: ["provider_patient_summary.settings.updated"]),
                     ],
                     openArea: { key in AnyView(TeamSettingsSectionScreen(section: key)) }
@@ -658,7 +676,7 @@ private struct TeamContactSection: View {
                     PMTextField(L("Phone"), text: $phone, key: "phone", form: form, keyboard: .phonePad)
                     PMTextField(L("Address or area you serve"), text: $address, key: "address", form: form, prompt: L("e.g. Av. Juárez 120, Centro — or Condesa and Roma"), hint: L("A street address, or the neighbourhoods you visit if you go to the pet."), required: true)
                     if canEdit {
-                        NavigationLink(value: ProviderRoute.section(.locations)) {
+                        RouteLink(ProviderRoute.section(.locations)) {
                             (Text(L("This is your main location’s phone and address. Other locations have their own in")) + Text(" ") + Text(L("Locations")).fontWeight(.semibold).foregroundColor(Theme.blue) + Text("."))
                                 .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
                                 .multilineTextAlignment(.leading)

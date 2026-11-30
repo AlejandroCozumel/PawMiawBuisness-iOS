@@ -161,6 +161,7 @@
 "Out of stock" = "Agotado";
 "Medicines only" = "Solo medicamentos";
 "The stock could not be loaded." = "No se pudo cargar el inventario.";
+"The stock search could not be completed." = "No se pudo completar la búsqueda de inventario.";
 "Try again" = "Reintentar";
 "No stock yet" = "Aún no hay inventario";
 "Receive a delivery to start counting a product’s stock." = "Registra una entrega para empezar a llevar el inventario de un producto.";

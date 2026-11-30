@@ -127,6 +127,9 @@ struct CashSale: Codable, Identifiable, Hashable {
     let createdAt: String
     let currency: String
     let pricesIncludeTax: Bool?
+    /// Where it was sold (nil with one location, or from an older server).
+    struct Place: Codable, Hashable { let id: String; let name: String; let phone: String? }
+    var location: Place? = nil
     let providerClientId: String?
     let providerClientPetId: String?
     let walkIn: Bool

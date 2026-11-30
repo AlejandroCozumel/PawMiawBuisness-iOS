@@ -311,7 +311,8 @@ struct RecordsFollowUpRow: View {
     /// Where the row opens: its record, else its visit, else its client.
     private var source: ProviderRoute? {
         if compact { return nil }
-        if let record = followUp.providerRecordId?.nonEmpty, access.viewRecords { return .record(record) }
+        // Someone who doesn't read that pet gets neither the record's title nor its note: it doesn't open either.
+        if let record = followUp.providerRecordId?.nonEmpty, followUp.recordTitle?.nonEmpty != nil, access.viewRecords { return .record(record) }
         if let visit = followUp.providerAppointmentId?.nonEmpty, access.viewAppointments { return .appointment(visit) }
         if access.viewClients { return .client(followUp.providerClientId) }
         return nil
@@ -328,7 +329,7 @@ struct RecordsFollowUpRow: View {
         let source = sourceName.flatMap { titleText.lowercased().contains($0.lowercased()) ? nil : $0 }
         var parts: [String] = []
         if !compact {
-            if let source { parts.append(LF("From %@", source)) } else if sourceName == nil { parts.append(L("Added by hand")) }
+            if let source { parts.append(LF("From %@", source)) } else if sourceName == nil && followUp.providerRecordId?.nonEmpty == nil { parts.append(L("Added by hand")) }
         }
         if let note = RecordsText.followUpNote(followUp.note) { parts.append(note) }
         if let resolution = RecordsText.resolutionLabel(followUp) { parts.append(resolution) }

@@ -120,7 +120,7 @@ struct CashStoreSettingsTab: View {
         panel(L("Register"), L("What happens when a close doesn’t match the count. It is set with the business’s money rules."), icon: "wallet", accent: ProviderState.done.color) {
             (Text("\(L("Cash difference alert")): ").font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
                 + Text((settings.cashDifferenceAlertAmount ?? 0) > 0 ? LF("a register close off by more than %@ needs a note, and the owners are told.", cashMoney(settings.cashDifferenceAlertAmount, settings.currency)) : L("off.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft))
-            NavigationLink(value: ProviderRoute.section(.settings)) {
+            RouteLink(ProviderRoute.section(.settings)) {
                 Text(L("Change it in Settings → Region and money")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blue).frame(minHeight: 44)
             }
             .buttonStyle(.plain)

@@ -244,7 +244,7 @@ struct StockPrescriptionScreen: View {
                     .disabled(busy)
             }
             if !lines.isEmpty {
-                NavigationLink(value: StockHandOver.route(prefill)) {
+                RouteLink(StockHandOver.route(prefill)) {
                     HStack(spacing: 6) { Glyph("shopping-cart", size: 16); Text(L("Hand over")) }
                 }
                 .buttonStyle(.pm(.primary, size: .header))

@@ -99,8 +99,9 @@ struct StaysBookingSheet: View {
         }
         .task { await loadBasics() }
         .onChange(of: kind) { _, _ in applyDefaultTimes(); clearRoomIfUnfit() }
-        .onChange(of: checkInDay) { _, _ in Task { await loadRange() } }
-        .onChange(of: checkOutDay) { _, _ in Task { await loadRange() } }
+        .task(id: [checkInDay, effectiveCheckOut, workspace.locationId ?? ""]) {
+            await loadRange()
+        }
         .onChange(of: unitId) { _, _ in applyRoomRate() }
     }
 
@@ -181,14 +182,18 @@ struct StaysBookingSheet: View {
         settings = await settingsCall
         units = (await unitsCall) ?? []
         applyDefaultTimes()
+        // The dates may have loaded first, with no rooms to check yet.
+        clearRoomIfUnfit()
         applyRoomRate()
-        await loadRange()
     }
 
     private func loadRange() async {
         guard datesReady else { return }
-        let to = effectiveCheckOut < checkInDay ? checkInDay : effectiveCheckOut
-        let page: StaysPage? = try? await API.get("/provider-stays", query: ["from": checkInDay, "to": to, "locationId": workspace.locationId])
+        let from = checkInDay
+        let to = effectiveCheckOut
+        let location = workspace.locationId
+        let page: StaysPage? = try? await API.get("/provider-stays", query: ["from": from, "to": to, "locationId": location])
+        guard !Task.isCancelled, from == checkInDay, to == effectiveCheckOut, location == workspace.locationId else { return }
         rangeStays = page?.items ?? []
         clearRoomIfUnfit()
     }
@@ -233,7 +238,7 @@ struct StaysBookingSheet: View {
         working = true
         Task {
             defer { working = false }
-            let body: [String: Any?] = [
+            var body: [String: Any?] = [
                 "providerClientId": client.id,
                 "providerClientPetIds": petIds,
                 "kind": kind,
@@ -246,8 +251,9 @@ struct StaysBookingSheet: View {
                 "rateCents": (rate ?? 0) > 0 ? rate : nil,
                 "ownerInstructions": ownerInstructions.nonEmpty,
                 "internalNotes": internalNotes.nonEmpty,
-                "locationId": workspace.locationId,
             ]
+            // One location: none to choose, so the key is left out (in the literal it would go as null).
+            if let locationId = workspace.locationId { body["locationId"] = locationId }
             do {
                 let stay: StaysStay = try await API.post("/provider-stays", body: body)
                 let range = kind == "daycare" ? StaysDay.short(checkInDay) : "\(StaysDay.short(checkInDay)) – \(StaysDay.short(effectiveCheckOut))"

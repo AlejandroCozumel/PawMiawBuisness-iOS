@@ -285,7 +285,7 @@ struct TeamCredentialsCard: View {
         return VStack(alignment: .leading, spacing: 4) {
             FlowLayout(spacing: 8) {
                 Text(name(credential)).font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                TeamCredentialStatusChip(status: credential.status, verified: credential.verified)
+                TeamCredentialStatusChip(status: credential.status, verified: credential.verified, registryChecked: credential.registryCheckedAt != nil)
                 if credential.prescribesHere ?? false { Chip(text: L("Prescribes here"), tone: .custom(Theme.blue), icon: "badge-check", percent: 14, weight: .heavy) }
                 if credential.allowsControlled ?? false { Chip(text: L("Controlled substances"), tone: .custom(Theme.coral), percent: 14, weight: .heavy) }
             }
@@ -325,7 +325,7 @@ struct TeamCredentialsCard: View {
             defer { busy = nil }
             do {
                 try await API.send("POST", "/provider-members/\(memberId)/credentials/\(credential.id)/\(action)", body: [:])
-                Toast.show(action == "declare" ? L("Declared. The credential is verified.") : L("Registry check recorded."))
+                Toast.show(action == "declare" ? L("Declared. It shows as verified once someone checks it in the official registry.") : L("Registry check recorded."))
                 await load()
             } catch {
                 Toast.error((error as? APIError)?.code.flatMap { TeamCredentialRules.message($0) } ?? errorText(error))
@@ -338,17 +338,26 @@ struct TeamCredentialsCard: View {
 struct TeamCredentialStatusChip: View {
     let status: String?
     var verified: Bool? = nil
+    /// Someone looked it up in the official registry. The server's "verified" alone is the
+    /// person's own declaration, so it reads "Declared".
+    var registryChecked: Bool
+
+    private var declared: some View {
+        registryChecked
+            ? Chip(text: L("Verified"), tone: .custom(Theme.lime), icon: "badge-check", percent: 26, weight: .heavy)
+            : Chip(text: L("Declared"), tone: .custom(Theme.blue), icon: "pen-line", percent: 14, weight: .heavy)
+    }
 
     var body: some View {
         // The web's CredentialStatusChip: the state's tone at 26%, its icon, 11.2 extrabold.
         switch status {
-        case "verified": Chip(text: L("Verified"), tone: .custom(Theme.lime), icon: "badge-check", percent: 26, weight: .heavy)
+        case "verified": declared
         case "unverified": Chip(text: L("Not declared yet"), tone: .custom(Theme.mango), icon: "circle-dashed", percent: 26, weight: .heavy)
         case "expired": Chip(text: L("Expired@credential"), tone: .custom(Theme.coral), icon: "file-warning", percent: 26, weight: .heavy)
         case "invalid": Chip(text: L("Check the number"), tone: .custom(Theme.coral), icon: "file-warning", percent: 26, weight: .heavy)
         case "removed": Chip(text: L("Removed@credential"), tone: .custom(Theme.inkSoft), icon: "file-warning", percent: 26, weight: .heavy)
         default:
-            if verified == true { Chip(text: L("Verified"), tone: .custom(Theme.lime), icon: "badge-check", percent: 26, weight: .heavy) }
+            if verified == true { declared }
             else { Chip(text: L("Not declared yet"), tone: .custom(Theme.mango), icon: "circle-dashed", percent: 26, weight: .heavy) }
         }
     }
@@ -491,12 +500,12 @@ struct TeamCredentialSheet: View {
                 .buttonStyle(.plain)
             }
             if !editing && isSelf {
-                Button { declare.toggle() } label: {
+                Button { declare.toggle(); form.clear("declare") } label: {
                     HStack(alignment: .top, spacing: 12) {
                         Tick(on: declare).padding(.top, 2)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(L("I declare this credential is mine and in force")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                            Text(L("Your declaration, the format check and the registry link make it verified. It is kept in the audit log.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                            Text(L("Your declaration is kept in the audit log. It shows as verified once someone checks it in the official registry.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
                         }
                         .multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
@@ -506,6 +515,9 @@ struct TeamCredentialSheet: View {
                     .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(declare ? .isSelected : [])
+                .id("declare")
+                if let error = form.error("declare") { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
             } else if !editing {
                 Text(LF("%@ declares it is theirs from their own account; until then it shows as not declared.", memberName.nonEmpty ?? L("The professional")))
                     .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
@@ -531,7 +543,6 @@ struct TeamCredentialSheet: View {
         issuer = credential?.issuer ?? ""
         title = credential?.title ?? ""
         expires = credential?.expiresOn.map { TeamDays.picked(String($0.prefix(10))) }
-        declare = isSelf && credential == nil
         started = true
     }
 
@@ -540,6 +551,7 @@ struct TeamCredentialSheet: View {
             _ = form.check([(problem.field, problem.message)])
             return
         }
+        guard form.check([("declare", !editing && isSelf && !declare ? L("Declare that this credential is yours and in force.") : nil)]) else { return }
         let trimmedIssuer = issuer.trimmingCharacters(in: .whitespaces)
         var body: [String: Any?] = [
             "number": number.trimmingCharacters(in: .whitespaces),
@@ -563,7 +575,7 @@ struct TeamCredentialSheet: View {
                 } else {
                     saved = try await API.post("/provider-members/\(memberId)/credentials", body: body)
                 }
-                Toast.show((saved.verified ?? false) ? L("Credential saved and verified.") : L("Credential saved."))
+                Toast.show((saved.verified ?? false) ? L("Credential saved and declared.") : L("Credential saved."))
                 await onSaved()
                 announceDataChanged()
                 dismiss()

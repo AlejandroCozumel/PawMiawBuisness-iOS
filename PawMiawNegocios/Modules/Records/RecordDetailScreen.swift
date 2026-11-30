@@ -41,11 +41,14 @@ struct RecordDetailScreen: View {
     @State private var correctingState: RecordsStateCorrection?
 
     private var access: RecordsAccess { RecordsAccess(workspace) }
+    private var me: String? { members.first { $0.isCurrentMember == true }?.id }
+    private func edits(_ record: RecordsRecord) -> Bool { access.canEdit(record) && access.works(record, me: me) }
+    private func signs(_ record: RecordsRecord) -> Bool { access.signRecords && access.works(record, me: me, orNobodys: true) }
     private var wide: Bool { sizeClass == .regular }
 
     var body: some View {
         PageScroll(maxWidth: wide ? 1120 : 820, refresh: { await load() }) {
-            if !access.records {
+            if !access.viewRecords {
                 NoAccessState(message: L("Ask the workspace owner to let your role see records."))
             } else if let record {
                 ScrollViewReader { proxy in
@@ -75,6 +78,7 @@ struct RecordDetailScreen: View {
         .reloadsOnScope { await load() }
         .quickLookPreview($previewURL)
         .navigationDestination(item: $pushed) { RouteView(route: $0) }
+        .asksToSign($askToSign)
         .sheet(item: $editing) { target in
             RecordsRecordSheet(record: target.record, members: members, access: access) { saved in record = saved }
         }
@@ -113,19 +117,21 @@ struct RecordDetailScreen: View {
 
     private func load() async {
         let a = access
-        guard a.records else { return }
+        guard a.viewRecords else { return }
         let clinic = workspace.current?.clinicId
-        let needTeam = a.editRecords && members.isEmpty && clinic != nil
+        let needTeam = (a.editRecords || a.signRecords) && members.isEmpty && clinic != nil
         let id = recordId
         do {
             let fetched = try await RecordsAPI.record(id)
+            let team = recordsStart(needTeam) { try await RecordsAPI.members(clinicId: clinic ?? "") }
+            // Whose it is decides what can be done with it: known before it shows.
+            if !a.assignAnyone, let loaded = await team.value { members = loaded }
             record = fetched
             loadError = nil
             notFound = false
             let visitId = a.viewAppointments ? fetched.appointmentId?.nonEmpty : nil
             let visit = recordsStart(visitId != nil) { try await RecordsAPI.appointment(visitId ?? "") }
             let follow = recordsStart(a.viewFollowUps) { try await RecordsAPI.followUps(limit: 10, offset: 0, status: "all", record: id) }
-            let team = recordsStart(needTeam) { try await RecordsAPI.members(clinicId: clinic ?? "") }
             appointment = await visit.value
             followUps = await follow.value?.items ?? followUps
             if let loaded = await team.value { members = loaded }
@@ -138,6 +144,8 @@ struct RecordDetailScreen: View {
     }
 
     // MARK: Actions
+
+    @State private var askToSign: SignatureAsk?
 
     private func sign(_ current: RecordsRecord) {
         guard !signing else { return }
@@ -242,7 +250,7 @@ struct RecordDetailScreen: View {
     /// history, and throwing an empty draft away.
     @ViewBuilder
     private func moreMenu(_ record: RecordsRecord) -> some View {
-        let canEditThis = access.canEdit(record)
+        let canEditThis = edits(record)
         Menu {
             if access.viewClients {
                 Button { pushed = .patientChart(petId: record.providerClientPetId) } label: {
@@ -267,7 +275,7 @@ struct RecordDetailScreen: View {
                 }
             }
             Button { scrollTarget = "record-history" } label: { GlyphLabel(L("History of changes"), icon: "rotate-ccw") }
-            if access.editRecords && record.isEmptyDraft {
+            if access.editRecords && access.works(record, me: me, orNobodys: true) && record.isEmptyDraft {
                 Divider()
                 Button(role: .destructive) { confirmDiscard = true } label: { GlyphLabel(L("Discard this empty draft"), icon: "trash-2") }
             }
@@ -298,8 +306,8 @@ struct RecordDetailScreen: View {
     /// The module header (web `ProviderModuleHeader`): the pet's face, the title, what it is, for whom
     /// and when; its state, Sign, Edit and ⋯; the four numbers, each a jump to its card.
     private func header(_ record: RecordsRecord) -> some View {
-        let canSign = record.isDraft && access.signRecords
-        let canEditThis = access.canEdit(record)
+        let canSign = record.isDraft && signs(record)
+        let canEditThis = edits(record)
         return ModuleHeader(
             icon: record.kind.systemImage,
             title: record.titleText,
@@ -313,7 +321,7 @@ struct RecordDetailScreen: View {
             storageKey: "record"
         ) {
             if canSign {
-                PMButton(signing ? L("Signing…") : L("Sign"), systemImage: "badge-check", isWorking: signing) { sign(record) }
+                PMButton(signing ? L("Signing…") : L("Sign"), systemImage: "badge-check", isWorking: signing) { askToSign = SignatureAsk { sign(record) } }
             }
             if canEditThis {
                 PMButton(L("Edit"), systemImage: "pencil", variant: .outline) { editing = RecordsSheetTarget(record: record) }
@@ -329,11 +337,11 @@ struct RecordDetailScreen: View {
         let next = open.sorted { ($0.dueAt ?? "") < ($1.dueAt ?? "") }.first
         let familyValue = draft ? L("Not shared") : household ? L("Shared") : L("Not on PawMiaw")
         let familyHint: String = draft
-            ? (access.signRecords ? (household ? L("Draft — sign it to share") : L("Draft — sign it to make it part of the chart")) : L("Draft — waiting for a vet"))
+            ? (signs(record) ? (household ? L("Draft — sign it to share") : L("Draft — sign it to make it part of the chart")) : L("Draft — waiting for a vet"))
             : (household ? LF("Signed %@", RecordsText.day(record.signedAt)) : LF("Signed %@ · only your clinic sees it", RecordsText.day(record.signedAt)))
         var stats: [ModuleStat] = [
             ModuleStat("shared", label: L("Family"), value: familyValue, hint: familyHint, icon: draft ? "pen-line" : "badge-check",
-                       accent: draft ? ProviderState.waiting.color : ProviderState.done.color, attention: draft && access.signRecords,
+                       accent: draft ? ProviderState.waiting.color : ProviderState.done.color, attention: draft && signs(record),
                        action: { scrollTarget = "record-note" }),
         ]
         if access.viewFollowUps {
@@ -357,18 +365,18 @@ struct RecordDetailScreen: View {
 
     @ViewBuilder
     private func mainColumn(_ record: RecordsRecord) -> some View {
-        let canEditThis = access.canEdit(record)
+        let canEditThis = edits(record)
         let openEdit: (() -> Void)? = canEditThis ? { editing = RecordsSheetTarget(record: record) } : nil
 
         if record.isDraft {
             NoticeCard(
                 tone: .warning,
                 title: L("Draft — only your team can see it."),
-                message: access.signRecords
+                message: signs(record)
                     ? (record.onPawMiaw ? LF("Sign it and %@ sees it in their app.", record.clientText) : L("Sign it to make it part of the chart."))
                     : (record.onPawMiaw ? L("A vet signs it before the family sees it.") : L("A vet signs it before it becomes part of the chart.")),
-                actionTitle: access.signRecords ? L("Sign") : nil,
-                action: access.signRecords ? { sign(record) } : nil
+                actionTitle: signs(record) ? L("Sign") : nil,
+                action: signs(record) ? { askToSign = SignatureAsk { sign(record) } } : nil
             )
         } else if let version = record.correctedVersion {
             NoticeCard(

@@ -196,13 +196,13 @@ struct DueScreen: View {
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
                 // The pet's photo and name open its chart.
-                NavigationLink(value: ProviderRoute.clientPet(clientId: item.client.id, petId: item.pet.id)) {
+                RouteLink(ProviderRoute.clientPet(clientId: item.client.id, petId: item.pet.id)) {
                     PetAvatar(name: item.pet.name, species: item.pet.species, photoURL: item.pet.photoUrl, size: 48)
                 }
                 .buttonStyle(.plain)
                 VStack(alignment: .leading, spacing: 4) {
                     FlowLayout(spacing: 8, lineSpacing: 4) {
-                        NavigationLink(value: ProviderRoute.clientPet(clientId: item.client.id, petId: item.pet.id)) {
+                        RouteLink(ProviderRoute.clientPet(clientId: item.client.id, petId: item.pet.id)) {
                             Text(item.pet.name).font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
                         }
                         .buttonStyle(.plain)
@@ -236,7 +236,7 @@ struct DueScreen: View {
             Text("·").font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
             Text(ClientsText.shortDay(item.dueAt)).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
             Text("·").font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-            NavigationLink(value: ProviderRoute.client(item.client.id)) {
+            RouteLink(ProviderRoute.client(item.client.id)) {
                 Text(item.client.name).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
             }
             .buttonStyle(.plain)
@@ -260,7 +260,7 @@ struct DueScreen: View {
                     // Already on the calendar: so nobody calls a family that has booked.
                     let booked = Chip(text: LF("Has a visit on %@: %@", ClientsText.shortDay(next.startsAt), next.serviceLabel ?? ""), tone: .custom(Theme.blue), icon: "calendar-check", percent: 14, ink: Theme.inkStrong)
                     if workspace.can(.appointmentsView) {
-                        NavigationLink(value: ProviderRoute.appointment(next.id)) { booked }.buttonStyle(.plain)
+                        RouteLink(ProviderRoute.appointment(next.id)) { booked }.buttonStyle(.plain)
                     } else {
                         booked
                     }

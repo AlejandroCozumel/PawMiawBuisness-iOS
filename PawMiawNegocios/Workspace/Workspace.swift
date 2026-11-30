@@ -112,6 +112,8 @@ final class Workspace: ObservableObject {
     /// The paused business an owner or admin chose to read ("Ver en solo lectura").
     @Published private(set) var readOnlyClinicId: String?
     private var lastLockCheck: Date = .distantPast
+    /// Counts the resets: a load begun before one (a sign-out) changes nothing when it ends.
+    private var resets = 0
 
     init() {
         // A refusal saying the business is paused: read it again so the paused screen shows.
@@ -133,6 +135,9 @@ final class Workspace: ObservableObject {
     var moneyLevel: MoneyLevel { MoneyLevel.of(permissionSet) }
     var role: WorkspaceRole? { current?.role.flatMap(WorkspaceRole.init(rawValue:)) }
     var isOwnerOrAdmin: Bool { role == .owner || role == .admin }
+    /// Works only with the pets given to them (the care role as it comes): the server keeps the change history,
+    /// families' requests and visits to relocate from them (backend lib/patient-access.ts `onlyOwnCare`).
+    var onlyOwnCare: Bool { !isOwnerOrAdmin && !canAny(.recordsView, .appointmentsAssignAnyone, .staysView, .hospitalView) }
 
     func offers(_ categories: BusinessCategory...) -> Bool {
         let enabled = Set(current?.enabledCategories ?? [])
@@ -208,7 +213,7 @@ final class Workspace: ObservableObject {
 
     /// The business's clock: the place's, else the workspace's.
     var timeZone: TimeZone {
-        let id = (multiLocation ? (selectedLocation?.timezone ?? selectedLocation?.availability?.timezone) : nil)
+        let id = (allLocationsChosen ? nil : (selectedLocation?.timezone ?? selectedLocation?.availability?.timezone))
             ?? current?.availability?.timezone
         return id.flatMap(TimeZone.init(identifier:)) ?? .current
     }
@@ -221,7 +226,30 @@ final class Workspace: ObservableObject {
 
     func setAllLocations() { setLocation(Self.allLocations) }
 
+    /// Whether `id` is a place this member may work at, other than the one chosen.
+    private func isAnotherLocation(_ id: String) -> Bool {
+        (selectedLocation?.id != id || allLocationsChosen) && memberLocations.contains { $0.id == id }
+    }
+
+    /// The place a page opens at, when that isn't the one chosen (the register and the bills to charge of a notification).
+    func locationChange(for route: ProviderRoute) -> String? {
+        switch route {
+        case .storeRegister(let id?) where (can(.salesSell) || moneyLevel >= .frontDesk) && isAnotherLocation(id): id
+        case .invoicesToCharge(let id?) where moneyLevel >= .frontDesk && isAnotherLocation(id): id
+        default: nil
+        }
+    }
+
     private static func locationKey(_ clinicId: String) -> String { "pawmiaw_negocios_location_\(clinicId)" }
+
+    /// What a country's businesses start with, until their own settings load
+    /// (the backend's `src/lib/country-defaults.ts`; anywhere else, US dollars).
+    private static func startingCurrency(_ country: String?) -> String {
+        let currencies = ["MX": "MXN", "US": "USD", "CO": "COP", "AR": "ARS", "CL": "CLP",
+                          "PE": "PEN", "ES": "EUR", "GT": "GTQ", "CR": "CRC", "CA": "CAD"]
+        guard let code = country?.nonEmpty else { return "MXN" }
+        return currencies[code.uppercased()] ?? "USD"
+    }
 
     static func sorted(_ locations: [ProviderLocation]) -> [ProviderLocation] {
         locations.sorted { a, b in
@@ -233,11 +261,21 @@ final class Workspace: ObservableObject {
 
     // MARK: Loading
 
-    func load() async {
-        if current == nil { phase = .loading }
+    /// Answers the error when the businesses couldn't load, for a screen that stays open and says so itself.
+    @discardableResult
+    func load(showLoading: Bool = true) async -> Error? {
+        // Its own task: the splash takes away the screen that asked, and a new language redraws
+        // them all, and either would cancel it halfway.
+        await Task { await read(showLoading: showLoading) }.value
+    }
+
+    private func read(showLoading: Bool) async -> Error? {
+        let started = resets
+        if current == nil, showLoading { phase = .loading }
         do {
             let list: [ProviderWorkspace] = try await API.get("/provider-workspaces")
             let active: ProviderWorkspace? = try? await API.get("/provider-workspaces/active")
+            guard started == resets else { return CancellationError() }
             workspaces = list
             let resolved = active ?? list.first(where: { $0.isActive == true }) ?? (list.count == 1 ? list[0] : nil)
             if list.isEmpty {
@@ -248,8 +286,15 @@ final class Workspace: ObservableObject {
             } else {
                 phase = .choosing
             }
+            return nil
         } catch {
-            phase = current == nil ? .failed(errorText(error)) : .ready
+            guard started == resets else { return CancellationError() }
+            if current != nil {
+                phase = .ready
+            } else if showLoading {
+                phase = .failed(errorText(error))
+            }
+            return error
         }
     }
 
@@ -257,14 +302,28 @@ final class Workspace: ObservableObject {
     func refresh() async {
         guard let id = current?.clinicId else { return }
         if let list: [ProviderWorkspace] = try? await API.get("/provider-workspaces") {
+            guard current?.clinicId == id, phase == .ready else { return }
             workspaces = list
-            if let updated = list.first(where: { $0.clinicId == id }) {
-                current = updated
-                // Reopened: forget "read-only", so a later pause shows why first, not the tools.
-                if updated.access?.open == true { readOnlyClinicId = nil }
+            guard let updated = list.first(where: { $0.clinicId == id }) else {
+                reset()
+                await load()
+                return
             }
+            current = updated
+            // Reopened: forget "read-only", so a later pause shows why first, not the tools.
+            if updated.access?.open == true { readOnlyClinicId = nil }
         }
-        await loadLocations()
+        await loadScope()
+    }
+
+    func openJoinedBusiness(_ joined: ProviderWorkspace) async {
+        phase = .loading
+        if let list: [ProviderWorkspace] = try? await API.get("/provider-workspaces") {
+            workspaces = list
+        } else if !workspaces.contains(where: { $0.id == joined.id }) {
+            workspaces.append(joined)
+        }
+        await enter(workspaces.first(where: { $0.id == joined.id }) ?? joined)
     }
 
     func choose(_ workspace: ProviderWorkspace) async {
@@ -283,27 +342,38 @@ final class Workspace: ObservableObject {
     }
 
     private func enter(_ workspace: ProviderWorkspace) async {
+        if current?.clinicId != workspace.clinicId {
+            locationsResponse = nil
+            currency = Self.startingCurrency(workspace.country)
+        }
         current = workspace
         if workspace.access?.open == true { readOnlyClinicId = nil }
         storedLocationId = UserDefaults.standard.string(forKey: Self.locationKey(workspace.clinicId))
-        await loadLocations()
-        if let settings: StoreSettingsCurrency = try? await API.get("/provider-store/settings"), let code = settings.currency?.nonEmpty {
-            currency = code
-        }
+        await loadScope()
+        // Signed out, or another business opened, meanwhile.
+        guard current?.clinicId == workspace.clinicId else { return }
         scopeVersion += 1
         phase = .ready
     }
 
-    private func loadLocations() async {
-        locationsResponse = try? await API.get("/provider-locations", query: ["includeArchived": "true"])
+    private func loadScope() async {
+        guard let clinicId = current?.clinicId else { return }
+        async let locations: ProviderLocationsResponse? = try? await API.get("/provider-locations", query: ["includeArchived": "true"])
+        async let settings: StoreSettingsCurrency? = try? await API.get("/provider-store/settings")
+        let (updatedLocations, updatedSettings) = await (locations, settings)
+        guard current?.clinicId == clinicId else { return }
+        if let updatedLocations { locationsResponse = updatedLocations }
+        if let code = updatedSettings?.currency?.nonEmpty { currency = code }
     }
 
     func reset() {
+        resets += 1
         workspaces = []
         current = nil
         locationsResponse = nil
         storedLocationId = nil
         readOnlyClinicId = nil
+        currency = "MXN"
         phase = .idle
     }
 }

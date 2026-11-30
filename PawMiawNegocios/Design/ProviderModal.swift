@@ -153,6 +153,8 @@ private extension Array {
 }
 
 struct ProviderModal<Content: View>: View {
+    private enum ScrollAnchor: Hashable { case top }
+
     let title: String
     var subtitle: String? = nil
     var systemImage: String = "square.and.pencil"
@@ -189,6 +191,8 @@ struct ProviderModal<Content: View>: View {
     @Environment(\.modalAsPage) private var asPage
     @Environment(\.dismiss) private var dismiss
     @State private var confirmDiscard = false
+    /// A money box holds text that can't be read: nothing is saved until it can.
+    @State private var unreadableAmount = false
     @State private var stepDirection: CGFloat = 1
     @State private var headerHeight: CGFloat = 0
     @State private var footerHeight: CGFloat = 0
@@ -258,26 +262,33 @@ struct ProviderModal<Content: View>: View {
     }
 
     private var scrollBody: some View {
+        ScrollViewReader { scroll in
             ScrollView {
-                FormScroll(form: form ?? fallbackForm) {
-                    // A step change slides, as the web's ProviderModalStage: in from 20 pt
-                    // on the side it comes from, out 12 pt the other way, 220 ms.
-                    VStack(alignment: .leading, spacing: 16) { content() }
-                        .id(steps?.current ?? 0)
-                        .transition(.asymmetric(
-                            insertion: .offset(x: 20 * stepDirection).combined(with: .opacity),
-                            removal: .offset(x: -12 * stepDirection).combined(with: .opacity)
-                        ))
-                        .padding(.horizontal, 16)
-                        .padding(.top, 20)
-                        .padding(.bottom, 16)
-                        .frame(maxWidth: 704, alignment: .leading)
-                        .frame(maxWidth: .infinity)
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: 0).id(ScrollAnchor.top)
+                    FormScroll(form: form ?? fallbackForm) {
+                        // A step change slides, as the web's ProviderModalStage: in from 20 pt
+                        // on the side it comes from, out 12 pt the other way, 220 ms.
+                        VStack(alignment: .leading, spacing: 16) { content() }
+                            .onPreferenceChange(UnreadableAmounts.self) { unreadableAmount = $0 }
+                            .id(steps?.current ?? 0)
+                            .transition(.asymmetric(
+                                insertion: .offset(x: 20 * stepDirection).combined(with: .opacity),
+                                removal: .offset(x: -12 * stepDirection).combined(with: .opacity)
+                            ))
+                            .padding(.horizontal, 16)
+                            .padding(.top, 20)
+                            .padding(.bottom, 16)
+                            .frame(maxWidth: 704, alignment: .leading)
+                            .frame(maxWidth: .infinity)
+                    }
                 }
             }
             .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.22), value: steps?.current)
             .scrollDismissesKeyboard(.interactively)
             .background(Theme.surface)
+            .onChange(of: steps?.current) { _, _ in scroll.scrollTo(ScrollAnchor.top, anchor: .top) }
+        }
     }
 
     /// The web's header: the accent at 26% over the surface, a grab handle,
@@ -339,13 +350,14 @@ struct ProviderModal<Content: View>: View {
         let buttonCount = (primaryTitle != nil && onPrimary != nil ? 1 : 0) + secondaryActions.count + leadingCount
         return VStack(alignment: .leading, spacing: 12) {
             if let footerSummary { footerSummary }
-            if buttonCount == 2 && primaryNote == nil {
+            // A long action ("Finish and send to the desk") is read whole: the two stack.
+            if buttonCount == 2 && primaryNote == nil && (primaryTitle?.count ?? 0) <= 22 {
                 HStack(spacing: 12) {
                     // Cancel or Back on the left; with neither, the one other action takes its place.
                     if leadingCount == 1 {
                         leading
                     } else if let extra = secondaryActions.first {
-                        PMButton(extra.title, systemImage: extra.icon, variant: extra.variant, size: .modal, fullWidth: true, isWorking: extra.isWorking, tint: extra.tint, action: extra.action)
+                        PMButton(extra.title, systemImage: extra.icon, variant: extra.variant, size: .modal, fullWidth: true, isWorking: extra.isWorking, tint: extra.tint) { extra.variant == .destructive ? extra.action() : run(extra.action) }
                             .disabled(extra.disabled || isWorking)
                     }
                     primary
@@ -364,7 +376,7 @@ struct ProviderModal<Content: View>: View {
                             .padding(.top, -6)
                     }
                     ForEach(secondaryActions) { extra in
-                        PMButton(extra.title, systemImage: extra.icon, variant: extra.variant, size: .modal, fullWidth: true, isWorking: extra.isWorking, tint: extra.tint, action: extra.action)
+                        PMButton(extra.title, systemImage: extra.icon, variant: extra.variant, size: .modal, fullWidth: true, isWorking: extra.isWorking, tint: extra.tint) { extra.variant == .destructive ? extra.action() : run(extra.action) }
                             .disabled(extra.disabled || isWorking)
                     }
                     leading
@@ -381,9 +393,13 @@ struct ProviderModal<Content: View>: View {
         .overlay(alignment: .top) { Rectangle().fill(Theme.borderSoft).frame(height: 1.5) }
     }
 
+    private func run(_ action: () -> Void) {
+        if unreadableAmount { Toast.error(Money.unreadableMessage) } else { action() }
+    }
+
     @ViewBuilder private var primary: some View {
         if let primaryTitle, let onPrimary {
-            PMButton(primaryTitle, systemImage: primaryIcon, variant: primaryVariant, size: .modal, fullWidth: true, isWorking: isWorking, action: onPrimary)
+            PMButton(primaryTitle, systemImage: primaryIcon, variant: primaryVariant, size: .modal, fullWidth: true, isWorking: isWorking) { run(onPrimary) }
                 .disabled(primaryDisabled)
         }
     }

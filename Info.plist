@@ -6,6 +6,12 @@
 	<false/>
 	<key>PawMiawAPIBaseURL</key>
 	<string>$(PAWMIAW_API_BASE_URL)</string>
+	<key>PawMiawAppleSignIn</key>
+	<string>$(PAWMIAW_APPLE_SIGN_IN)</string>
+	<key>GIDClientID</key>
+	<string>$(GOOGLE_IOS_CLIENT_ID)</string>
+	<key>GIDServerClientID</key>
+	<string>$(GOOGLE_SERVER_CLIENT_ID)</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -14,6 +20,14 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>pawmiawnegocios</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.pawmiaw.business.google</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>$(GOOGLE_IOS_REVERSED_CLIENT_ID)</string>
 			</array>
 		</dict>
 	</array>

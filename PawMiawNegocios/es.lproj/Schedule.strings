@@ -67,8 +67,6 @@
 "Client and pet" = "Cliente y mascota";
 "Client" = "Cliente";
 "Pet" = "Mascota";
-"Patient chart" = "Expediente";
-"Allergies, weight, vaccines and history" = "Alergias, peso, vacunas e historial";
 "Ask them to confirm" = "Pedir que confirmen";
 "Back to upcoming." = "De vuelta a próximas.";
 "Undo arrival" = "Deshacer llegada";
@@ -1140,3 +1138,17 @@
 "Correction signed: version %d." = "Corrección firmada: versión %d.";
 "Correction signed." = "Corrección firmada.";
 "version %d" = "versión %d";
+"The business is closed on %@ · %@" = "El negocio está cerrado el %@ · %@";
+"The business is closed on %@" = "El negocio está cerrado el %@";
+"Enter the weight in kg, up to 200, like 12.4" = "Escribe el peso en kg, hasta 200, como 12.4";
+"Someone else changed this note, so your text wasn’t saved." = "Alguien más cambió esta nota, así que tu texto no se guardó.";
+"Open their version. Your text stays on this phone so you can copy it." = "Abre su versión. Tu texto se queda en este teléfono para que puedas copiarlo.";
+"See their version" = "Ver su versión";
+"There is text from this phone that isn’t in the note." = "Hay texto de este teléfono que no está en la nota.";
+"Copied." = "Copiado.";
+"Discard this text?" = "¿Descartar este texto?";
+"It is only on this phone. It can’t be recovered." = "Solo está en este teléfono. No se puede recuperar.";
+"Not saved yet. Your text is kept on this phone and it tries again on its own." = "Aún no se guarda. Tu texto está en este teléfono y se vuelve a intentar solo.";
+"Not saved. Your text is kept on this phone." = "No se guardó. Tu texto está en este teléfono.";
+"The note isn’t saved yet, so it can’t be signed. Try again in a moment." = "La nota aún no se guarda, así que no se puede firmar. Inténtalo en un momento.";
+"The free times could not be loaded." = "No se pudieron cargar los horarios libres.";

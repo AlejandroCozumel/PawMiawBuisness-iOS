@@ -19,6 +19,7 @@ struct ClientsTimelineView: View {
     let petId: String
     let chart: ClientsChart
 
+    @Environment(\.chartReading) private var reading
     @State private var filters: Set<String> = []
     @State private var query = ""
     @State private var search = ""
@@ -89,6 +90,7 @@ struct ClientsTimelineView: View {
             }
         }
         .task { await load(reset: true) }
+        .asksToSign($askToSign)
         .sheet(item: $consentOpen) { target in
             ConsentViewSheet(consentId: target.id, context: ConsentContext(act: ConsentAct(providerClientPetId: chart.pet.id), clientName: chart.client.name, familyOnApp: chart.client.onPawMiaw ?? false, clientEmail: chart.client.email, clientPhone: chart.client.phone))
         }
@@ -269,7 +271,8 @@ struct ClientsTimelineView: View {
             HStack {
                 Spacer(minLength: 0)
                 if visit.actionable != false {
-                    openLink(L("Open visit"), .appointment(visit.id))
+                    // Reading everyone's history opens no colleague's visit.
+                    if visit.opens != false { openLink(L("Open visit"), .appointment(visit.id)) }
                 } else if visit.carriedOver == true {
                     // A visit it made with the client it was with before: part of its history, read here.
                     Text(L("From its earlier record — read only here.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
@@ -312,8 +315,8 @@ struct ClientsTimelineView: View {
                         + (record.signedVersion.flatMap { $0 > 1 ? " · \(LF("version %d", $0))" : nil } ?? ""))
                     .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
                     .frame(minHeight: 40)
-                if record.status == "draft" && viewer?.canSign == true && record.actionable != false {
-                    PMButton(L("Sign"), systemImage: "badge-check", size: .compact, isWorking: signing == record.id) { sign(record) }
+                if !reading && record.status == "draft" && viewer?.canSign == true && record.actionable != false && record.signs != false {
+                    PMButton(L("Sign"), systemImage: "badge-check", size: .compact, isWorking: signing == record.id) { askToSign = SignatureAsk { sign(record) } }
                 }
                 openLink(L("Open record"), .record(record.id)).frame(minHeight: 40)
             }
@@ -366,15 +369,31 @@ struct ClientsTimelineView: View {
                 StatusChip(text: status == "resolved" ? L("Resolved") : L("Follow-up open"), state: status == "resolved" ? .done : .active, outlined: true)
             }
         } content: {
-            HStack {
-                Spacer(minLength: 0)
-                if let appointment = incident["appointmentId"]?.string?.nonEmpty {
-                    openLink(L("Open visit"), .appointment(appointment))
-                } else if let stay = incident["stayId"]?.string?.nonEmpty {
-                    openLink(L("Open stay"), .stay(stay))
+            if reading {
+                incidentBody(incident)
+            } else {
+                HStack {
+                    Spacer(minLength: 0)
+                    if let appointment = incident["appointmentId"]?.string?.nonEmpty {
+                        if viewer?.opensClient != false { openLink(L("Open visit"), .appointment(appointment)) }
+                    } else if let stay = incident["stayId"]?.string?.nonEmpty {
+                        openLink(L("Open stay"), .stay(stay))
+                    }
                 }
             }
         }
+    }
+
+    /// An incident's own words and photos: to read, there is no visit to open for them.
+    @ViewBuilder private func incidentBody(_ incident: JSONValue) -> some View {
+        if let text = incident["whatHappened"]?.string?.nonEmpty { textBox(L("What happened"), text) }
+        if let text = incident["actionsTaken"]?.string?.nonEmpty { textBox(L("What was done"), text) }
+        if let text = incident["involved"]?.string?.nonEmpty { textBox(L("Who was involved"), text) }
+        if let text = incident["resolutionNote"]?.string?.nonEmpty { textBox(L("How it ended"), text, tone: Theme.aqua) }
+        let photos = (incident["photos"]?.array ?? []).compactMap { $0.string?.nonEmpty }
+        ClientsAttachmentTiles(files: photos.enumerated().map { index, url in
+            ClientsAttachment(id: url, fileName: LF("Photo %d of the incident", index + 1), url: url, mimeType: "image/jpeg")
+        })
     }
 
     private func consentEntry(_ key: String, _ consent: JSONValue) -> some View {
@@ -390,12 +409,13 @@ struct ClientsTimelineView: View {
             if let body = consent["body"]?.string?.nonEmpty { Text(body).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).lineLimit(4) }
             FlowLayout(spacing: 12) {
                 if let appointment = consent["appointmentId"]?.string?.nonEmpty {
-                    openLink(L("Open visit"), .appointment(appointment)).frame(minHeight: 40)
+                    // Whose visit it is isn't said here: on a colleague's patient it may not open.
+                    if viewer?.opensClient != false { openLink(L("Open visit"), .appointment(appointment)).frame(minHeight: 40) }
                 } else if let stay = consent["stayId"]?.string?.nonEmpty {
                     openLink(L("Open stay"), .stay(stay)).frame(minHeight: 40)
                 }
                 if let id = consent["id"]?.string?.nonEmpty {
-                    PMButton(consent["status"]?.string == "signed" ? L("View and print") : L("View@consent"), systemImage: "eye", variant: .outline, size: .compact) {
+                    PMButton(consent["status"]?.string == "signed" && !reading ? L("View and print") : L("View@consent"), systemImage: "eye", variant: .outline, size: .compact) {
                         consentOpen = ClientsConsentTarget(id: id, petName: consent["petName"]?.string)
                     }
                 }
@@ -406,15 +426,17 @@ struct ClientsTimelineView: View {
     // MARK: Pieces
 
     /// "Abrir visita ↗": a quiet blue link to the page the entry is about.
-    private func openLink(_ text: String, _ route: ProviderRoute) -> some View {
-        NavigationLink(value: route) {
-            HStack(spacing: 4) {
-                Text(text)
-                Glyph("external-link", size: 12)
+    @ViewBuilder private func openLink(_ text: String, _ route: ProviderRoute) -> some View {
+        if !reading {
+            RouteLink(route) {
+                HStack(spacing: 4) {
+                    Text(text)
+                    Glyph("external-link", size: 12)
+                }
+                .font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.blue)
             }
-            .font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.blue)
+            .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
     }
 
     /// A labelled piece of writing (web `Text`): a bordered box, a wash of its tone, the label small and tracked.
@@ -436,22 +458,19 @@ struct ClientsTimelineView: View {
     @ViewBuilder
     private func fields(_ payload: [String: JSONValue]?) -> some View {
         let rows: [(String, String)] = (payload ?? [:]).sorted { $0.key < $1.key }.compactMap { (pair: (key: String, value: JSONValue)) -> (String, String)? in
-            let key = pair.key, value = pair.value
-            let text: String?
-            switch value {
-            case .string(let string): text = string.range(of: #"^\d{4}-\d{2}-\d{2}"#, options: .regularExpression) != nil ? (string.count > 10 ? ClientsText.dayTime(string) : ClientsText.shortDay(string)) : string
-            case .number: text = value.string
-            case .bool(let flag): text = flag ? L("Yes") : L("No")
-            case .array(let items): text = items.compactMap(\.string).joined(separator: ", ")
-            default: text = nil
+            // The words the record page uses ("Estado · Activo"), never the saved ones.
+            let text: String
+            if case .string(let raw) = pair.value, raw.range(of: #"^\d{4}-\d{2}-\d{2}"#, options: .regularExpression) != nil {
+                text = raw.count > 10 ? ClientsText.dayTime(raw) : ClientsText.shortDay(raw)
+            } else {
+                text = RecordsPayload.value(pair.key, pair.value)
             }
-            guard let text = text?.nonEmpty else { return nil }
-            let label = key.replacingOccurrences(of: "_", with: " ").replacingOccurrences(of: #"([a-z])([A-Z])"#, with: "$1 $2", options: .regularExpression).lowercased()
-            return (L(label.prefix(1).uppercased() + label.dropFirst()), text)
+            return text.isEmpty ? nil : (RecordsPayload.label(pair.key), text)
         }
         if !rows.isEmpty {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .topLeading)], alignment: .leading, spacing: 6) {
-                ForEach(rows, id: \.0) { row in
+                // Two saved fields can share a name ("Próxima dosis"), so not by it.
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                     VStack(alignment: .leading, spacing: 1) {
                         Text(row.0.uppercased()).font(.brandText(10.9, weight: .heavy)).tracking(1.1).foregroundStyle(Theme.inkSoft)
                         Text(row.1).font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
@@ -476,6 +495,8 @@ struct ClientsTimelineView: View {
     }
 
     /// Signing happens inside an opened entry — the note is on screen — so one tap.
+    @State private var askToSign: SignatureAsk?
+
     private func sign(_ record: ClientsChartRecord) {
         signing = record.id
         Task {
@@ -584,6 +605,7 @@ struct ClientsChartAppointments: View {
     let chart: ClientsChart
     let onBook: (() -> Void)?
 
+    @Environment(\.chartReading) private var reading
     @State private var items: [ClientsAppointment]?
 
     var body: some View {
@@ -612,17 +634,22 @@ struct ClientsChartAppointments: View {
 
     private func list(_ entries: [ClientsAppointment]) -> some View {
         ClientsRowBox(items: entries) { item in
-            NavigationLink(value: ProviderRoute.appointment(item.id)) {
-                HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.serviceLabel ?? "—").font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                        Text([ClientsText.dayTime(item.startsAt), item.assignedMember?.name].compactMap { $0?.nonEmpty }.joined(separator: " · ")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-                    }
-                    Spacer(minLength: 8)
-                    Text(ClientsText.visitStatus(item.status)).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft)
-                }
+            if reading {
+                row(item)
+            } else {
+                RouteLink(ProviderRoute.appointment(item.id)) { row(item) }.buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
+        }
+    }
+
+    private func row(_ item: ClientsAppointment) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.serviceLabel ?? "—").font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
+                Text([ClientsText.dayTime(item.startsAt), item.assignedMember?.name].compactMap { $0?.nonEmpty }.joined(separator: " · ")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+            }
+            Spacer(minLength: 8)
+            Text(ClientsText.visitStatus(item.status)).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft)
         }
     }
 }
@@ -853,7 +880,7 @@ struct ClientsChartBilling: View {
                     EmptyState(systemImage: "circle-dollar-sign", title: L("No bills for this pet."))
                 } else {
                     ClientsRowBox(items: bills) { invoice in
-                        NavigationLink(value: ProviderRoute.invoice(invoice.id)) { row(invoice) }.buttonStyle(.plain)
+                        RouteLink(ProviderRoute.invoice(invoice.id)) { row(invoice) }.buttonStyle(.plain)
                     }
                 }
             } else {
@@ -892,6 +919,7 @@ struct ClientsChartDetails: View {
     let chart: ClientsChart
     let onEdit: (() -> Void)?
     @EnvironmentObject private var workspace: Workspace
+    @Environment(\.chartReading) private var reading
 
     var body: some View {
         let pet = chart.pet
@@ -928,17 +956,27 @@ struct ClientsChartDetails: View {
                 .clientsChartBox()
             }
             ClientsTabHeading(title: L("Care card"))
-            SvcCareCard(petId: pet.id, petName: pet.name, canEdit: workspace.can(.petsEdit) || workspace.can(.appointmentsComplete))
-            NavigationLink(value: ProviderRoute.client(chart.client.id)) {
-                HStack(spacing: 4) {
-                    Glyph("users-round", size: 16)
-                    Text(LF("Open %@", chart.client.name))
-                    Glyph("external-link", size: 12)
+            SvcCareCard(petId: pet.id, petName: pet.name, canEdit: !reading && chart.viewer?.canChange != false && (workspace.can(.petsEdit) || workspace.can(.appointmentsComplete)))
+            if !reading {
+                if chart.viewer?.opensClient != false {
+                    RouteLink(ProviderRoute.client(chart.client.id)) {
+                        HStack(spacing: 4) {
+                            Glyph("users-round", size: 16)
+                            Text(LF("Open %@", chart.client.name))
+                            Glyph("external-link", size: 12)
+                        }
+                        .font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blue)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blue)
+                if chart.viewer?.seesAccessLog == true {
+                    ClientsAccessLogCard(clientId: chart.client.id, petId: pet.id)
+                }
+                // The change history goes with the client's page.
+                if chart.viewer?.opensClient != false && !workspace.onlyOwnCare {
+                    AuditHistoryCard(entityType: "provider_client_pet", entityId: pet.id, olfatoPet: (id: pet.id, name: pet.name))
+                }
             }
-            .buttonStyle(.plain)
-            AuditHistoryCard(entityType: "provider_client_pet", entityId: pet.id, olfatoPet: (id: pet.id, name: pet.name))
         }
     }
 }

@@ -496,7 +496,7 @@ private struct TeamAvailabilityPage: View {
                         }
                         .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
                         if workspace.can(.hospitalView) {
-                            NavigationLink(value: ProviderRoute.section(.hospital)) {
+                            RouteLink(ProviderRoute.section(.hospital)) {
                                 Text(L("See who is on call")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blue)
                             }
                             .buttonStyle(.plain)
@@ -534,7 +534,7 @@ private struct TeamAvailabilityPage: View {
                 VStack(spacing: 0) {
                     ForEach(people) { member in
                         if member.id != people.first?.id { RowDivider() }
-                        NavigationLink(value: ProviderRoute.staffMember(member.id)) {
+                        RouteLink(ProviderRoute.staffMember(member.id)) {
                             HStack(spacing: 12) {
                                 Avatar(name: member.shownName, imageURL: member.image, size: 36, tint: Theme.aqua)
                                 VStack(alignment: .leading, spacing: 0) {
@@ -555,7 +555,7 @@ private struct TeamAvailabilityPage: View {
                 Text(LP(people.count, "1 person takes visits", "%d people take visits")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
             }
             if canSeeStaff {
-                NavigationLink(value: ProviderRoute.section(.staff)) {
+                RouteLink(ProviderRoute.section(.staff)) {
                     Text(L("Change who takes visits and how many at once")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blue)
                 }
                 .buttonStyle(.plain)
@@ -682,7 +682,7 @@ struct TeamWeekPreviewCard: View {
             }
             .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
             if canSeeStaff && days.contains(where: { $0.why == .nobody }) {
-                NavigationLink(value: ProviderRoute.section(.staff)) {
+                RouteLink(ProviderRoute.section(.staff)) {
                     (Text(L("A day is open with nobody working when everyone who takes visits is off or has other hours.")) + Text(" ") + Text(L("See who takes visits")).bold().foregroundColor(Theme.blue))
                         .font(Theme.text(14)).foregroundStyle(Theme.inkSoft).multilineTextAlignment(.leading)
                 }

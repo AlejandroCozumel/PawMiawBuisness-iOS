@@ -22,6 +22,9 @@ struct CountryPicker: View {
         return Locale.app.localizedString(forRegionCode: code) ?? code
     }
 
+    /// The countries PawMiaw knows the currency, tax and language of (backend `country-defaults.ts`).
+    private static let known: Set<String> = ["MX", "US", "CO", "AR", "CL", "PE", "ES", "GT", "CR", "CA"]
+
     /// Every country, by name in the app's language.
     static var all: [(code: String, name: String)] {
         Locale.Region.isoRegions
@@ -34,7 +37,22 @@ struct CountryPicker: View {
         let needle = query.trimmingCharacters(in: .whitespaces).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .app)
         let shown = Self.all.filter { needle.isEmpty || $0.name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .app).contains(needle) || $0.code.lowercased() == needle }
         NavigationStack {
-            List(shown, id: \.code) { country in
+            // Not searching, the ones PawMiaw knows come first.
+            let first = needle.isEmpty ? shown.filter { Self.known.contains($0.code) } : []
+            let rest = needle.isEmpty ? shown.filter { !Self.known.contains($0.code) } : shown
+            List {
+                if !first.isEmpty { Section { rows(first) } }
+                Section { rows(rest) }
+            }
+            .searchable(text: $query)
+            .navigationTitle(L("Country"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { dismiss() } } }
+        }
+    }
+
+    private func rows(_ countries: [(code: String, name: String)]) -> some View {
+            ForEach(countries, id: \.code) { country in
                 Button { onPick(country.code); dismiss() } label: {
                     HStack {
                         Text(country.name).foregroundStyle(Theme.inkStrong)
@@ -43,11 +61,6 @@ struct CountryPicker: View {
                     }
                 }
             }
-            .searchable(text: $query)
-            .navigationTitle(L("Country"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { dismiss() } } }
-        }
     }
 }
 

@@ -62,6 +62,7 @@ struct HomeWelcomeState: Decodable {
         let expiresOn: String?
         let status: String?
         let verified: Bool?
+        let registryCheckedAt: String?
     }
     struct Credentials: Decodable {
         let kind: String?
@@ -145,13 +146,15 @@ enum HomeWelcomeText {
         default: break
         }
         let clinic = categories.contains("vet") || categories.contains("emergency")
+        // At a clinic the care role is its groomers, walkers and sitters, never a technician.
+        if clinic && role == "care_staff" { return TeamRole.label(role) }
         if clinic { return role == "vet" ? L("Vet") : L("Vet tech / assistant") }
         if categories.contains("groomer") { return L("Groomer") }
         if categories.contains("walker") { return L("Walker") }
         if categories.contains("trainer") { return L("Trainer") }
         if categories.contains("sitter") { return L("Sitter") }
         if categories.contains("boarding") || categories.contains("daycare") { return L("Caregiver") }
-        return role == "vet" ? L("Vet") : L("Support staff")
+        return role == "vet" ? L("Vet") : role == "care_staff" ? TeamRole.label(role) : L("Support staff")
     }
 
     static func titlePrompt(_ role: String?, _ categories: [String], _ country: String?) -> String {
@@ -159,6 +162,7 @@ enum HomeWelcomeText {
         if clinic && role == "vet" { return country == "MX" ? L("e.g. Médico Veterinario Zootecnista") : L("e.g. DVM") }
         if clinic && role == "support_staff" { return country == "US" ? L("e.g. Registered Veterinary Technician") : L("e.g. Vet assistant") }
         if categories.contains("groomer") { return L("e.g. Certified groomer") }
+        if role == "care_staff" { return L("e.g. Groomer or walker") }
         return L("e.g. Front desk")
     }
 
@@ -351,6 +355,16 @@ struct HomeWelcomeScreen: View {
 
     // MARK: Done
 
+    /// Only what they really added: the photo and the phone are optional.
+    private var savedProfile: String {
+        switch (state.profile?.photoUrl?.nonEmpty != nil, state.profile?.phone?.nonEmpty != nil) {
+        case (true, true): HomeWelcomeText.stepPromise("profile")
+        case (true, false): L("Your name and photo")
+        case (false, true): L("Your name and phone")
+        case (false, false): L("Your name@welcome")
+        }
+    }
+
     private var done: some View {
         let waiting = (state.reminders ?? []).filter { $0.id != "finish" }
         return VStack(spacing: 16) {
@@ -368,7 +382,7 @@ struct HomeWelcomeScreen: View {
                                 .frame(width: 28, height: 28)
                                 .overlay(Circle().strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 2, dash: [4, 3])))
                         }
-                        Text(HomeWelcomeText.stepPromise(entry.id)).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
+                        Text(entry.id == "profile" && entry.done == true ? savedProfile : HomeWelcomeText.stepPromise(entry.id)).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
                         Spacer(minLength: 0)
                         if entry.done != true { Text(L("Later")).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft) }
                     }

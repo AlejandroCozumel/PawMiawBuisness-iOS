@@ -40,9 +40,14 @@ enum APIConfig {
     /// The web app, for what this app sends people to (the plan, a public page).
     static var webOrigin: URL {
         #if DEBUG
-        URL(string: "http://localhost:3001")!
+        if let override = ProcessInfo.processInfo.environment["PAWMIAW_WEB_ORIGIN"],
+           let url = URL(string: override), let scheme = url.scheme,
+           ["http", "https"].contains(scheme), url.host != nil {
+            return url
+        }
+        return URL(string: "http://localhost:3001")!
         #else
-        URL(string: "https://pawmiaw.com")!
+        return URL(string: "https://pawmiaw.com")!
         #endif
     }
 

@@ -28,7 +28,7 @@ struct HomeHomeVisitsSection: View {
             if items.isEmpty {
                 VStack(spacing: 0) {
                     EmptyState(systemImage: "house", title: L("No home visits today"), message: L("The day's visits to families' homes show up here."), accent: Theme.blue)
-                    NavigationLink(value: ProviderRoute.section(.homeVisits)) {
+                    RouteLink(ProviderRoute.section(.homeVisits)) {
                         PMButtonContent(title: L("Open home visits"), trailingIcon: "chevron-right", variant: .link, size: .slim)
                     }
                     .buttonStyle(.pm(.link, size: .slim))
@@ -82,7 +82,6 @@ private struct HomeHomeVisitRow: View {
 
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(HomeActions.self) private var actions: HomeActions?
-    @State private var topHeight: CGFloat = 0
 
     private var phone: Bool { sizeClass != .regular }
     private var lateAfter: Int { day.settings?.lateAfterMinutes ?? 15 }
@@ -114,37 +113,32 @@ private struct HomeHomeVisitRow: View {
 
     var body: some View {
         EdgeRow(edge: tone, time: DateText.time(item.startsAt)) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .center, spacing: 12) {
-                    if item.pets.count > 1 {
-                        PetStack(pets: item.pets.map { (name: $0.name, species: $0.species, photo: $0.photoUrl) }, size: 40)
-                    } else {
-                        PetAvatar(name: item.pets.first?.name ?? item.petNames, species: item.pets.first?.species, photoURL: item.pets.first?.photoUrl, size: 40)
-                    }
-                    details.frame(maxWidth: .infinity, alignment: .leading)
-                    if !phone, hasSteps { steps }
+            EdgeRowBody {
+                if item.pets.count > 1 {
+                    PetStack(pets: item.pets.map { (name: $0.name, species: $0.species, photo: $0.photoUrl) }, size: 40)
+                } else {
+                    PetAvatar(name: item.pets.first?.name ?? item.petNames, species: item.pets.first?.species, photoURL: item.pets.first?.photoUrl, size: 40)
                 }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topHeight = $0 }
-                if phone, hasSteps { steps }
+            } words: {
+                words
+            } facts: {
+                if let chip { FlowLayout(spacing: 6) { Chip(text: chip.text, tone: chip.tone) } }
+            } step: {
+                if hasSteps { steps }
             }
-            .alignmentGuide(VerticalAlignment.center) { d in phone && hasSteps && topHeight > 0 ? topHeight / 2 : d[VerticalAlignment.center] }
         }
         // The row opens the Home visits page; its buttons take the next step.
         .onTapGesture { actions?.route = .section(.homeVisits) }
         .accessibilityAction(named: L("Open home visits")) { actions?.route = .section(.homeVisits) }
     }
 
-    private var details: some View {
-        VStack(alignment: .leading, spacing: 0) {
+    @ViewBuilder
+    private var words: some View {
             (Text(item.petNames).font(Theme.text(16, weight: .bold)).foregroundColor(Theme.inkStrong)
              + Text(" · " + item.serviceText).font(Theme.text(16)).foregroundColor(Theme.inkSoft))
                 .lineLimit(1)
             let details = [item.client.name, item.address?.line, item.assigned?.name.map { LF("with %@", $0) }].compactMap { $0?.nonEmpty }.joined(separator: " · ")
-            if !details.isEmpty { Text(details).font(Theme.text(12.8)).foregroundStyle(Theme.inkSoft).lineLimit(1).padding(.top, 2) }
-            if let chip {
-                FlowLayout(spacing: 6) { Chip(text: chip.text, tone: chip.tone) }.padding(.top, 6)
-            }
-        }
+            if !details.isEmpty { Text(details).font(Theme.text(12.8)).foregroundStyle(Theme.inkSoft).lineLimit(1) }
     }
 
     @ViewBuilder
@@ -161,7 +155,7 @@ private struct HomeHomeVisitRow: View {
                             actions.finishHome(item, timeZone: day.timeZone, canWrite: day.viewer?.canAct ?? false)
                         }
                     } else if let id = item.appointmentId {
-                        NavigationLink(value: ProviderRoute.appointment(id)) { PMButtonContent(title: L("Open visit"), icon: "external-link") }
+                        RouteLink(ProviderRoute.appointment(id)) { PMButtonContent(title: L("Open visit"), icon: "external-link") }
                             .buttonStyle(.pm(.outline, size: .compact, fullWidth: phone))
                     }
                 }

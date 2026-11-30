@@ -20,6 +20,7 @@ struct AuthUser: Codable, Equatable, Hashable {
 }
 
 private struct SignInBody: Decodable { let user: AuthUser }
+private struct SocialBody: Decodable { let token: String? }
 private struct ValidateBody: Decodable { let valid: Bool; let user: AuthUser? }
 
 /// The token, readable from anywhere (the API client signs requests with it).
@@ -86,8 +87,54 @@ final class SessionStore: ObservableObject {
         }
         SessionToken.store(token)
         remember(body.user)
-        LocalizationManager.shared.syncFromServerPreference(body.user.preferredLanguage)
         phase = .signedIn(body.user)
+    }
+
+    enum SocialProvider: String { case apple, google }
+
+    /// Apple's or Google's own proof of who it is, which the server checks: it signs in to the
+    /// account with that identity (or its verified email), or makes one.
+    func signIn(with provider: SocialProvider, token: String, nonce: String? = nil, name: String? = nil) async throws {
+        var idToken: [String: Any?] = ["token": token]
+        if let nonce { idToken["nonce"] = nonce }
+        let body: SocialBody = try await API.post("/auth/sign-in/social", body: ["provider": provider.rawValue, "idToken": idToken, "requestSignUp": true])
+        guard let session = Self.sessionCookieValue() ?? body.token, !session.isEmpty else {
+            throw APIError(status: 500, message: L("The sign-in did not return a session. Try again."), code: nil, fields: [:])
+        }
+        SessionToken.store(session)
+        do {
+            let checked: ValidateBody = try await API.get("/auth/validate-session")
+            guard checked.valid, var user = checked.user else {
+                throw APIError(status: 500, message: L("The sign-in did not return a session. Try again."), code: nil, fields: [:])
+            }
+            // Apple gives the name only the first time: kept when the account has none.
+            if user.name.nonEmpty == nil, let name = name?.nonEmpty, (try? await API.send("PATCH", "/users/me", body: ["name": name])) != nil {
+                user = AuthUser(id: user.id, email: user.email, name: name, emailVerified: user.emailVerified, image: user.image, preferredLanguage: user.preferredLanguage)
+            }
+            remember(user)
+            phase = .signedIn(user)
+        } catch {
+            // Never left half signed in: no account on screen, a session kept.
+            clear()
+            throw error
+        }
+    }
+
+    /// A new PawMiaw account (the family app's too). The answer is the same whether or not the
+    /// email already has one; a new one gets a six-digit code by email.
+    func signUp(name: String, email: String, password: String) async throws {
+        try await API.send("POST", "/auth/sign-up", body: [
+            "name": name, "email": email, "password": password,
+            "preferredLanguage": LocalizationManager.shared.currentLanguage.rawValue,
+        ])
+    }
+
+    func verifyEmail(_ email: String, code: String) async throws {
+        try await API.send("POST", "/verify-otp", body: ["email": email, "code": code])
+    }
+
+    func resendCode(to email: String) async throws {
+        try await API.send("POST", "/resend-otp", body: ["email": email])
     }
 
     func requestPasswordReset(email: String) async throws {
@@ -132,11 +179,14 @@ final class SessionStore: ObservableObject {
 
     private func remember(_ user: AuthUser) {
         if let data = try? JSONEncoder().encode(user) { UserDefaults.standard.set(data, forKey: userKey) }
+        LocalizationManager.shared.syncFromServerPreference(user.preferredLanguage)
     }
 
     private func clear() {
         SessionToken.store(nil)
         UserDefaults.standard.removeObject(forKey: userKey)
+        // Unsent presses and unsaved notes never stay on a shared phone.
+        SvcDeviceStore.clearAll()
         HTTPCookieStorage.shared.cookies?.forEach { HTTPCookieStorage.shared.deleteCookie($0) }
         phase = .signedOut
     }

@@ -11,8 +11,34 @@ import SwiftUI
 
 // MARK: - Sign
 
+/// "Sign this record?", asked wherever one tap signs: a signed record can only be corrected.
+struct SignatureAsk: Identifiable {
+    let id = UUID()
+    var count = 1
+    let sign: () -> Void
+
+    init(count: Int = 1, sign: @escaping () -> Void) {
+        self.count = count
+        self.sign = sign
+    }
+}
+
+extension View {
+    func asksToSign(_ ask: Binding<SignatureAsk?>) -> some View {
+        sheet(item: ask) { request in
+            ConfirmSheet(
+                title: request.count == 1 ? L("Sign this record?") : LF("Sign these %d records?", request.count),
+                message: request.count == 1
+                    ? L("Your name goes on it as the person who signed. After that, it can only be corrected with a new signed version.")
+                    : L("Your name goes on them as the person who signed. After that, they can only be corrected with new signed versions."),
+                confirmTitle: L("Sign"), accent: .aqua, icon: "badge-check", confirmIcon: "badge-check"
+            ) { _ in request.sign() }
+        }
+    }
+}
+
 /// Signing where the record hasn't been read: one look at what the family is about
-/// to receive before it goes. The record's own page signs in one tap.
+/// to receive before it goes. The record's own page only asks (`asksToSign`).
 struct RecordsSignSheet: View {
     let record: RecordsRecord
     var onSigned: (() -> Void)? = nil

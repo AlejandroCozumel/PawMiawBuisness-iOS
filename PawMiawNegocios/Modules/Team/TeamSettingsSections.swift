@@ -352,7 +352,7 @@ struct TeamOnlineServicesPanel: View {
                 if anyLocationOn {
                     Text(LP(bookable, "1 service is booked online.", "%d services are booked online.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
                 } else {
-                    NavigationLink(value: ProviderRoute.section(.availability)) {
+                    RouteLink(ProviderRoute.section(.availability)) {
                         (Text(LP(bookable, "1 service is booked online.", "%d services are booked online.")) + Text(" ") + Text(L("No location takes online bookings yet.")) + Text(" ") + Text(L("Turn it on in Availability")).bold().foregroundColor(Theme.blue))
                             .font(Theme.text(14)).foregroundStyle(Theme.inkSoft).multilineTextAlignment(.leading)
                     }
@@ -497,7 +497,7 @@ struct TeamRegionSection: View {
                     }
                 }
                 if canEditMoney {
-                    NavigationLink(value: ProviderRoute.section(.store)) {
+                    RouteLink(ProviderRoute.section(.store)) {
                         (Text(L("The receipt’s closing line and the missed-visit fee are in")) + Text(" ") + Text(L("Store settings")).fontWeight(.semibold).foregroundColor(Theme.blue) + Text("."))
                             .font(Theme.text(12)).foregroundStyle(Theme.inkSoft).multilineTextAlignment(.leading)
                     }
@@ -532,7 +532,7 @@ struct TeamRegionSection: View {
                 Text(label).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
                 if let hint { hint.font(Theme.text(12)).foregroundStyle(Theme.inkSoft) }
                 if let link {
-                    NavigationLink(value: ProviderRoute.section(.availability)) {
+                    RouteLink(ProviderRoute.section(.availability)) {
                         Text(link).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.blue)
                     }
                     .buttonStyle(.plain)
@@ -605,7 +605,7 @@ private struct TeamMoneySheet: View {
             ToggleRow(title: L("Prices include tax"), subtitle: included ? L("The price on a tag is what the client pays.") : L("Tax is added on top of the price."), isOn: $included)
             ToggleRow(title: L("Cash difference alert"), subtitle: L("A register close off by more than this needs a note, and the owners are told by email and in the app."), isOn: $alertOn)
             if alertOn {
-                MoneyField(label: LF("Alert above (%@)", (store.currencyLocked ? store.currency : currency).uppercased()), cents: $alertCents, key: "alert", form: form)
+                MoneyField(label: LF("Alert above (%@)", (store.currencyLocked ? store.currency : currency).uppercased()), cents: $alertCents, key: "alert", form: form, currency: (store.currencyLocked ? store.currency : currency).uppercased())
             }
         }
         .onAppear {

@@ -17,11 +17,26 @@
 //  `FormScroll(form:)`.
 //
 
+import Observation
 import SwiftUI
 
+/// Observed both ways: the page that owns it (`@StateObject`) and, through Observation, every
+/// field that reads an error from a plain `form:` — a field isn't redrawn with its page when
+/// nothing else it was given changed, so it has to hear the form itself.
 @MainActor
-final class FormState: ObservableObject {
-    @Published var errors: [String: String] = [:]
+final class FormState: ObservableObject, Observable {
+    private let registrar = ObservationRegistrar()
+    private var storedErrors: [String: String] = [:]
+    var errors: [String: String] {
+        get {
+            registrar.access(self, keyPath: \.errors)
+            return storedErrors
+        }
+        set {
+            objectWillChange.send()
+            registrar.withMutation(of: self, keyPath: \.errors) { storedErrors = newValue }
+        }
+    }
     @Published var scrollTarget: String?
 
     func error(_ key: String) -> String? { errors[key] }
@@ -130,9 +145,11 @@ struct FormField<Control: View>: View {
     var caps: Bool = false
     var required: Bool = false
     var strongHint: Bool = false
+    /// What the control itself can't accept (an amount that can't be read): said before the form's error.
+    var problem: String? = nil
     @ViewBuilder let control: () -> Control
 
-    private var error: String? { key.flatMap { form?.error($0) } }
+    private var error: String? { problem ?? key.flatMap { form?.error($0) } }
 
     var body: some View {
         // The web's Label: 14 medium, sentence case; 8 to the control; errors 12 medium coral.
@@ -240,17 +257,18 @@ struct PMTextField: View {
                 if number != .none {
                     HStack(spacing: 6) {
                         TextField(prompt ?? "0", text: $text)
+                            .accessibilityLabel(label)
                             .keyboardType(keyboard == .default ? .numberPad : keyboard)
                             .font(Theme.text(number == .large ? 18 : 16, weight: .bold))
                             .monospacedDigit()
                         if let suffix { Text(suffix).font(Theme.text(12)).foregroundStyle(Theme.inkSoft) }
                     }
                 } else if secure {
-                    SecureField(prompt ?? "", text: $text)
+                    SecureField(prompt ?? "", text: $text).accessibilityLabel(label)
                 } else if multiline {
-                    TextField(prompt ?? "", text: $text, axis: .vertical).lineLimit(lines)
+                    TextField(prompt ?? "", text: $text, axis: .vertical).lineLimit(lines).accessibilityLabel(label)
                 } else {
-                    TextField(prompt ?? "", text: $text)
+                    TextField(prompt ?? "", text: $text).accessibilityLabel(label)
                 }
             }
             .keyboardType(number != .none ? (keyboard == .default ? .numberPad : keyboard) : keyboard)
@@ -273,26 +291,64 @@ struct MoneyField: View {
     var required: Bool = false
     /// The Store / Inventory / Pharmacy small-caps label.
     var caps: Bool = false
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @FocusState private var typing: Bool
+    /// The currency after the amount, when it isn't the business's saved one (setup's choice).
+    var currency: String? = nil
     @State private var text = ""
 
+    private var unreadable: Bool { Money.read(text) == .unreadable }
+
     var body: some View {
-        FormField(label: label, key: key, hint: hint, form: form, optional: optional, caps: caps, required: required) {
+        FormField(label: label, key: key, hint: hint, form: form, optional: optional, caps: caps, required: required, problem: unreadable ? Money.unreadableMessage : nil) {
             HStack(spacing: 6) {
                 Text("$").font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkSoft)
-                TextField("0.00", text: $text).keyboardType(.decimalPad)
-                Text(Workspace.shared.currency).font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
+                TextField("0.00", text: $text).keyboardType(.decimalPad).focused($typing).accessibilityLabel(label)
+                Text(currency ?? Workspace.shared.currency).font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
+                if typing && sizeClass == .regular {
+                    PMButton(L("Done"), variant: .outline, size: .small) { typing = false }
+                }
             }
-            .fieldChrome(invalid: key.flatMap { form?.error($0) } != nil)
+            .fieldChrome(invalid: unreadable || key.flatMap { form?.error($0) } != nil)
         }
-        .onAppear { if text.isEmpty, let cents { text = Money.input(cents) } }
-        // An amount set by code (a total, a suggested price) shows; typing never loops back here.
-        .onChange(of: cents) { _, value in
-            if Money.parse(text) != value { text = Money.input(value) }
-        }
-        .onChange(of: text) { _, value in
-            cents = Money.parse(value)
-            if let key { form?.clear(key) }
-        }
+        .readsAmount($text, into: $cents, typing: typing) { if let key { form?.clear(key) } }
+    }
+}
+
+/// A money box's text and its cents, for every box that takes an amount. Text that can't be read
+/// gives no cents — and tells the sheet around it (`unreadableAmounts`), so an optional price is
+/// never saved as "no price" because of how it was typed.
+private struct ReadsAmount: ViewModifier {
+    @Binding var text: String
+    @Binding var cents: Int?
+    let typing: Bool
+    let onEdit: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { if text.isEmpty, let cents { text = Money.input(cents) } }
+            // An amount set by code (a total, a suggested price) shows; typing never loops back here.
+            .onChange(of: cents) { _, value in
+                if Money.parse(text) != value { text = Money.input(value) }
+            }
+            .onChange(of: text) { _, value in
+                let read = Money.parse(value)
+                if read != cents { cents = read }
+                onEdit()
+            }
+            .onChange(of: typing) { _, now in if !now { text = Money.tidy(text) } }
+            .preference(key: UnreadableAmounts.self, value: Money.read(text) == .unreadable)
+    }
+}
+
+struct UnreadableAmounts: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = nextValue() || value }
+}
+
+extension View {
+    func readsAmount(_ text: Binding<String>, into cents: Binding<Int?>, typing: Bool, onEdit: @escaping () -> Void) -> some View {
+        modifier(ReadsAmount(text: text, cents: cents, typing: typing, onEdit: onEdit))
     }
 }
 

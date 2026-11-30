@@ -527,6 +527,18 @@ struct SchedClient: Codable, Identifiable, Hashable {
     var bookablePets: [SchedClientPet] { (pets ?? []).filter { $0.status != "archived" } }
 }
 
+extension SchedClient {
+    /// The client and pet a visit names, for someone whose access doesn't open the client's page.
+    init(_ visit: SchedAppointment) {
+        self.init(
+            id: visit.providerClientId, householdId: visit.clientHouseholdId, ownerName: visit.clientName, ownerEmail: visit.clientEmail,
+            ownerPhone: visit.clientPhone, photoUrl: visit.clientPhotoUrl, status: nil,
+            pets: [SchedClientPet(id: visit.providerClientPetId, petName: visit.petName, petSpecies: visit.petSpecies, petBreed: visit.petBreed,
+                                  photoUrl: visit.petPhotoUrl, status: nil, microchipNumber: nil, weight: visit.petWeight)]
+        )
+    }
+}
+
 // MARK: - The service catalog
 
 struct SchedCatalogCategory: Codable, Hashable, Identifiable {

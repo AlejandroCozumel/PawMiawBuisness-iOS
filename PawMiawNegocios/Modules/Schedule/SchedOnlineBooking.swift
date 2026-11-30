@@ -399,6 +399,9 @@ struct SchedFreeTimePicker: View {
 
     @State private var day = SchedDay.today
     @State private var load: SchedLoad?
+    /// The day `load` is of: only its times are ever shown.
+    @State private var loadedDay: String?
+    @State private var failed = false
     @State private var loading = false
     @State private var people: [SchedMember] = []
     @State private var prepared = false
@@ -410,14 +413,13 @@ struct SchedFreeTimePicker: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .bottom, spacing: 6) {
                     IconCircleButton(systemImage: "chevron-left", label: L("Previous day"), tint: Theme.blue) {
-                        let previous = SchedDay.addDays(day, -1)
-                        if previous >= today { day = previous }
+                        choose(SchedDay.addDays(day, -1))
                     }
                     .disabled(day <= today)
                     .opacity(day <= today ? 0.4 : 1)
                     .padding(.bottom, 6)
-                    DayField(label: L("Day"), day: Binding(get: { day }, set: { day = max(today, $0) }), min: today)
-                    IconCircleButton(systemImage: "chevron-right", label: L("Next day"), tint: Theme.blue) { day = SchedDay.addDays(day, 1) }
+                    DayField(label: L("Day"), day: Binding(get: { day }, set: { choose($0) }), min: today)
+                    IconCircleButton(systemImage: "chevron-right", label: L("Next day"), tint: Theme.blue) { choose(SchedDay.addDays(day, 1)) }
                         .padding(.bottom, 6)
                 }
                 if canChooseMember && !people.isEmpty {
@@ -426,6 +428,7 @@ struct SchedFreeTimePicker: View {
                 Text(LF("Free times · %@", DateText.longDay(SchedDay.date(fromKey: day))).uppercased())
                     .font(Theme.text(12, weight: .bold)).tracking(1.44).foregroundStyle(Theme.inkSoft)
                 slotsView
+                    .glidesBetweenDays(shown: loadedDay ?? day, asked: day)
             }
             .padding(12)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
@@ -443,8 +446,18 @@ struct SchedFreeTimePicker: View {
         }
     }
 
+    /// A time belongs to its day: another day starts with none chosen.
+    private func choose(_ next: String) {
+        let next = max(today, next)
+        guard next != day else { return }
+        day = next
+        value = nil
+    }
+
     @ViewBuilder private var slotsView: some View {
-        if loading && load == nil {
+        if failed {
+            ErrorState(message: L("The free times could not be loaded.")) { await loadDay() }
+        } else if loading && load == nil {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 12)
         } else if let result = slots {
             if result.list.isEmpty {
@@ -468,7 +481,7 @@ struct SchedFreeTimePicker: View {
     private struct Slots { let closed: Bool; let closureLabel: String?; let off: Bool; let list: [(minute: Int, start: String)] }
 
     private var slots: Slots? {
-        guard let load else { return nil }
+        guard let load, let day = loadedDay else { return nil }
         let dayHours = load.hoursDay(day)
         let open = SchedHours.minutes(dayHours?.ranges ?? [])
         let person = memberId.flatMap { id in load.people?.first { $0.id == id } }
@@ -494,8 +507,14 @@ struct SchedFreeTimePicker: View {
 
     private func loadDay() async {
         loading = true
-        defer { loading = false }
-        load = try? await SchedData.load(day: day, locationId: target.locationId ?? Workspace.shared.locationId)
+        let asked = day
+        let loaded = try? await SchedData.load(day: asked, locationId: target.locationId ?? Workspace.shared.locationId)
+        // Another day was chosen meanwhile: its own reading answers.
+        guard asked == day, !Task.isCancelled else { return }
+        load = loaded
+        loadedDay = asked
+        failed = loaded == nil
+        loading = false
     }
 }
 

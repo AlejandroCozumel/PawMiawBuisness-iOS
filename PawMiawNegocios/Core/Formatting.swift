@@ -9,6 +9,18 @@
 
 import Foundation
 
+enum PetWeight {
+    static func grams(_ text: String, unitInGrams: Double = 1_000, maximumGrams: Int? = nil) -> Int? {
+        let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+        guard let value = Double(cleaned) else { return nil }
+        let unrounded = value * unitInGrams
+        // The API accepts integers that JavaScript can represent without losing precision.
+        let maximum = maximumGrams ?? 9_007_199_254_740_991
+        guard unrounded <= Double(maximum), let grams = Int(exactly: unrounded.rounded()), grams > 0 else { return nil }
+        return grams
+    }
+}
+
 enum Money {
     /// "$1,234.50 MXN" — the web's `formatMoney`.
     static func format(_ cents: Int?, currency: String? = nil) -> String {
@@ -34,21 +46,76 @@ enum Money {
         return "$" + (formatter.string(from: NSNumber(value: value)) ?? String(format: "%.2f", value))
     }
 
-    /// An amount typed by a person ("123.50", "1,500", "$12") to cents; nil when it can't be read.
+    /// An amount typed by a person to cents; nil when there is none or it can't be read.
     static func parse(_ text: String) -> Int? {
-        var cleaned = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "$", with: "").replacingOccurrences(of: " ", with: "")
-        guard !cleaned.isEmpty else { return nil }
-        // "1.500,00" → "1500.00"; "1,500.00" → "1500.00"; "12,5" → "12.5"
-        if let comma = cleaned.lastIndex(of: ","), let dot = cleaned.lastIndex(of: ".") {
-            if comma > dot { cleaned = cleaned.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".") }
-            else { cleaned = cleaned.replacingOccurrences(of: ",", with: "") }
-        } else if cleaned.contains(",") {
-            let parts = cleaned.split(separator: ",")
-            cleaned = parts.count == 2 && parts[1].count <= 2 ? parts.joined(separator: ".") : cleaned.replacingOccurrences(of: ",", with: "")
-        }
-        guard let value = Decimal(string: cleaned), value >= 0 else { return nil }
-        return NSDecimalNumber(decimal: value * 100).rounding(accordingToBehavior: nil).intValue
+        if case .amount(let cents) = read(text) { return cents }
+        return nil
     }
+
+    enum Reading: Equatable {
+        case empty
+        case unreadable
+        case amount(Int)
+    }
+
+    /// The web's one reader of typed amounts (`src/lib/money-input.ts`), same rules: a point is the
+    /// decimal mark, a comma before exactly three digits groups thousands ("1,500"), a lone comma
+    /// before one or two is the decimal mark, with both the last one is ("1.500,00"), and spaces,
+    /// apostrophes or several points group ("1.500.000"). What can't be read safely is refused,
+    /// never guessed: "45.000" is forty-five, or forty-five thousand.
+    static func read(_ text: String) -> Reading {
+        var body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !body.isEmpty else { return .empty }
+        func matches(_ value: String, _ pattern: String) -> Bool { value.range(of: pattern, options: .regularExpression) != nil }
+        guard matches(body, "[0-9]"), !matches(body, "^[^0-9.,]*[-−–]") else { return .unreadable }
+        let code = "(?:MXN|USD|COP|EUR|ARS|CLP|PEN|GTQ|CRC)"
+        body = body.replacingOccurrences(of: "^(?:\(code)\\s*[$€£]?|(?:MX|US)?[$€£])\\s*", with: "", options: [.regularExpression, .caseInsensitive])
+        body = body.replacingOccurrences(of: "\\s*(?:\(code)|[$€£])$", with: "", options: [.regularExpression, .caseInsensitive])
+        body = body.replacingOccurrences(of: "(?<=[0-9])[ \u{00a0}\u{202f}'’](?=[0-9]{3}(?![0-9]))", with: "", options: .regularExpression)
+        guard matches(body, "^[0-9.,]+$") else { return .unreadable }
+
+        func grouped(_ value: String, _ mark: Character) -> Bool { matches(value, "^[0-9]{1,3}(\\\(mark)[0-9]{3})+$") }
+        let points = body.filter { $0 == "." }.count
+        let commas = body.filter { $0 == "," }.count
+        var whole = body
+        var decimals = ""
+        if points > 0 && commas > 0 {
+            let decimalMark: Character = body.lastIndex(of: ".")! > body.lastIndex(of: ",")! ? "." : ","
+            let groupMark: Character = decimalMark == "." ? "," : "."
+            let parts = body.split(separator: decimalMark, omittingEmptySubsequences: false).map(String.init)
+            guard parts.count == 2, grouped(parts[0], groupMark) else { return .unreadable }
+            whole = parts[0].filter { $0 != groupMark }
+            decimals = parts[1]
+        } else if points + commas > 1 {
+            let mark: Character = commas > 0 ? "," : "."
+            guard grouped(body, mark) else { return .unreadable }
+            whole = body.filter { $0 != mark }
+        } else if points + commas == 1 {
+            let mark: Character = commas > 0 ? "," : "."
+            let parts = body.split(separator: mark, omittingEmptySubsequences: false).map(String.init)
+            if mark == ",", parts[1].count == 3, matches(parts[0], "^[1-9][0-9]{0,2}$") {
+                whole = parts[0] + parts[1]
+            } else {
+                whole = parts[0]
+                decimals = parts[1]
+            }
+        }
+        guard !(whole.isEmpty && decimals.isEmpty), decimals.count <= 2 else { return .unreadable }
+        // The API and its JavaScript clients must be able to represent these cents exactly.
+        let cents = (whole.isEmpty ? "0" : whole) + decimals.padding(toLength: 2, withPad: "0", startingAt: 0)
+        guard let value = Int(cents), value <= 9_999_999_999_999 else { return .unreadable }
+        return .amount(value)
+    }
+
+    /// What a money box shows once the cursor leaves it: the amount as it was understood ("1,500"
+    /// becomes "1,500.00"), so a misreading is seen before saving. Unreadable text stays as typed.
+    static func tidy(_ text: String) -> String {
+        guard let cents = parse(text) else { return text }
+        return String(short(cents).dropFirst())
+    }
+
+    /// The sentence under an amount that can't be read.
+    static var unreadableMessage: String { L("This amount isn’t clear. Write it like 45000 or 45,000.00.") }
 
     /// Cents as the text a money field starts with ("123.50").
     static func input(_ cents: Int?) -> String {
@@ -161,15 +228,23 @@ enum DateText {
 
 enum NameText {
     /// "MG" from "María García".
+    /// "Dra. Vera Campos" → "Vera Campos": a title is not part of anyone's initials.
+    private static func withoutTitle(_ name: String?) -> String {
+        let words = (name ?? "").split(whereSeparator: \.isWhitespace)
+        let titles: Set<String> = ["dr", "dra", "mvz", "lic", "ing", "mr", "mrs", "ms", "prof", "profa"]
+        guard words.count > 1, titles.contains(words[0].lowercased().filter { $0.isLetter }) else { return words.joined(separator: " ") }
+        return words.dropFirst().joined(separator: " ")
+    }
+
     static func initials(_ name: String?) -> String {
-        let words = (name ?? "").split(separator: " ").prefix(2)
+        let words = withoutTitle(name).split(separator: " ").prefix(2)
         let letters = words.compactMap { $0.first }.map { String($0) }.joined()
         return letters.isEmpty ? "?" : letters.uppercased()
     }
 
     /// The first two letters of a name ("Prueba Destino" → "PR"), as the web's client avatars draw them.
     static func firstLetters(_ name: String?) -> String {
-        let letters = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines).filter { $0.isLetter }.prefix(2)
+        let letters = withoutTitle(name).filter { $0.isLetter }.prefix(2)
         return letters.isEmpty ? "?" : String(letters).uppercased()
     }
 

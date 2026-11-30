@@ -95,6 +95,7 @@ struct CashCounter: View {
     @State private var query = ""
     @State private var type = "product"
     @State private var products: [CashProduct] = []
+    @State private var loadedProductsFor: String?
     @State private var otherMatches = 0
     @State private var loadingProducts = true
     @State private var productsError: String?
@@ -105,6 +106,7 @@ struct CashCounter: View {
     @State private var account: CashAccount?
     @State private var billIds: Set<String> = []
     @State private var ticketDiscount: Int?
+    @State private var discountUnreadable = false
     @State private var discountReason = ""
     @StateObject private var form = FormState()
     @State private var picking = false
@@ -167,7 +169,7 @@ struct CashCounter: View {
             }
             .onChange(of: scrollToSale) { _, _ in withAnimation { proxy.scrollTo("cash-sale", anchor: .top) } }
         }
-        .task(id: "\(query)|\(type)") {
+        .task(id: productsQuery) {
             try? await Task.sleep(for: .milliseconds(180))
             guard !Task.isCancelled else { return }
             await loadProducts()
@@ -227,6 +229,8 @@ struct CashCounter: View {
 
     // MARK: Products
 
+    private var productsQuery: String { "\(type)|\(query)" }
+
     /// The search (a scanner types here and presses Return; the scan mark opens the camera),
     /// what the list shows, and the cards (web: store-product-grid.tsx).
     @ViewBuilder private var productsColumn: some View {
@@ -241,7 +245,7 @@ struct CashCounter: View {
                     .init("all", L("All@kind"), icon: "layout-grid", tone: .page),
                 ], selection: Binding(get: { type }, set: { type = $0; UserDefaults.standard.set($0, forKey: typeKey) }), look: .raised, label: L("What to list"))
             }
-            if loadingProducts && products.isEmpty {
+            if loadedProductsFor != productsQuery || (loadingProducts && products.isEmpty) {
                 LoadingState()
             } else if let productsError, products.isEmpty {
                 ErrorState(message: productsError) { await loadProducts() }
@@ -507,6 +511,8 @@ struct CashCounter: View {
         let currency = settings.currency
         if canDiscount && !cart.isEmpty {
             MoneyField(label: L("Discount"), cents: $ticketDiscount, key: "discount-amount", form: form, optional: true)
+                // On a page, not in a sheet: charging checks it.
+                .onPreferenceChange(UnreadableAmounts.self) { discountUnreadable = $0 }
                 .id("discount-\(resets)")
         }
         if ticketNeedsReason {
@@ -561,7 +567,11 @@ struct CashCounter: View {
                 }
             }
             PMButton(LF("Charge %@", cashMoney(grandTotal, currency)), systemImage: "banknote", fullWidth: true) {
-                if checkReasons() { paying = true }
+                if discountUnreadable {
+                    _ = form.check([("discount-amount", Money.unreadableMessage)])
+                } else if checkReasons() {
+                    paying = true
+                }
             }
             .disabled(blocked)
         }
@@ -581,11 +591,15 @@ struct CashCounter: View {
     // MARK: Actions
 
     private func loadProducts() async {
+        let lookup = productsQuery
+        let term = query.nonEmpty
         loadingProducts = true
-        defer { loadingProducts = false }
+        defer { if lookup == productsQuery && !Task.isCancelled { loadingProducts = false } }
         let listed = type == "all" ? nil : type
         do {
-            let found: [CashProduct] = try await API.get("/provider-store/products", query: ["q": query.nonEmpty, "type": listed])
+            let found: [CashProduct] = try await API.get("/provider-store/products", query: ["q": term, "type": listed])
+            guard lookup == productsQuery, !Task.isCancelled else { return }
+            loadedProductsFor = lookup
             products = listed.map { kind in found.filter { $0.itemType == kind } } ?? found
             productsError = nil
             // Fresh catalog figures for what is already in the sale (a price typed stays as typed).
@@ -593,12 +607,21 @@ struct CashCounter: View {
                 if let latest = found.first(where: { $0.catalogItemId == line.id }) { cart[index].product = latest }
             }
             otherMatches = 0
-            if products.isEmpty, let listed, query.nonEmpty != nil {
+            if products.isEmpty, let listed, let term {
                 let other = listed == "product" ? "service" : "product"
-                let more: [CashProduct]? = try? await API.get("/provider-store/products", query: ["q": query.nonEmpty, "type": other])
+                let more: [CashProduct]? = try? await API.get("/provider-store/products", query: ["q": term, "type": other])
+                guard lookup == productsQuery, !Task.isCancelled else { return }
                 otherMatches = more?.filter { $0.itemType == other }.count ?? 0
             }
+        } catch is CancellationError {
         } catch {
+            guard lookup == productsQuery, !Task.isCancelled else { return }
+            // The same search keeps the products it had.
+            if loadedProductsFor != lookup {
+                products = []
+                otherMatches = 0
+            }
+            loadedProductsFor = lookup
             productsError = errorText(error)
         }
     }
@@ -804,6 +827,8 @@ struct CashCounter: View {
                     "note": nil,
                 ]
                 body.merge(delivery) { _, new in new }
+                // Where it is sold when no register is open; an open register decides instead.
+                if let locationId = Workspace.shared.locationId { body["locationId"] = locationId }
                 let result: CashCheckoutResult = try await API.post("/provider-store/checkout", body: body)
                 var sale: CashSale?
                 if let saleId = result.saleId { sale = try? await API.get("/provider-store/sales/\(saleId)") }
@@ -822,6 +847,8 @@ struct CashCounter: View {
                     "note": nil,
                 ]
                 body.merge(delivery) { _, new in new }
+                // Where it is sold when no register is open; an open register decides instead.
+                if let locationId = Workspace.shared.locationId { body["locationId"] = locationId }
                 if client == nil { body["saveReceiptEmail"] = false }
                 let sale: CashSale = try await API.post("/provider-store/sales", body: body)
                 pendingDone = CashChargeDone(sale: sale, checkout: nil, stockMoved: stockMoved, emailedTo: (delivery["receiptEmail"] ?? nil) as? String, clientEmail: client?.ownerEmail)
@@ -1087,6 +1114,7 @@ struct CashCounterPaySheet: View {
     let onSubmit: ([[String: Any?]], [String: Any?]) async throws -> Void
     @Environment(\.dismiss) private var dismiss
     @StateObject private var tenders = CashTenders()
+    @StateObject private var form = FormState()
     @State private var working = false
     @State private var email = ""
     @State private var sendReceipt = false
@@ -1097,7 +1125,7 @@ struct CashCounterPaySheet: View {
         ProviderModal(
             title: LF("Charge %@", cashMoney(total)),
             subtitle: L("Split it across methods if the customer pays part in cash and part by card."),
-            systemImage: "credit-card", accent: .aqua, isDirty: false,
+            systemImage: "credit-card", accent: .aqua, isDirty: false, form: form,
             primaryTitle: tenders.remaining > 0 && client != nil ? LF("Charge %@ · %@ on account", cashMoney(tenders.paid), cashMoney(tenders.remaining)) : L("Complete sale"),
             isWorking: working, cancelTitle: L("Back"), primaryIcon: "banknote"
         ) {
@@ -1114,7 +1142,15 @@ struct CashCounterPaySheet: View {
     }
 
     private func submit() {
-        if let problem = tenders.problem(registerOpen: registerOpen) { Toast.error(problem); return }
+        if let problem = tenders.problem(registerOpen: registerOpen) {
+            Toast.error(problem)
+            // With cash and no shift, what to do is further down: "Open".
+            if tenders.wantsCash && !registerOpen {
+                form.scrollTarget = nil
+                form.scrollTarget = CashRegisterGate.scrollKey
+            }
+            return
+        }
         working = true
         Task {
             defer { working = false }

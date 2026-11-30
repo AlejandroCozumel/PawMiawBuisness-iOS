@@ -31,6 +31,8 @@ struct PawMiawNegociosApp: App {
                 .tint(Theme.blue)
                 .preferredColorScheme(theme == "dark" ? .dark : .light)
                 .toastHost()
+                // Back from Google's sign-in page.
+                .onOpenURL { _ = SocialSignIn.handle($0) }
         }
     }
 }
@@ -105,8 +107,10 @@ struct WorkspaceGate: View {
                     }
                 } else if let current = workspace.current, !workspace.isLocked, current.setupCompletedAt == nil {
                     OnboardSetupView(workspace: current)
+                        .id(current.clinicId)
                 } else {
                     AppShell()
+                        .id(workspace.current?.clinicId)
                 }
             }
         }
@@ -126,6 +130,8 @@ struct WorkspaceGate: View {
                         if WorkspaceAccess.inTrouble(workspace.current) { await WorkspaceAccess.askStripe() }
                         await workspace.refresh()
                     }
+                } else if workspace.phase == .none {
+                    Task { await workspace.load(showLoading: false) }
                 }
             default:
                 break

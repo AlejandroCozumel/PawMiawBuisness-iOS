@@ -55,6 +55,10 @@ struct StockInventoryPage: View {
     @State private var whole: [StockRow]?
     @State private var found: [StockRow]?
     @State private var loadError: String?
+    @State private var searchError: String?
+    /// The search `found` answers.
+    @State private var foundFor: String?
+    @State private var searchTask: Task<Void, Never>?
     @State private var query = ""
     @State private var searched = ""
     @State private var filter: StockFilter = .all
@@ -183,14 +187,31 @@ struct StockInventoryPage: View {
         if let barcode = found.exact?.barcode, barcode != scan.code, Barcode.same(barcode, scan.code) { query = barcode }
     }
 
+    /// Reloading the same search keeps its rows on screen. It runs in its own task, which only a newer
+    /// search stops: typing on and going back, or a reload cut short, would leave it without an answer.
     private func search() async {
-        guard !searched.isEmpty else { found = nil; return }
-        do {
-            found = try await API.get("/provider-stock", query: ["q": searched])
-        } catch is CancellationError {
-        } catch {
-            loadError = errorText(error)
+        let term = searched
+        searchTask?.cancel()
+        searchTask = nil
+        searchError = nil
+        if foundFor != term {
+            found = nil
+            foundFor = nil
         }
+        guard !term.isEmpty else { return }
+        let task = Task {
+            do {
+                let rows: [StockRow] = try await API.get("/provider-stock", query: ["q": term])
+                guard !Task.isCancelled else { return }
+                found = rows
+                foundFor = term
+            } catch {
+                guard !Task.isCancelled, foundFor != term else { return }
+                searchError = errorText(error)
+            }
+        }
+        searchTask = task
+        await task.value
     }
 
     // MARK: Page
@@ -297,6 +318,10 @@ struct StockInventoryPage: View {
             LoadingState()
         } else if let loadError, whole == nil {
             EmptyState(systemImage: "boxes", title: L("The stock could not be loaded."), message: loadError, actionTitle: L("Try again"), action: { Task { await load() } }, accent: Theme.pink)
+        } else if let searchError, !searched.isEmpty {
+            EmptyState(systemImage: "search", title: L("The stock search could not be completed."), message: searchError, actionTitle: L("Try again"), action: { Task { await search() } }, accent: Theme.pink)
+        } else if !searched.isEmpty && found == nil {
+            LoadingState()
         } else if listed.isEmpty {
             if rows.isEmpty && searched.isEmpty {
                 EmptyState(systemImage: "boxes", title: L("No stock yet"),

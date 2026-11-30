@@ -818,6 +818,31 @@ struct LoadingState: View {
     }
 }
 
+/// "Ver historial de Luna": a pet's whole history (the patient chart, only to read), where a
+/// visit or a stay is open. Only for whoever can open the chart; a list row's way in stays the pet's
+/// photo and name. (docs/patient-chart.md in PawMiawIos)
+struct PetHistoryButton: View {
+    let petName: String
+    var clientId: String? = nil
+    let petId: String?
+    @EnvironmentObject private var workspace: Workspace
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    static func shows(petId: String?, in workspace: Workspace) -> Bool {
+        petId?.nonEmpty != nil && workspace.can(.clientsView)
+    }
+
+    var body: some View {
+        if let petId, Self.shows(petId: petId, in: workspace) {
+            RouteLink(ProviderRoute.petHistory(clientId: clientId, petId: petId)) {
+                PMButtonContent(title: LF("See %@’s history", petName), icon: "file-text", variant: .outline)
+                    .lineLimit(1)
+            }
+            .buttonStyle(.pm(.outline, fullWidth: sizeClass != .regular))
+        }
+    }
+}
+
 /// The one empty state (web `ProviderEmptyState`): a round tinted well with
 /// the icon, a heading, a line of help and the actions. `panel` is a dashed
 /// card for a page or section that is all empty; `inline` sits inside a card.
@@ -1388,6 +1413,12 @@ extension View {
     }
 }
 
+/// Takes no room. A `Group` with nothing in it hands `.task` / `.reloadsOnScope` to no view, so a
+/// card that loads what decides whether it shows would never load: put this in its empty branch.
+struct LoadAnchor: View {
+    var body: some View { Color.clear.frame(width: 0, height: 0).accessibilityHidden(true) }
+}
+
 private struct ScopeReload: ViewModifier {
     @EnvironmentObject private var workspace: Workspace
     let action: () async -> Void
@@ -1637,25 +1668,100 @@ struct EdgeRow<Content: View>: View {
     var showsChevron: Bool = false
     var dimmed: Bool = false
     @ViewBuilder let content: () -> Content
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            if time != nil || timeNote != nil {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(time ?? "—").font(.brandHeading(15.2)).monospacedDigit().foregroundStyle(Theme.inkStrong).lineLimit(1)
-                    if let timeNote { Text(timeNote).font(Theme.text(11.2, weight: .bold)).foregroundStyle(timeNoteColor ?? edge).lineLimit(2) }
+            if sizeClass == .regular {
+                if time != nil || timeNote != nil { column }
+                content()
+            } else {
+                // A phone (owner, 29 Nov 2026): the time and the state on a line of their own,
+                // so everything under it starts at the edge.
+                VStack(alignment: .leading, spacing: 10) {
+                    if time != nil || timeNote != nil { line }
+                    content()
                 }
-                .frame(width: 84, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            content()
             if showsChevron { Glyph("chevron-right", size: 16).foregroundStyle(Theme.inkSoft) }
         }
-        .padding(.leading, 13)
-        .padding(.trailing, 12)
-        .padding(.vertical, 12)
+        .padding(.leading, sizeClass == .regular ? 13 : 16)
+        .padding(.trailing, sizeClass == .regular ? 12 : 16)
+        .padding(.vertical, sizeClass == .regular ? 12 : 14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .leading) { Rectangle().fill(edge).frame(width: 3) }
         .opacity(dimmed ? 0.75 : 1)
         .contentShape(Rectangle())
+    }
+
+    private var column: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(time ?? "—").font(.brandHeading(15.2)).monospacedDigit().foregroundStyle(Theme.inkStrong).lineLimit(1)
+            if let timeNote { Text(timeNote).font(Theme.text(11.2, weight: .bold)).foregroundStyle(timeNoteColor ?? edge).lineLimit(2) }
+        }
+        .frame(width: 84, alignment: .leading)
+    }
+
+    private var line: some View {
+        let tone = timeNoteColor ?? edge
+        return HStack(spacing: 8) {
+            if let time {
+                Text(time).font(.brandHeading(16)).monospacedDigit().foregroundStyle(Theme.inkStrong).lineLimit(1).fixedSize()
+            }
+            Spacer(minLength: 0)
+            if let timeNote {
+                // The state's colour is the dot and the wash; the words stay readable on it.
+                HStack(spacing: 6) {
+                    Circle().fill(tone).frame(width: 8, height: 8)
+                    Text(timeNote).font(Theme.text(12.5, weight: .bold)).foregroundStyle(tone == Theme.destructive ? Theme.destructive : Theme.inkStrong).lineLimit(1)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(Theme.wash(tone, 14), in: Capsule())
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// What an `EdgeRow` says. On a phone: the picture beside its two lines and nothing else, then
+/// the facts and the next step, each from the edge. On a wide screen: one line, the facts under
+/// the words and the step at the end.
+struct EdgeRowBody<Picture: View, Words: View, Facts: View, Step: View>: View {
+    @ViewBuilder let picture: () -> Picture
+    @ViewBuilder let words: () -> Words
+    @ViewBuilder let facts: () -> Facts
+    @ViewBuilder let step: () -> Step
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    var body: some View {
+        if sizeClass == .regular {
+            HStack(alignment: .center, spacing: 12) {
+                picture()
+                VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 2) { words() }
+                    facts()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                step()
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .center, spacing: 12) {
+                    picture()
+                    VStack(alignment: .leading, spacing: 2) { words() }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                facts()
+                step()
+            }
+        }
+    }
+}
+
+extension EdgeRowBody where Step == EmptyView {
+    init(@ViewBuilder picture: @escaping () -> Picture, @ViewBuilder words: @escaping () -> Words, @ViewBuilder facts: @escaping () -> Facts) {
+        self.init(picture: picture, words: words, facts: facts, step: { EmptyView() })
     }
 }

@@ -389,6 +389,7 @@ private enum InboxFor: String, CaseIterable { case all, mine, workspaceQueue = "
 
 private struct InboxNotificationsList: View {
     @EnvironmentObject private var workspace: Workspace
+    @Environment(\.leaveTeamEditor) private var leaveTeamEditor
     @State private var area: InboxArea?
     @State private var unreadOnly = false
     @State private var show: InboxShow = .active
@@ -655,8 +656,18 @@ private struct InboxNotificationsList: View {
 
     // MARK: Actions
 
-    /// Opens it at once and marks it read on the way (or, for a receipt that only informs, removes it).
+    /// One that opens at another location asks about unsaved changes first: until then it stays as it is.
     private func open(_ notification: InboxNotification) {
+        if !InboxNotificationWork.handles(notification), let route = InboxNotificationText.route(notification),
+           workspace.locationChange(for: route) != nil {
+            leaveTeamEditor { openNow(notification) }
+        } else {
+            openNow(notification)
+        }
+    }
+
+    /// Opens it at once and marks it read on the way (or, for a receipt that only informs, removes it).
+    private func openNow(_ notification: InboxNotification) {
         if !notification.closed && InboxNotificationText.autoDismissOnView(notification) {
             Task { await quietly("/notifications/\(notification.id)/dismiss", notification) }
         } else if notification.unread && notification.sourceType != "system" {

@@ -341,10 +341,13 @@ struct SvcGroupSessionsPointer: View {
     let push: (SvcSessionRoute) -> Void
 
     @EnvironmentObject private var workspace: Workspace
-    @State private var sessions: [SvcSession] = []
+    @State private var loaded: (scope: String, sessions: [SvcSession])?
+
+    /// Which day's, and where: another's are never shown as these.
+    private var scope: String { "\(dayKey)|\(workspace.current?.clinicId ?? "")|\(workspace.locationId ?? "")" }
 
     var body: some View {
-        let active = sessions.filter(\.active)
+        let active = (loaded?.scope == scope ? loaded?.sessions ?? [] : []).filter(\.active)
         let pickups = active.filter(\.isPickup)
         let meeting = active.filter { !$0.isPickup }
         VStack(alignment: .leading, spacing: 12) {
@@ -385,8 +388,9 @@ struct SvcGroupSessionsPointer: View {
         let parts = dayKey.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3, let start = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])),
               let end = calendar.date(byAdding: .day, value: 1, to: start) else { return }
-        if let loaded: [SvcSession] = try? await API.get("/provider-sessions", query: ["from": DateText.iso(start), "to": DateText.iso(end), "locationId": workspace.locationId]) {
-            sessions = loaded
+        let asked = scope
+        if let answer: [SvcSession] = try? await API.get("/provider-sessions", query: ["from": DateText.iso(start), "to": DateText.iso(end), "locationId": workspace.locationId]), asked == scope {
+            loaded = (asked, answer)
         }
     }
 }

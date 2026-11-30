@@ -853,3 +853,22 @@
 "Balance forgiven" = "Saldo perdonado";
 /* What families see of the fee (docs/family-money.md §5). */
 "Families see this fee, and until when they can cancel without it, when they book and on every visit." = "Las familias ven este cargo y hasta cuándo cancelar sin cargo al reservar y en cada cita.";
+"Nothing else needs you today." = "Nada más te necesita hoy.";
+"Nothing left today" = "No queda nada de hoy";
+"Some visits from other days are still open." = "Quedan visitas abiertas de otros días.";
+"%@’s clock is set to %@." = "El reloj de %@ está en %@.";
+"This device is on %@. “Today”, opening hours and the day’s totals follow the location’s clock." = "Este dispositivo está en %@. “Hoy”, el horario y los totales del día siguen el reloj de la sede.";
+"Keep %@" = "Dejar %@";
+"Change to %@" = "Cambiar a %@";
+"Change %@’s clock to %@?" = "¿Cambiar el reloj de %@ a %@?";
+"Booked visits keep their moment, so the time they show can change. Opening hours keep their times on the new clock. Change it only if the location is really there." = "Las citas agendadas no se mueven, así que la hora que muestran puede cambiar. El horario conserva sus horas en el nuevo reloj. Cámbialo solo si la sede de verdad está ahí.";
+"Change the clock" = "Cambiar el reloj";
+"%@ now runs on %@." = "%@ ahora usa la hora de %@.";
+"Your name and photo" = "Tu nombre y foto";
+"Your name and phone" = "Tu nombre y teléfono";
+"Your name@welcome" = "Tu nombre";
+
+/* Patient access (docs/patient-access.md in PawMiawIos) */
+"Who sees your patients’ history?" = "¿Quién ve el historial de tus pacientes?";
+"Choose whether vets and support staff see every patient’s history or only the ones in their care. We recommend all. Until you choose, everyone sees what they see today, plus what is in their care." = "Elige si veterinarios y personal de apoyo ven el historial de todos los pacientes o solo el de los que tienen a su cargo. Recomendamos todos. Mientras no elijas, cada quien ve lo mismo que hoy y lo que tenga a su cargo.";
+"e.g. Groomer or walker" = "p. ej. Estilista o paseador";

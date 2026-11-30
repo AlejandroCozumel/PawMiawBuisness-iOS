@@ -318,6 +318,8 @@ struct CashKeepsRegister: ViewModifier {
 /// from an earlier day still open, or no shift open at this counter. It opens
 /// the shift in place; the close of an old shift is in the Store's register.
 struct CashRegisterGate: View {
+    /// The "Open it to take cash" box, to scroll to.
+    static let scrollKey = "register-gate"
     @ObservedObject var device: CashDeviceRegister
     let wantsCash: Bool
     var giving: Bool = false
@@ -326,8 +328,15 @@ struct CashRegisterGate: View {
     @State private var opening = false
     @State private var closing = false
     @State private var seed = 0
+    /// The starting cash can't be read: "Open" is its own button, so it checks for itself.
+    @State private var unreadable = false
 
     var body: some View {
+        // Whatever it says (open it, count the old shift, ask someone): where a refused charge goes.
+        gate.id(Self.scrollKey)
+    }
+
+    @ViewBuilder private var gate: some View {
         if let register = device.register {
             if device.stale, let session = device.session {
                 NoticeCard(
@@ -349,6 +358,7 @@ struct CashRegisterGate: View {
                         HStack(alignment: .bottom, spacing: 8) {
                             MoneyField(label: L("Starting cash"), cents: $openingCash)
                                 .id(seed)
+                                .onPreferenceChange(UnreadableAmounts.self) { unreadable = $0 }
                             PMButton(L("Open@verb"), systemImage: "lock-open", size: .compact, isWorking: opening) { open(register) }
                                 .padding(.bottom, 4)
                         }
@@ -366,6 +376,7 @@ struct CashRegisterGate: View {
     }
 
     private func open(_ register: CashRegister) {
+        if unreadable { Toast.error(Money.unreadableMessage); return }
         opening = true
         Task {
             defer { opening = false }

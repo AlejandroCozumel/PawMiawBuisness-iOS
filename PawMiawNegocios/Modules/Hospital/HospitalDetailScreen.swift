@@ -350,7 +350,8 @@ private struct HospDetailHeader<Actions: View>: View {
         let triage = detail.triagePriority.flatMap { detail.isAdmitted || detail.isPending ? $0 : nil }
         let reason = detail.reason?.nonEmpty
         let allergies = detail.patient?.allergies ?? []
-        if triage != nil || reason != nil || detail.client != nil || !allergies.isEmpty {
+        let petId = canOpenChart ? detail.patient?.providerClientPetId : nil
+        if triage != nil || reason != nil || detail.client != nil || !allergies.isEmpty || petId != nil {
             VStack(alignment: .leading, spacing: 10) {
                 if triage != nil || reason != nil {
                     VStack(alignment: .leading, spacing: 6) {
@@ -375,6 +376,7 @@ private struct HospDetailHeader<Actions: View>: View {
                         HospAllergyChip(allergies: allergies)
                     }
                 }
+                if let petId { PetHistoryButton(petName: detail.petName, clientId: detail.client?.id, petId: petId) }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -389,7 +391,7 @@ private struct HospDetailHeader<Actions: View>: View {
             Text(client.name ?? "").font(Theme.text(14, weight: .bold)).lineLimit(1)
         }
         if canOpenChart {
-            NavigationLink(value: ProviderRoute.client(client.id)) { label.foregroundStyle(Theme.blue) }
+            RouteLink(ProviderRoute.client(client.id)) { label.foregroundStyle(Theme.blue) }
                 .buttonStyle(.plain)
                 .frame(minHeight: 40)
         } else {
@@ -398,8 +400,8 @@ private struct HospDetailHeader<Actions: View>: View {
     }
 
     @ViewBuilder private func chartLink<Label: View>(@ViewBuilder _ label: () -> Label) -> some View {
-        if canOpenChart, let client = detail.client?.id, let pet = detail.patient?.providerClientPetId {
-            NavigationLink(value: ProviderRoute.clientPet(clientId: client, petId: pet)) { label() }.buttonStyle(.plain)
+        if canOpenChart, let pet = detail.patient?.providerClientPetId {
+            RouteLink(ProviderRoute.petHistory(clientId: detail.client?.id, petId: pet)) { label() }.buttonStyle(.plain)
         } else {
             label()
         }

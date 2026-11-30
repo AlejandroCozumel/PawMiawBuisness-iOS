@@ -239,13 +239,13 @@ struct InvoiceDetailScreen: View {
         if source != nil || openClient || store || billAgain || refund || forgive || cancel {
             FlowLayout(spacing: 6) {
                 if let source {
-                    NavigationLink(value: source) { CashLinkChip(title: CashBillRules.sourceLabel(source), icon: "external-link") }.buttonStyle(.plain)
+                    RouteLink(source) { CashLinkChip(title: CashBillRules.sourceLabel(source), icon: "external-link") }.buttonStyle(.plain)
                 }
                 if openClient {
-                    NavigationLink(value: ProviderRoute.client(bill.providerClientId)) { CashLinkChip(title: L("Open client"), icon: "user-round") }.buttonStyle(.plain)
+                    RouteLink(ProviderRoute.client(bill.providerClientId)) { CashLinkChip(title: L("Open client"), icon: "user-round") }.buttonStyle(.plain)
                 }
                 if store {
-                    NavigationLink(value: CashBillRules.storeCheckout(bill)) { CashLinkChip(title: L("Charge at the Store, with products"), icon: "shopping-cart") }.buttonStyle(.plain)
+                    RouteLink(CashBillRules.storeCheckout(bill)) { CashLinkChip(title: L("Charge at the Store, with products"), icon: "shopping-cart") }.buttonStyle(.plain)
                 }
                 if billAgain {
                     Button { again = true } label: { CashLinkChip(title: L("Bill again"), icon: "copy") }.buttonStyle(.plain)
@@ -870,6 +870,8 @@ struct CashInvoicePaySheet: View {
                     "note": nil,
                 ]
                 body.merge(CashReceiptEmailField.delivery(clientEmail: clientEmail, typed: email, send: sendReceipt, canSave: !walkIn)) { _, new in new }
+                // Where it is paid when no register is open; an open register decides instead.
+                if let locationId = Workspace.shared.locationId { body["locationId"] = locationId }
                 let result: CashCheckoutResult = try await API.post("/provider-store/checkout", body: body)
                 let left = result.invoices.first { $0.id == bill.id }?.balance ?? result.balanceLeft
                 done = (result.paid, result.change, left, result.receipt?.emailedTo)

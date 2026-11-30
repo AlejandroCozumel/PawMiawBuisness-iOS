@@ -451,7 +451,7 @@ struct StockChartLink: View {
     let canViewClients: Bool
     var body: some View {
         if canViewClients, let clientId = clientId?.nonEmpty, let petId = petId?.nonEmpty {
-            NavigationLink(value: ProviderRoute.clientPet(clientId: clientId, petId: petId)) {
+            RouteLink(ProviderRoute.clientPet(clientId: clientId, petId: petId)) {
                 PMButtonContent(title: L("Open chart"), variant: .link, size: .modal)
             }
             .buttonStyle(.pm(.link, size: .modal))

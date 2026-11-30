@@ -1216,6 +1216,8 @@ struct ConsentViewSheet: View {
     let consentId: String
     let context: ConsentContext
 
+    /// Only its words and signature: no PDF (the server may have to seal and store it first) and no verify page.
+    @Environment(\.chartReading) private var reading
     @State private var consent: Consent?
     @State private var failed: String?
 
@@ -1249,8 +1251,10 @@ struct ConsentViewSheet: View {
     }
 
     @ViewBuilder private func document(_ consent: Consent) -> some View {
-        DocumentButton(title: consent.status == "signed" ? L("Print") : L("Download PDF"), path: "/provider-consents/\(consent.id)/pdf",
-                       query: ["lang": LocalizationManager.shared.currentLanguage.rawValue], fileName: consent.title, variant: .primary, size: .compact)
+        if !reading {
+            DocumentButton(title: consent.status == "signed" ? L("Print") : L("Download PDF"), path: "/provider-consents/\(consent.id)/pdf",
+                           query: ["lang": LocalizationManager.shared.currentLanguage.rawValue], fileName: consent.title, variant: .primary, size: .compact)
+        }
         Card {
             FactRow(label: L("Business"), value: context.businessName ?? Workspace.shared.current?.name)
             FactRow(label: L("Client"), value: context.clientName)
@@ -1299,7 +1303,7 @@ struct ConsentViewSheet: View {
                 FactRow(label: L("Verify code"), value: code)
                 if let method = evidence.method { FactRow(label: L("How"), value: ConsentEsignWords.method(method)) }
                 FactRow(label: L("Sealed PDF"), value: ConsentEsignWords.seal(evidence.seal?.status))
-                if let url = evidence.verifyUrl.flatMap(URL.init(string:)) {
+                if !reading, let url = evidence.verifyUrl.flatMap(URL.init(string:)) {
                     Link(destination: url) { Label(L("Open the verify page"), systemImage: "checkmark.shield").font(Theme.text(14, weight: .bold)) }
                 }
             }

@@ -613,7 +613,7 @@ struct InboxOlfatoGatePage: View {
                     .font(.brandHeading(24, relativeTo: .title2)).foregroundStyle(Theme.inkStrong).multilineTextAlignment(.center)
                 Text(gate.sentence).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).multilineTextAlignment(.center)
                 if gate == .off && canEditWorkspace {
-                    NavigationLink(value: ProviderRoute.section(.settings)) {
+                    RouteLink(ProviderRoute.section(.settings)) {
                         HStack(spacing: 6) { Glyph("settings", size: 16); Text(L("Turn it on in Settings")) }
                     }
                     .buttonStyle(.pm(.primary))

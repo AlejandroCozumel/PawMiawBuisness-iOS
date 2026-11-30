@@ -408,6 +408,28 @@ struct ClientsChartViewer: Codable, Hashable {
     let canSign: Bool?
     let seesBilling: Bool?
     let seesFollowUps: Bool?
+    /// Reading isn't changing. Left out by an older server: as it was.
+    let canChange: Bool?
+    /// Whether the client's own page opens for this person.
+    let opensClient: Bool?
+    /// Owners and admins: who opened this history.
+    let seesAccessLog: Bool?
+}
+
+/// Who opened a pet's history (`GET …/access-log`).
+struct ClientsAccessEntry: Decodable, Identifiable, Hashable {
+    let id: String
+    let memberId: String?
+    let name: String?
+    let role: String?
+    let source: String?
+    let reason: String?
+    let openedAt: String?
+}
+
+struct ClientsAccessPage: Decodable {
+    let items: [ClientsAccessEntry]
+    let nextCursor: String?
 }
 
 struct ClientsChart: Codable, Hashable {
@@ -460,6 +482,8 @@ struct ClientsChartRecord: Codable, Hashable, Identifiable {
     let signedVersion: Int?
     let attachments: [ClientsAttachment]?
     let actionable: Bool?
+    /// A draft this person may sign (left out by an older server).
+    let signs: Bool?
     let carriedOver: Bool?
 }
 
@@ -492,6 +516,8 @@ struct ClientsChartVisit: Codable, Hashable, Identifiable {
     let assigned: ClientsPersonRef?
     let location: ClientsPlaceRef?
     let actionable: Bool?
+    /// Its page opens for this person (left out by an older server).
+    let opens: Bool?
     let carriedOver: Bool?
     let records: [ClientsChartRecord]?
     let weights: [ClientsChartWeight]?

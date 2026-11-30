@@ -55,7 +55,7 @@ struct HomeStripMore: View {
     var body: some View {
         VStack(spacing: 0) {
             RowDivider()
-            NavigationLink(value: route) {
+            RouteLink(route) {
                 HStack(spacing: 4) {
                     Text((title ?? L("See everything")) + (more > 0 ? " · " + LF("%d more", more) : ""))
                     Glyph("chevron-right", size: 14)
@@ -118,21 +118,4 @@ enum HomeDayKey {
         if day == shift(today, -1) { return L("Yesterday") }
         return nil
     }
-}
-
-/// ‹ Hoy › on Home (web `HomeDaySwitcher`): the kit's `DayStepper`, a day back, a day ahead; on
-/// another day the middle says which ("Vie 3 oct") on a blue wash and takes you back to today.
-func homeDayStepper(date: String, today: String, onChange: @escaping (String?) -> Void) -> DayStepper {
-    func go(_ days: Int) {
-        let next = HomeDayKey.shift(date, days)
-        onChange(next == today ? nil : next)
-    }
-    return DayStepper(
-        isToday: date == today,
-        todayTitle: date == today ? L("Today") : HomeDayKey.short(date),
-        washesAway: true,
-        previous: { go(-1) },
-        today: { onChange(nil) },
-        next: { go(1) }
-    )
 }

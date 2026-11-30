@@ -298,7 +298,7 @@ struct HospSettingsPanel: View {
                                             Text(LF("Emergency deposit: %@.", Money.format(deposit, currency: settings.currency))).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
                                         }
                                         Text(L("The emergency deposit and the after-hours surcharge are in Store → Settings.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                                        NavigationLink(value: ProviderRoute.section(.store)) {
+                                        RouteLink(ProviderRoute.section(.store)) {
                                             Text(L("Open Store settings")).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.blue)
                                         }
                                         .buttonStyle(.plain)

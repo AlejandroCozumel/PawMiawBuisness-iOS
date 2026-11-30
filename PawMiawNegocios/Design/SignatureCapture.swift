@@ -101,7 +101,7 @@ enum SignatureRules {
             var path = Path()
             SignaturePad.draw(strokes, into: &path, scale: CGSize(width: 1, height: 1))
             let bezier = UIBezierPath(cgPath: path.cgPath)
-            bezier.lineWidth = 3
+            bezier.lineWidth = SignaturePad.ink
             bezier.lineCapStyle = .round
             bezier.lineJoinStyle = .round
             UIColor(red: 27 / 255, green: 36 / 255, blue: 51 / 255, alpha: 1).setStroke()

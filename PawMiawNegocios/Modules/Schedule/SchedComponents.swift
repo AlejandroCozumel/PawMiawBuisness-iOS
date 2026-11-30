@@ -140,7 +140,7 @@ struct SchedVisitRow: View {
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             // The row opens the visit; the pet's face opens its chart (kept outside the row's link).
-            NavigationLink(value: ProviderRoute.appointment(appointment.id)) {
+            RouteLink(ProviderRoute.appointment(appointment.id)) {
                 Text(DateText.time(appointment.start))
                     .font(.brandHeading(15.2)).monospacedDigit().foregroundStyle(Theme.inkStrong)
                     .lineLimit(1).minimumScaleFactor(0.8)
@@ -150,7 +150,7 @@ struct SchedVisitRow: View {
             }
             .buttonStyle(.plain)
             face
-            NavigationLink(value: ProviderRoute.appointment(appointment.id)) {
+            RouteLink(ProviderRoute.appointment(appointment.id)) {
                 HStack(alignment: .center, spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
@@ -196,7 +196,7 @@ struct SchedVisitRow: View {
     @ViewBuilder private var face: some View {
         let avatar = PetAvatar(name: appointment.petName, species: appointment.petSpecies, photoURL: appointment.petPhotoUrl, size: 40)
         if canOpenChart {
-            NavigationLink(value: ProviderRoute.patientChart(petId: appointment.providerClientPetId)) { avatar }
+            RouteLink(ProviderRoute.patientChart(petId: appointment.providerClientPetId)) { avatar }
                 .buttonStyle(.plain)
                 .accessibilityLabel(LF("Open %@’s chart", appointment.petName))
         } else {

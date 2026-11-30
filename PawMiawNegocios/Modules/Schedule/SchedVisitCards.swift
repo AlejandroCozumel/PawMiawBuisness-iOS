@@ -33,6 +33,8 @@ struct SchedTriageCard: View {
         Group {
             if let triage, !(triage.isEmpty && !canEdit && onHospitalize == nil && hospitalization == nil) {
                 card(triage)
+            } else {
+                LoadAnchor()
             }
         }
         .reloadsOnScope { await load() }
@@ -81,7 +83,7 @@ struct SchedTriageCard: View {
                 }
             }
             if let hospitalization {
-                NavigationLink(value: ProviderRoute.hospitalization(hospitalization.id)) {
+                RouteLink(ProviderRoute.hospitalization(hospitalization.id)) {
                     HStack(spacing: 10) {
                         Glyph("bed-double", size: 16).foregroundStyle(Theme.blue)
                         Text(hospitalization.status == "pending" ? L("Waiting for admission to the hospital") : L("In the hospital"))
@@ -236,7 +238,7 @@ struct SchedVisitChart: View {
         let overdue = vaccines.contains { nextDose($0).map { $0 < today } ?? false }
         let visits = Array((sections?.recentRecords ?? []).filter { $0.appointmentId != appointmentId && ["vet_visit", "diagnosis", "surgery"].contains($0.recordType ?? "") }.prefix(3))
         return SectionCard(title: L("Chart"), icon: "file-text", accent: Theme.blue) {
-            NavigationLink(value: ProviderRoute.patientChart(petId: petId)) {
+            RouteLink(ProviderRoute.patientChart(petId: petId)) {
                 HStack(spacing: 4) { Text(L("Full chart")); Glyph("arrow-right", size: 14) }
                     .font(Theme.text(13, weight: .bold)).foregroundStyle(Theme.blue)
             }
@@ -375,9 +377,8 @@ struct SchedVisitChart: View {
     }
 
     private func saveWeight() {
-        let kg = Double(weight.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "."))
-        guard let kg, kg > 0, kg <= 200 else {
-            Toast.error(L("Enter the weight in kg, like 12.4"))
+        guard let weightGrams = PetWeight.grams(weight, maximumGrams: 200_000) else {
+            Toast.error(L("Enter the weight in kg, up to 200, like 12.4"))
             return
         }
         saving = true
@@ -385,7 +386,7 @@ struct SchedVisitChart: View {
             defer { saving = false }
             do {
                 let _: EmptyResponse = try await API.post("/provider-appointments/\(appointmentId)/weight", body: [
-                    "weightGrams": Int((kg * 1000).rounded()), "recordedAt": DateText.iso(Date()), "isSharedWithOwner": true,
+                    "weightGrams": weightGrams, "recordedAt": DateText.iso(Date()), "isSharedWithOwner": true,
                 ])
                 weight = ""
                 Toast.show(L("Weight saved."))
@@ -564,6 +565,8 @@ struct SchedVisitUpdatesCard: View {
                   }
                   .padding(16)
                 }
+            } else {
+                LoadAnchor()
             }
         }
         .reloadsOnScope { await load() }

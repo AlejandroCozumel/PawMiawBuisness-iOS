@@ -60,8 +60,9 @@ Status: ⬜ not started · 🟡 partial (works, more of the web to port; see the
 - **Reload** with `.reloadsOnScope { await load() }` (runs on appear, when the business or the
   place changes, and after `announceDataChanged()`). Call `announceDataChanged()` after a save
   other screens show.
-- **Navigation**: push with `NavigationLink(value: ProviderRoute.client(id))` etc. Never push
-  another module's private view.
+- **Navigation**: push with `RouteLink(ProviderRoute.client(id)) { … }`, or a route in
+  `.navigationDestination(item:)`. Never `NavigationLink(value:)`: it goes under a page opened
+  with `item:` (see `RouteLink`). Never push another module's private view.
 - **Names**: a module's top-level types are `private`/`fileprivate` or start with the module's
   prefix (`Sched…`, `Clients…`), so modules never collide. No `extension` on shared types
   unless `private`/`fileprivate`.
@@ -79,11 +80,83 @@ Status: ⬜ not started · 🟡 partial (works, more of the web to port; see the
 
 ---
 
+### Apple and Google
+
+Each button has its own check (`SocialSignIn.appleReady`, `googleReady`). Until it passes, a release
+build doesn't have that button, and a debug build shows it and says it isn't set up. **Both are off,
+and real sign-ins have not been tried.** What the owner has to do, after deploying the backend (it
+must accept `com.pawmiaw.business` as an Apple audience):
+
+- **Apple**
+  1. In Apple Developer, turn on Sign in with Apple for `com.pawmiaw.business`, grouped with the
+     family app's primary App ID (one consent for both; check it when trying account deletion).
+  2. Set `CODE_SIGN_ENTITLEMENTS = PawMiawNegocios.entitlements` (the file is there, not connected)
+     and `PAWMIAW_APPLE_SIGN_IN = YES`.
+  3. Deleting an account that has Apple still asks for Apple again on the web.
+- **Google**
+  1. In the Google Cloud project of `GOOGLE_SERVER_CLIENT_ID`, create an iOS client for
+     `com.pawmiaw.business`.
+  2. Fill in `GOOGLE_IOS_CLIENT_ID` and `GOOGLE_IOS_REVERSED_CLIENT_ID` (both configurations).
+
+A hidden password's plain text field is empty (`AuthField.readable`): anything that reads the screen
+would find the password there.
+
+### A pet's history from a visit
+
+On a visit, a stay or a hospital patient, `PetHistoryButton` (and the pet's photo in the visit's and
+hospital's header) opens the chart only to read: `ProviderRoute.petHistory` → `PetHistoryScreen`,
+which sets `chartReading`. Anything new on the chart that writes, signs, charges or leads to another
+page asks it; only prescriptions and hospital stays open theirs.
+
+### Whose history opens
+
+`docs/patient-access.md` in PawMiawIos. A chart asks only for `clients.view`: the server says whose opens. On it,
+`viewer.canChange` is for what writes on the pet, and `viewer.opensClient` is for the client's link and whatever
+reads the client first (booking, a new record, collecting). Each visit's `opens` and each record's `signs` decide
+its own button. What an older server leaves out is as before. `RecordsAccess.works` is the same rule on a record's
+page, and `Workspace.onlyOwnCare` is for what the care role isn't asked about. **Only someone with
+`clients.assign_anyone` can be told the business has no clients**: anyone else may just have none of their own.
+
+### Home's rows on a phone
+
+`EdgeRow` and `EdgeRowBody` (`Design/Components.swift`): the time on its own line, the photo beside
+only its two lines, and the chips and buttons from the left edge. Buttons under an `EmptyState` go in
+a `FlowLayout(centered: true)`.
+
+### Moving between days
+
+`glidesBetweenDays(shown:asked:)` (`Design/DayGlide.swift`) on every page with a day or a week to
+move through: Home, the Agenda's grid, the stays board, the day's care, Domicilio, a request's free
+times and Finance's day closes. A new one follows it:
+
+- Two values: the day **asked** (what the arrows show and count from, so quick taps all count) and
+  the day **shown**. The day shown changes together with its data, never before it.
+- Meanwhile the day on screen stays, faded, and can't be tapped. The next one starts as faded, at its
+  side, and glides in. No spinner and nothing empty. A day already read waits
+  `DayGlideTiming.leaving` first. With Reduce Motion it only fades.
+- An answer for a day (person, place) no longer asked is dropped, and so is one older than the last
+  that **answered**. Never compare with the last one asked: a pull to refresh can be cancelled, and
+  the page would wait for an answer that never comes. A day that can't be read shows its
+  error as that day, or the page goes back to the one shown: never faded for good, and never one
+  day's data under another's date.
+
+Home's days are a week (`WeekStrip`, `Design/WeekStrip.swift`), counted from today: the arrows or a
+swipe turn it and leave the chosen day alone. Its dots (`DayMarks`, `GET /provider-day-marks`) are
+blue for visits and mango for stays arriving or leaving, by the rules of each day's own page. Without
+an answer there are no dots. Its days are plain calendar days (`WeekDays`): no time zone.
+
+### The iPad's sidebar
+
+`SidebarShell` (`App/AppShell.swift`) draws it beside the page, not in a split view (that hides it
+where there is little room, and has no rail): whole (256) or as a rail of icons (72), with the
+button in it or ⌘B, remembered on the iPad. `sidebarRail` says which. Folding it changes the page's
+width, so a layout that depends on it keeps its views (`AnyLayout`), never an `if`/`else` of two.
+
 ## Route → Swift file → status
 
 | Web route | iOS screen (file) | Status | Note |
 |---|---|---|---|
-| (sign-in, business choice) | `Auth/SignInView.swift`, `Auth/WorkspaceChooserView.swift` | ✅ | Email + password, password reset by email. Apple/Google sign-in left for the owner (client ids). A business is created on the web. |
+| (sign-in, business choice) | `Auth/SignInView.swift`, `Auth/WorkspaceChooserView.swift` | ✅ | `Auth/AuthViews.swift` has what the screens are made of. Sign in, sign up, the six-digit code and asking for a new password are in the app; the new password itself is chosen from the emailed link. Every step has the same logo header and opens at its top. Apple and Google are built and off until set up ("Apple and Google" below). |
 | `provider.tsx` (shell, sidebar, switcher) | `App/AppShell.swift`, `App/Sections.swift`, `App/Badges.swift` | ✅ | Tabs on a phone, the sidebar on an iPad; the sidebar's permission, category and money rules; its numbers. Hand-off routes between modules: `.bookVisit`, `.storeCheckout`, `.schedule(filter)`, `.newRecord`, `.olfatoPetChat`. |
 | `provider.index.tsx` | `Modules/Home/` | ✅ | Every row's visit steps (Agenda's sheets), grooms, groups, home visits, emergency arrivals, requests, region form, setup checklist sheets, member welcome. Paused-plan notice and first-run setup wizard open the web. |
 | `provider.schedule.tsx` (+ `provider.agenda.tsx`) | `Modules/Schedule/ScheduleScreen.swift`, `SchedAgendaViews.swift` | ✅ | Day by person/room, week, list; filter by day/person/room; group sessions; online requests. No drag (edit sheet moves visits). |
@@ -117,7 +190,7 @@ Status: ⬜ not started · 🟡 partial (works, more of the web to port; see the
 | `provider.staff.$memberId.tsx` | `Modules/Team/StaffMemberScreen.swift` and `TeamMember*` | ✅ | |
 | `provider.settings.tsx` | `Modules/Team/SettingsScreen.swift`, `TeamConsentTemplates`, `TeamOlfatoSettings` | ✅ | |
 | `provider.settings.notifications.tsx` | `Modules/Team/NotificationSettingsScreen.swift` | ✅ | |
-| `provider.availability.tsx` | `Modules/Team/AvailabilityScreen.swift` | ✅ | On iPad, leaving from the sidebar doesn't ask about unsaved changes. |
+| `provider.availability.tsx` | `Modules/Team/AvailabilityScreen.swift` | ✅ | The back button and sidebar ask before leaving unsaved edits. |
 | `provider.account.security.tsx` | `Modules/Team/AccountSecurityScreen.swift`, `TeamAccountDeletion.swift` | 🟡 | Apple re-authorization links to the web (no Sign in with Apple in this app yet). |
 | `provider.notifications.tsx` | `Modules/Inbox/InboxNotifications.swift`, `InboxNotificationWork.swift` | ✅ | Rows open their work (prefilled booking/record, bill, visit). |
 | `provider.olfato.tsx` / `.index` / `.$chatId` (+ pet chat) | `Modules/Inbox/InboxOlfato*.swift` | ✅ | |

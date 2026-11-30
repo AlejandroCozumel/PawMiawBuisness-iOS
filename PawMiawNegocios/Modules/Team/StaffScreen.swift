@@ -292,7 +292,7 @@ struct StaffScreen: View {
         } else {
             ForEach(shownMembers) { member in
                 if member.id != shownMembers.first?.id { RowDivider() }
-                NavigationLink(value: ProviderRoute.staffMember(member.id)) {
+                RouteLink(ProviderRoute.staffMember(member.id)) {
                     TeamMemberRow(member: member, locations: workspace.activeLocations)
                 }
                 .buttonStyle(.plain)
@@ -444,12 +444,13 @@ struct StaffScreen: View {
         } else if let roles {
             let has = Dictionary(uniqueKeysWithValues: roles.map { ($0.role, Set($0.permissions)) })
             let groups = TeamPermissions.search(query)
-            let columns = sizeClass == .regular ? TeamRole.all : [shownRole]
+            let shown = TeamRole.all.filter { has[$0] != nil }
+            let columns = sizeClass == .regular ? shown : [shownRole]
             VStack(alignment: .leading, spacing: 12) {
-                Text(L("Five roles come with PawMiaw. A role is where each person starts; what one person needs differently is turned on or off on their page."))
+                Text(L("These roles come with PawMiaw. A role is where each person starts; what one person needs differently is turned on or off on their page."))
                     .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 8, alignment: .top)], spacing: 8) {
-                    ForEach(TeamRole.all, id: \.self) { role in roleCard(role) }
+                    ForEach(shown, id: \.self) { role in roleCard(role) }
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
@@ -457,7 +458,7 @@ struct StaffScreen: View {
             if sizeClass != .regular {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
-                        ForEach(TeamRole.all, id: \.self) { role in
+                        ForEach(shown, id: \.self) { role in
                             FilterChip(title: TeamRole.label(role), isSelected: shownRole == role, tone: TeamRole.hue(role).color, icon: TeamRole.icon(role)) { shownRole = role }
                         }
                     }
@@ -474,7 +475,7 @@ struct StaffScreen: View {
                         Text(L("Permission").uppercased()).font(.brandText(10.6, weight: .heavy)).tracking(1.3).foregroundStyle(Theme.inkSoft)
                         Spacer()
                         ForEach(columns, id: \.self) { role in
-                            Text(TeamRole.label(role)).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkStrong).frame(width: 88).multilineTextAlignment(.center)
+                            Text(TeamRole.label(role)).font(Theme.text(11, weight: .bold)).foregroundStyle(Theme.inkStrong).frame(width: 80).multilineTextAlignment(.center)
                         }
                     }
                     .padding(.horizontal, 16).padding(.vertical, 8)
@@ -496,7 +497,7 @@ struct StaffScreen: View {
                             Spacer(minLength: 4)
                             ForEach(columns, id: \.self) { role in
                                 let on = has[role]?.contains(permission.key) ?? false
-                                mark(on).frame(width: columns.count > 1 ? 88 : 24)
+                                mark(on).frame(width: columns.count > 1 ? 80 : 24)
                                     .accessibilityLabel(on ? LF("%@: yes", TeamRole.label(role)) : LF("%@: no", TeamRole.label(role)))
                             }
                         }

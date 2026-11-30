@@ -75,12 +75,15 @@ private struct PlacesLocationsPage: View {
     @EnvironmentObject private var workspace: Workspace
     @State private var addHandled = false
     @Environment(\.openURL) private var openURL
+    @Environment(\.leaveTeamEditor) private var leaveTeamEditor
     @State private var answer: PlacesLocationsAnswer?
     @State private var loadError: String?
     @State private var planNotice = false
     @State private var showArchived = false
     @State private var sheet: PlacesLocationSheetKind?
     @State private var goTo: ProviderRoute?
+    /// Where a sheet's link goes once the sheet has gone: the question can't open over it.
+    @State private var afterSheet: (location: PlacesLocation, to: PlacesDestination)?
     @State private var reactivating: String?
 
     private var canEdit: Bool { workspace.can(.workspaceEdit) }
@@ -109,7 +112,11 @@ private struct PlacesLocationsPage: View {
             }
         }
         .reloadsOnScope { await load() }
-        .sheet(item: $sheet) { which in
+        .sheet(item: $sheet, onDismiss: {
+            guard let next = afterSheet else { return }
+            afterSheet = nil
+            go(next.location, next.to)
+        }) { which in
             switch which {
             case .new:
                 PlacesLocationSheet(location: nil, active: active, all: all, upcomingVisits: 0, onPlanRequired: { planNotice = true })
@@ -265,7 +272,7 @@ private struct PlacesLocationsPage: View {
                 Text(L("The legal name and tax details, the currency and tax, the services you offer, the catalog and its prices are the business’s, not a location’s. They are in Settings and the Catalog."))
                     .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
             }
-            NavigationLink(value: ProviderRoute.section(.settings)) { Text(L("Open Settings")) }
+            RouteLink(ProviderRoute.section(.settings)) { Text(L("Open Settings")) }
                 .buttonStyle(.pm(.outline, size: .compact))
         }
     }
@@ -350,18 +357,18 @@ private struct PlacesLocationsPage: View {
 
     /// The pages of one place follow the location this device works at: switch to it, say so, and go.
     private func go(_ location: PlacesLocation, _ to: PlacesDestination) {
-        let fromSheet = sheet != nil
-        sheet = nil
-        if to != .relocate && to != .staff && workspace.multiLocation && workspace.selectedLocation?.id != location.id && workspace.memberLocations.contains(where: { $0.id == location.id }) {
+        if sheet != nil {
+            afterSheet = (location, to)
+            sheet = nil
+            return
+        }
+        guard to != .relocate && to != .staff && workspace.multiLocation && workspace.selectedLocation?.id != location.id && workspace.memberLocations.contains(where: { $0.id == location.id }) else {
+            goTo = to.route
+            return
+        }
+        leaveTeamEditor {
             workspace.setLocation(location.id)
             Toast.show(LF("Now showing %@.", location.name))
-        }
-        if fromSheet {
-            Task {
-                try? await Task.sleep(for: .milliseconds(400))
-                goTo = to.route
-            }
-        } else {
             goTo = to.route
         }
     }

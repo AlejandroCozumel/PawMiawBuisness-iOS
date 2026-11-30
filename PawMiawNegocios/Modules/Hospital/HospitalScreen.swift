@@ -156,7 +156,7 @@ private struct HospBoardView: View {
                     ForEach(missing) { patient in
                         let missed = patient.attention?.m ?? 0
                         let name = patient.patient?.name?.nonEmpty ?? L("A patient")
-                        NavigationLink(value: ProviderRoute.hospitalization(patient.id)) {
+                        RouteLink(ProviderRoute.hospitalization(patient.id)) {
                             NoticeCard(
                                 tone: .problem,
                                 title: missed == 1 ? LF("Missed treatment: %@", name) : LF("%d treatments not marked: %@", missed, name),
@@ -173,7 +173,7 @@ private struct HospBoardView: View {
                     HospGroupTitle(title: L("Waiting for admission"), systemImage: "circle-dashed", count: pending.count, tone: Theme.mango)
                     LazyVGrid(columns: columns, spacing: 12) {
                         ForEach(pending) { patient in
-                            NavigationLink(value: ProviderRoute.hospitalization(patient.id)) { HospPendingCard(patient: patient) }
+                            RouteLink(ProviderRoute.hospitalization(patient.id)) { HospPendingCard(patient: patient) }
                                 .buttonStyle(.plain)
                         }
                     }
@@ -187,7 +187,7 @@ private struct HospBoardView: View {
                                actionTitle: canManage ? L("Admit a patient") : nil, action: canManage ? onAdmit : nil,
                                accent: Theme.pink, panel: true)
                     if canSetUpRooms {
-                        NavigationLink(value: ProviderRoute.section(.rooms)) {
+                        RouteLink(ProviderRoute.section(.rooms)) {
                             HStack(spacing: 6) {
                                 Glyph("settings-2", size: 16)
                                 Text(L("Add wards and cages"))
@@ -214,7 +214,7 @@ private struct HospBoardView: View {
                     Card(padding: 0, spacing: 0) {
                         ForEach(Array(recent.enumerated()), id: \.element.id) { index, patient in
                             if index > 0 { RowDivider() }
-                            NavigationLink(value: ProviderRoute.hospitalization(patient.id)) {
+                            RouteLink(ProviderRoute.hospitalization(patient.id)) {
                                 HStack(spacing: 12) {
                                     PetAvatar(name: patient.patient?.name, species: patient.patient?.species, photoURL: patient.patient?.photoUrl, size: 32)
                                         .grayscale(patient.status == "deceased" ? 1 : 0)
@@ -285,7 +285,7 @@ private struct HospWardGroup: View {
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 290), spacing: 12, alignment: .top)], spacing: 12) {
                         ForEach(patients) { patient in
-                            NavigationLink(value: ProviderRoute.hospitalization(patient.id)) { HospPatientCard(patient: patient, zone: zone) }
+                            RouteLink(ProviderRoute.hospitalization(patient.id)) { HospPatientCard(patient: patient, zone: zone) }
                                 .buttonStyle(.plain)
                         }
                     }

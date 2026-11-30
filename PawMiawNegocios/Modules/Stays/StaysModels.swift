@@ -1114,27 +1114,24 @@ struct StaysPlainMoney: View {
     var currency: String? = nil
     var key: String? = nil
     var form: FormState? = nil
+    @FocusState private var typing: Bool
     @State private var text = ""
 
-    private var error: String? { key.flatMap { form?.error($0) } }
+    private var error: String? { Money.read(text) == .unreadable ? Money.unreadableMessage : key.flatMap { form?.error($0) } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 TextField(prompt, text: $text)
                     .keyboardType(.decimalPad)
+                    .focused($typing)
                     .fieldChrome(invalid: error != nil)
                 if let currency { Text(currency).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkSoft) }
             }
             if let error { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
         }
         .id(key ?? "money")
-        .onAppear { if text.isEmpty, let cents { text = Money.input(cents) } }
-        .onChange(of: cents) { _, value in if Money.parse(text) != value { text = Money.input(value) } }
-        .onChange(of: text) { _, value in
-            cents = Money.parse(value)
-            if let key { form?.clear(key) }
-        }
+        .readsAmount($text, into: $cents, typing: typing) { if let key { form?.clear(key) } }
     }
 }
 

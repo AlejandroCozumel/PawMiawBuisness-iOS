@@ -282,7 +282,7 @@ struct InboxOlfatoLockedBar: View {
                 Text(gate.sentence).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
             }
             if gate == .off && canEditWorkspace {
-                NavigationLink(value: ProviderRoute.section(.settings)) { Text(L("Turn it on in Settings")) }
+                RouteLink(ProviderRoute.section(.settings)) { Text(L("Turn it on in Settings")) }
                     .buttonStyle(.pm(.outline, size: .compact))
             }
         }
@@ -562,7 +562,7 @@ struct InboxOlfatoReply: View {
             FlowLayout(spacing: 8) {
                 ForEach(links, id: \.self) { link in
                     if let route = link.route {
-                        NavigationLink(value: route) {
+                        RouteLink(route) {
                             HStack(spacing: 6) { Text(link.label?.text(in: language).nonEmpty ?? language.text("Open@olfato")); Glyph("arrow-right", size: 16) }
                         }
                         .buttonStyle(.pm(.outline, size: .compact))
@@ -683,7 +683,7 @@ struct InboxOlfatoSources: View {
             FlowLayout(spacing: 6) {
                 ForEach(shown, id: \.key) { source in
                     if let route = source.link?.route {
-                        NavigationLink(value: route) { chip(source, opens: true) }
+                        RouteLink(route) { chip(source, opens: true) }
                             .buttonStyle(.plain)
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(source.spoken(in: language))

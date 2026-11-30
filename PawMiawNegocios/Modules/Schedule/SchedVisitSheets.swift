@@ -111,19 +111,20 @@ struct SchedCheckInSheet: View {
     }
 
     private func submit() {
-        let typed = weight.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
-        let kg = typed.isEmpty ? nil : Double(typed)
-        let badWeight = !typed.isEmpty && (kg == nil || kg! <= 0 || kg! > 200)
-        guard form.check([("weight", badWeight ? L("Enter the weight in kg, like 12.4") : nil)]) else { return }
+        let weightGrams = PetWeight.grams(weight, maximumGrams: 200_000)
+        let badWeight = weight.nonEmpty != nil && weightGrams == nil
+        guard form.check([("weight", badWeight ? L("Enter the weight in kg, up to 200, like 12.4") : nil)]) else { return }
         let arrivalNote = [booked, note.nonEmpty].compactMap { $0 }.joined(separator: "\n").nonEmpty
         // Why they came is asked once: the arrival note stands in for the triage's reason when that's left blank.
         let triaged: (value: [String: Any?]?, missing: SchedTriageDraft.Missing?) = vetCare ? triage.parsed(fallbackReason: arrivalNote ?? "") : (nil, nil)
         if let missing = triaged.missing {
             triageInvalid = missing
+            form.scrollTarget = nil
+            form.scrollTarget = "triage"
             Toast.error(SchedTriageDraft.missingText(missing))
             return
         }
-        var body: [String: Any?] = ["arrivalNote": arrivalNote, "weightGrams": kg.map { Int(($0 * 1000).rounded()) }]
+        var body: [String: Any?] = ["arrivalNote": arrivalNote, "weightGrams": weightGrams]
         if let value = triaged.value { body["triage"] = value }
         if let roomId { body["roomId"] = roomId }
         let id = appointment.id, pet = appointment.petName, base = body

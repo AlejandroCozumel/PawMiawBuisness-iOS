@@ -452,7 +452,7 @@ struct SchedBookingSheet: View {
                 let next = SchedHours.nextOpenDay(after: dayKey, closures: closures, availability: availability)
                 let title: String = !dayClosed
                     ? (openRanges.allSatisfy { SchedDay.at(dayKey, minute: min($0.end, 1439)) <= Date() } ? L("Opening hours have ended for this day.") : L("No remaining start times fit this visit."))
-                    : (dayHours.closure?.label.map { LF("The clinic is closed on %@ · %@", SchedDay.shortLabel(dayKey), $0) } ?? LF("The clinic is closed on %@", SchedDay.shortLabel(dayKey)))
+                    : (dayHours.closure?.label.map { LF("The business is closed on %@ · %@", SchedDay.shortLabel(dayKey), $0) } ?? LF("The business is closed on %@", SchedDay.shortLabel(dayKey)))
                 NoticeCard(tone: .warning, title: title, message: next == nil ? L("No open day in the next months.") : nil, actionTitle: next.map { LF("Go to %@", SchedDay.shortLabel($0)) }, action: next.map { day in { changeDate(SchedDay.date(fromKey: day)) } })
             }
             if loadingDay && load == nil {
@@ -542,7 +542,8 @@ struct SchedBookingSheet: View {
 
     private func applyEditing(_ visit: SchedAppointment) async {
         step = 2
-        if let found: SchedClient = try? await API.get("/provider-clients/\(visit.providerClientId)") { client = found }
+        // A visit of theirs whose client is someone else's: the client's page is closed to them, so the names are the visit's.
+        client = (try? await API.get("/provider-clients/\(visit.providerClientId)")) ?? SchedClient(visit)
         petIds = [visit.providerClientPetId]
         category = visit.serviceCategory ?? services.first { $0.id == visit.serviceId }?.category ?? "other"
         serviceId = visit.serviceId ?? ""
@@ -751,16 +752,17 @@ struct SchedBookingSheet: View {
     }
 
     private func saveWalkIn() {
-        let typed = walkInWeight.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
-        let kg = typed.isEmpty ? nil : Double(typed)
+        let weightGrams = PetWeight.grams(walkInWeight, maximumGrams: 200_000)
         guard form.check([
             ("serviceLabel", serviceLabel.nonEmpty == nil ? L("Add the visit or service name first.") : nil),
-            ("weight", !typed.isEmpty && (kg == nil || kg! <= 0 || kg! > 200) ? L("Enter the weight in kg, like 12.4") : nil),
+            ("weight", walkInWeight.nonEmpty != nil && weightGrams == nil ? L("Enter the weight in kg, up to 200, like 12.4") : nil),
         ]) else { return }
         // Why they came is asked once: the visit's reason stands in for the triage's when that's left blank.
         let triaged: (value: [String: Any?]?, missing: SchedTriageDraft.Missing?) = walkInVetCare ? walkInTriage.parsed(fallbackReason: notes) : (nil, nil)
         if let missing = triaged.missing {
             triageInvalid = missing
+            form.scrollTarget = nil
+            form.scrollTarget = "triage"
             Toast.error(SchedTriageDraft.missingText(missing))
             return
         }
@@ -774,7 +776,7 @@ struct SchedBookingSheet: View {
             "durationMinutes": duration,
             "arrivalNote": notes.nonEmpty,
             "roomId": roomId,
-            "weightGrams": kg.map { Int(($0 * 1000).rounded()) },
+            "weightGrams": weightGrams,
             "clientRequestId": walkInRequestId,
         ]
         if let triage = triaged.value { body["triage"] = triage }

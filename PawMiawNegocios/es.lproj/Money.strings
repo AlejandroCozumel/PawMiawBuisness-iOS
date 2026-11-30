@@ -1878,3 +1878,7 @@
 "The plan changes to %1$@ on %2$@" = "El plan cambia a %1$@ el %2$@";
 "Until then everything stays as it is. You can undo it on the web." = "Hasta entonces todo sigue igual. Puedes deshacerlo en la web.";
 "Pay now" = "Pagar ahora";
+"Total, tax included" = "Total, con impuesto incluido";
+"Your prices already include tax. The bill shows how much of it is tax." = "Tus precios ya incluyen el impuesto. La cuenta muestra cuánto es de impuesto.";
+"%@, tax included, for %@." = "%@, con impuesto incluido, para %@.";
+"Banknotes" = "Billetes";

@@ -209,7 +209,7 @@ struct HospBillTab: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 16, alignment: .top)], spacing: 16) {
                 SectionCard(title: L("Running bill"), trailing: {
                     if let invoiceId = bill.invoiceId {
-                        NavigationLink(value: ProviderRoute.invoice(invoiceId)) {
+                        RouteLink(ProviderRoute.invoice(invoiceId)) {
                             HStack(spacing: 6) {
                                 Glyph("receipt", size: 16)
                                 Text(L("Open the bill"))
@@ -286,7 +286,7 @@ struct HospBillTab: View {
                         RowDivider()
                         Text(L("Earlier bills").uppercased()).font(Theme.text(12, weight: .bold)).tracking(1.44).foregroundStyle(Theme.inkSoft)
                         ForEach(earlier) { entry in
-                            NavigationLink(value: ProviderRoute.invoice(entry.id)) {
+                            RouteLink(ProviderRoute.invoice(entry.id)) {
                                 HStack {
                                     StatusChip(text: HospWords.invoiceStatus(entry.status), state: ProviderState.invoice(entry.status))
                                     Spacer()

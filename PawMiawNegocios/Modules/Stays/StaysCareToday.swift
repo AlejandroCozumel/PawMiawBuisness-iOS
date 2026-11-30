@@ -26,12 +26,30 @@ struct StaysCareTodayView: View {
     @State private var error: String?
     @State private var reportFor: StaysReportTarget?
 
-    private var shownDay: String? { board?.dayKey ?? day }
+    /// Today as the place's clock has it, from the board read for it.
+    @State private var todayKey: String?
+    /// Where `board` is of: another place's is never left under this one's name.
+    @State private var place: String?
+
+    /// The day chosen, which the arrows count from; the board's stays on screen until it is read.
+    private var askedDay: String? { day ?? todayKey ?? board?.dayKey }
     private var tasks: [StaysCareTask] { (board?.pets ?? []).flatMap { $0.tasks ?? [] } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             header
+            tasksOfTheDay
+                .glidesBetweenDays(shown: board?.dayKey ?? "", asked: board == nil ? "" : askedDay ?? "")
+        }
+        .reloadsOnScope { await load() }
+        .onChange(of: day) { _, _ in Task { await load() } }
+        .sheet(item: $reportFor) { target in
+            StaysReportCardSheet(stayId: target.stayId, pets: [target.pet], familyOnApp: nil, initialPetId: target.pet.id) { Task { await load() } }
+        }
+    }
+
+    private var tasksOfTheDay: some View {
+        VStack(alignment: .leading, spacing: 20) {
             if let board {
                 if (board.pets ?? []).isEmpty {
                     EmptyState(systemImage: "moon", title: L("No pets staying in"),
@@ -47,22 +65,18 @@ struct StaysCareTodayView: View {
                 LoadingState()
             }
         }
-        .reloadsOnScope { await load() }
-        .onChange(of: day) { _, _ in Task { await load() } }
-        .sheet(item: $reportFor) { target in
-            StaysReportCardSheet(stayId: target.stayId, pets: [target.pet], familyOnApp: nil, initialPetId: target.pet.id) { Task { await load() } }
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                IconCircleButton(systemImage: "chevron-left", label: L("Previous day"), tint: Theme.blue) { if let shownDay { day = StaysDay.add(shownDay, -1) } }
-                Text(shownDay.map { StaysDay.long($0) } ?? "…")
+                IconCircleButton(systemImage: "chevron-left", label: L("Previous day"), tint: Theme.blue) { if let askedDay { day = StaysDay.add(askedDay, -1) } }
+                Text(askedDay.map { StaysDay.long($0) } ?? "…")
                     .font(.brandHeading(20)).foregroundStyle(Theme.inkStrong)
                     .lineLimit(1).minimumScaleFactor(0.8)
                     .frame(minWidth: 176)
-                IconCircleButton(systemImage: "chevron-right", label: L("Next day"), tint: Theme.blue) { if let shownDay { day = StaysDay.add(shownDay, 1) } }
+                IconCircleButton(systemImage: "chevron-right", label: L("Next day"), tint: Theme.blue) { if let askedDay { day = StaysDay.add(askedDay, 1) } }
                 if day != nil { PMButton(L("Today"), variant: .outline, size: .compact) { day = nil } }
                 Spacer(minLength: 0)
             }
@@ -83,7 +97,7 @@ struct StaysCareTodayView: View {
         let petTasks = pet.tasks ?? []
         let petDone = petTasks.filter { $0.status != "pending" }.count
         return Card(spacing: 12) {
-            NavigationLink(value: ProviderRoute.stay(pet.stayId)) {
+            RouteLink(ProviderRoute.stay(pet.stayId)) {
                 HStack(spacing: 12) {
                     PetAvatar(name: pet.petName, species: pet.petSpecies, photoURL: pet.photoUrl, size: 48)
                     VStack(alignment: .leading, spacing: 1) {
@@ -141,7 +155,7 @@ struct StaysCareTodayView: View {
             VStack(spacing: 6) {
                 ForEach(petTasks) { task in taskRow(task) }
                 if petTasks.isEmpty {
-                    NavigationLink(value: ProviderRoute.stay(pet.stayId)) {
+                    RouteLink(ProviderRoute.stay(pet.stayId)) {
                         HStack(spacing: 12) {
                             Glyph("clipboard-list", size: 16).foregroundStyle(Theme.inkSoft)
                             VStack(alignment: .leading, spacing: 1) {
@@ -237,34 +251,56 @@ struct StaysCareTodayView: View {
     // MARK: Work
 
     private func load() async {
+        let asked = day, location = workspace.locationId
+        let wanted = "\(workspace.current?.clinicId ?? "")|\(location ?? "")"
         do {
-            board = try await API.get("/provider-stay-care", query: ["day": day, "locationId": workspace.locationId])
+            let loaded: StaysCareBoard = try await API.get("/provider-stay-care", query: ["day": asked, "locationId": location])
+            // Another day (or place) was chosen meanwhile: its own reading answers.
+            guard asked == day, location == workspace.locationId else { return }
+            if asked == nil { todayKey = loaded.dayKey }
+            board = loaded
+            place = wanted
             error = nil
+            // The day the server gave, if it wasn't quite the one asked for.
+            if let asked, let given = loaded.dayKey, given != asked { day = given }
         } catch is CancellationError {
         } catch {
+            guard asked == day, location == workspace.locationId else { return }
             self.error = errorText(error)
+            if place != wanted {
+                board = nil
+                todayKey = nil
+            } else if let shown = board?.dayKey, let askedDay, shown != askedDay {
+                // That day could not be read: back to the one on screen.
+                Toast.error(error)
+                day = shown == todayKey ? nil : shown
+            }
         }
     }
 
     /// Ticked on the spot: the board changes before the server answers, and goes back if it refuses.
     private func mark(_ taskId: String, _ status: String) {
-        let previous = board
-        if var next = board {
-            next.pets = next.pets?.map { pet in
-                var pet = pet
-                pet.tasks = pet.tasks?.map { task in var task = task; if task.id == taskId { task.status = status }; return task }
-                return pet
-            }
-            board = next
-        }
+        let previous = tasks.first { $0.id == taskId }?.status
+        show(taskId, status)
         Task {
             do {
                 try await API.send("PATCH", "/provider-stay-tasks/\(taskId)", body: ["status": status])
                 await load()
             } catch {
-                board = previous
+                // Only that task goes back: the board may be another day's by now.
+                if let previous { show(taskId, previous) }
                 Toast.error(error, fallback: L("Could not save that."))
             }
         }
+    }
+
+    private func show(_ taskId: String, _ status: String) {
+        guard var next = board else { return }
+        next.pets = next.pets?.map { pet in
+            var pet = pet
+            pet.tasks = pet.tasks?.map { task in var task = task; if task.id == taskId { task.status = status }; return task }
+            return pet
+        }
+        board = next
     }
 }

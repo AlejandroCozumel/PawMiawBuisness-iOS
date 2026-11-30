@@ -23,12 +23,38 @@ struct ClientPetScreen: View {
     }
 }
 
+/// "Historial de Luna": the chart only to read, from a visit or a stay that is open. Whoever
+/// is in a visit comes to read: what is done to the pet is done from the visit, or from its
+/// own page in Clients. Every part of the chart that does something asks `chartReading`.
+struct PetHistoryScreen: View {
+    let clientId: String?
+    let petId: String
+
+    var body: some View {
+        Group {
+            if let clientId {
+                ClientsChartView(clientId: clientId, petId: petId)
+            } else {
+                PatientChartScreen(petId: petId)
+            }
+        }
+        .environment(\.chartReading, true)
+    }
+}
+
+extension EnvironmentValues {
+    /// The chart is only read: nothing on it books, writes, signs, edits, charges or leads away.
+    @Entry var chartReading = false
+}
+
 /// The chart of a pet known only by its id (from any screen): its client is found first.
 struct PatientChartScreen: View {
     let petId: String
 
+    @Environment(\.chartReading) private var reading
     @State private var clientId: String?
     @State private var failed = false
+    private var title: String { reading ? L("History") : L("Patient chart") }
 
     var body: some View {
         Group {
@@ -36,12 +62,12 @@ struct PatientChartScreen: View {
                 ClientsChartView(clientId: clientId, petId: petId)
             } else if failed {
                 PageScroll {
-                    EmptyState(systemImage: "paw-print", title: L("Pet not found"), message: L("It may have been combined with another record, or it belongs to a client assigned to someone else."), accent: Theme.lime, panel: true)
+                    EmptyState(systemImage: "paw-print", title: L("Pet not found"), message: L("It may have been combined with another record, or it isn’t one of the patients you can see."), accent: Theme.lime, panel: true)
                 }
-                .providerPage(L("Patient chart"))
+                .providerPage(title)
             } else {
                 PageScroll { LoadingState() }
-                    .providerPage(L("Patient chart"))
+                    .providerPage(title)
                     .task { await resolve() }
             }
         }
@@ -93,6 +119,7 @@ struct ClientsChartView: View {
     @EnvironmentObject private var workspace: Workspace
     @Environment(\.openURL) private var openURL
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.chartReading) private var reading
     @State private var chart: ClientsChart?
     @State private var pet: ClientsPet?
     @State private var clientName = ""
@@ -113,10 +140,15 @@ struct ClientsChartView: View {
     @State private var collectingOnAccount = false
     @State private var hospitalStays: [HospSummary] = []
 
-    private var canView: Bool { workspace.can(.clientsView) && (workspace.can(.clientsAssignSelf) || workspace.can(.clientsAssignAnyone)) }
-    private var canCreateRecords: Bool { workspace.can(.recordsCreate) && (workspace.can(.recordsAssignSelf) || workspace.can(.recordsAssignAnyone)) }
-    private var canBook: Bool { workspace.can(.appointmentsCreate) }
-    private var canWeigh: Bool { workspace.can(.petsEdit) || workspace.can(.appointmentsEdit) }
+    /// Whose history opens is the server's to say (docs/patient-access.md).
+    private var canView: Bool { workspace.can(.clientsView) }
+    /// Reading isn't changing: a colleague's patient is read, and only its team changes it.
+    private var canChange: Bool { !reading && chart?.viewer?.canChange != false }
+    /// Whether the client's own page opens: what reads the client first needs it (booking, a new record, collecting).
+    private var opensClient: Bool { !reading && chart?.viewer?.opensClient != false }
+    private var canCreateRecords: Bool { canChange && opensClient && workspace.can(.recordsCreate) && (workspace.can(.recordsAssignSelf) || workspace.can(.recordsAssignAnyone)) }
+    private var canBook: Bool { opensClient && workspace.can(.appointmentsCreate) }
+    private var canWeigh: Bool { canChange && (workspace.can(.petsEdit) || workspace.can(.appointmentsEdit)) }
     private var wide: Bool { sizeClass == .regular }
 
     var body: some View {
@@ -127,7 +159,7 @@ struct ClientsChartView: View {
                 content(chart)
             } else if notFound {
                 PageScroll {
-                    EmptyState(systemImage: "paw-print", title: L("Pet not found"), message: L("It may have been combined with another record, or it belongs to a client assigned to someone else."), accent: Theme.lime, panel: true)
+                    EmptyState(systemImage: "paw-print", title: L("Pet not found"), message: L("It may have been combined with another record, or it isn’t one of the patients you can see."), accent: Theme.lime, panel: true)
                 }
             } else if let error {
                 PageScroll { ErrorState(message: L("The chart could not be loaded.") + " " + error) { await load() } }
@@ -135,7 +167,7 @@ struct ClientsChartView: View {
                 PageScroll { LoadingState() }
             }
         }
-        .providerPage(chart?.pet.name ?? L("Patient chart"))
+        .providerPage(reading ? (chart.map { LF("%@’s history", $0.pet.name) } ?? L("History")) : chart?.pet.name ?? L("Patient chart"))
         .reloadsOnScope { await load() }
         .sheet(isPresented: $weighing) {
             if let chart { ClientsWeightSheet(chart: chart) { await load() } }
@@ -204,11 +236,11 @@ struct ClientsChartView: View {
             if archived { closingBanner(chart) }
             if let from = chart.pet.movedFrom {
                 // It came from another client: its earlier history is read here, and lives on the earlier record.
-                NoticeCard(tone: .warning, title: LF("Came from %@", from.clientName ?? "—"), message: L("Its earlier history shows here to read. It is changed only on the earlier record."), actionTitle: L("Open the earlier record")) {
+                NoticeCard(tone: .warning, title: LF("Came from %@", from.clientName ?? "—"), message: L("Its earlier history shows here to read. It is changed only on the earlier record."), actionTitle: reading ? nil : L("Open the earlier record")) {
                     route = .clientPet(clientId: from.clientId, petId: from.petId)
                 }
             }
-            quickActions(chart)
+            if !reading { quickActions(chart) }
             // Always on screen, before anything else.
             ClientsAlertStrip(alerts: chart.alerts ?? [], seesRecords: viewer?.seesRecords ?? false)
             if viewer?.seesRecords == true {
@@ -219,11 +251,12 @@ struct ClientsChartView: View {
             if let toSign = chart.counts?.toSign, toSign > 0 {
                 NoticeCard(tone: .warning, title: toSign == 1 ? L("1 note is waiting to be signed.") : LF("%d notes are waiting to be signed.", toSign))
             }
-            VStack(alignment: .leading, spacing: 12) {
-                Text(L("Clinical summary")).font(.brandHeading(20, relativeTo: .title3)).foregroundStyle(Theme.inkStrong)
-                ClientsPrescriptionsCard(chart: chart)
-                if workspace.can(.hospitalView) && workspace.offers(.vet, .emergency) {
-                    ClientsHospitalCard(items: hospitalStays)
+            let hospital = workspace.can(.hospitalView) && workspace.offers(.vet, .emergency)
+            if hospital || StockRxRights(workspace).canRead {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(L("Clinical summary")).font(.brandHeading(20, relativeTo: .title3)).foregroundStyle(Theme.inkStrong)
+                    ClientsPrescriptionsCard(chart: chart)
+                    if hospital { ClientsHospitalCard(items: hospitalStays) }
                 }
             }
             tabs(chart)
@@ -244,8 +277,14 @@ struct ClientsChartView: View {
             actionsOnRow: true,
             storageKey: "patient-chart"
         ) {
-            ownerLine(chart)
-            moreMenu(chart)
+            if reading {
+                Text(chart.client.name).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
+                ClientsLinkBadge(linked: chart.pet.linked == true)
+            } else {
+                ownerLine(chart)
+                // All of it is done on the client, or on the pet as the client's.
+                if opensClient { moreMenu(chart) }
+            }
         }
     }
 
@@ -262,10 +301,14 @@ struct ClientsChartView: View {
     /// The owner, with call and WhatsApp, and whether the family is on PawMiaw (web `OwnerLine`); the pet's state off the active lists sits beside the title.
     @ViewBuilder
     private func ownerLine(_ chart: ClientsChart) -> some View {
-        NavigationLink(value: ProviderRoute.client(chart.client.id)) {
+        if opensClient {
+            RouteLink(ProviderRoute.client(chart.client.id)) {
+                Text(chart.client.name).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
+            }
+            .buttonStyle(.plain)
+        } else {
             Text(chart.client.name).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
         }
-        .buttonStyle(.plain)
         if let phone = chart.client.phone?.nonEmpty {
             if let tel = ContactLinks.phone(phone) {
                 Button { openURL(tel) } label: {
@@ -356,7 +399,7 @@ struct ClientsChartView: View {
                 : vaccines.isEmpty ? L("None on record") : L("Up to date")
             stats.append(ModuleStat("vaccines", label: L("Vaccines"), value: value, icon: "syringe", accent: Theme.mango, attention: overdue > 0))
         }
-        if let balance = chart.activity?.balance {
+        if !reading, let balance = chart.activity?.balance {
             let owes = (balance.client ?? 0) > 0
             stats.append(ModuleStat("balance", label: L("Balance"), value: owes ? Money.format(balance.client, currency: balance.currency) : L("Nothing owed"),
                                     hint: owes ? LF("%@ owes", NameText.firstName(chart.client.name)) : nil, icon: "circle-dollar-sign", accent: Theme.pink,
@@ -372,13 +415,15 @@ struct ClientsChartView: View {
         ClientsClosingBanner(
             name: chart.pet.name, stamp: chart.pet.closing, deceasedAt: chart.pet.deceasedAt,
             hint: movedTo.map { LF("Now with %@", $0.clientName ?? "—") } ?? (withClient ? L("It comes back when the client is restored.") : nil),
-            onRestore: workspace.can(.petsEdit) && !withClient && movedTo == nil ? { restoring = .pet(id: chart.pet.id, name: chart.pet.name, deceased: chart.died) } : nil
+            onRestore: opensClient && workspace.can(.petsEdit) && !withClient && movedTo == nil ? { restoring = .pet(id: chart.pet.id, name: chart.pet.name, deceased: chart.died) } : nil
         )
-        if let movedTo {
+        if reading {
+            EmptyView()
+        } else if let movedTo {
             PMButton(L("Open its record there"), systemImage: "arrow-right", variant: .outline, size: .compact) {
                 route = .clientPet(clientId: movedTo.clientId, petId: movedTo.petId)
             }
-        } else if withClient {
+        } else if withClient && opensClient {
             PMButton(L("Open the client"), systemImage: "user-round", variant: .outline, size: .compact) { route = .client(chart.client.id) }
         }
     }
@@ -388,8 +433,8 @@ struct ClientsChartView: View {
     private func quickActions(_ chart: ClientsChart) -> some View {
         let archived = chart.isArchived
         let balance = chart.activity?.balance
-        let canCollect = (balance?.client ?? 0) > 0 && (workspace.can(.salesSell) || (workspace.can(.billingRecordPayment) && workspace.moneyLevel >= .charging))
-        let canPrescribe = workspace.can(.recordsCreate)
+        let canCollect = opensClient && (balance?.client ?? 0) > 0 && (workspace.can(.salesSell) || (workspace.can(.billingRecordPayment) && workspace.moneyLevel >= .charging))
+        let canPrescribe = canChange && workspace.can(.recordsCreate)
         let clientId = chart.client.id, petId = chart.pet.id
         if (!archived && (canBook || canWeigh || canPrescribe)) || canCreateRecords || canCollect {
             FlowLayout(spacing: 8) {
@@ -427,7 +472,7 @@ struct ClientsChartView: View {
         if viewer?.seesVisits == true { choices.append(.init(.appointments, L("Appointments"))) }
         if viewer?.seesFollowUps == true { choices.append(.init(.followups, openFollowUps > 0 ? "\(L("Follow-ups")) · \(openFollowUps > 99 ? "99+" : String(openFollowUps))" : L("Follow-ups"))) }
         if viewer?.seesRecords == true { choices.append(.init(.files, L("Files"))) }
-        if viewer?.seesBilling == true { choices.append(.init(.billing, L("Billing"))) }
+        if viewer?.seesBilling == true && !reading { choices.append(.init(.billing, L("Billing"))) }
         choices.append(.init(.profile, L("Details")))
         let active = choices.contains { $0.value == tab } ? tab : .history
         return Card(padding: 12, spacing: 16) {
@@ -441,7 +486,7 @@ struct ClientsChartView: View {
             case .followups: ClientsChartFollowUps(chart: chart)
             case .files: ClientsChartFiles(chart: chart)
             case .billing: ClientsChartBilling(chart: chart)
-            case .profile: ClientsChartDetails(chart: chart, onEdit: workspace.can(.petsEdit) && pet != nil ? { editing = true } : nil)
+            case .profile: ClientsChartDetails(chart: chart, onEdit: opensClient && workspace.can(.petsEdit) && pet != nil ? { editing = true } : nil)
             }
         }
     }
@@ -489,7 +534,7 @@ struct ClientsAlertStrip: View {
         } else {
             FlowLayout(spacing: 6) {
                 ForEach(alerts, id: \.self) { alert in
-                    let label = alert.kind == "handling" ? alert.label.replacingOccurrences(of: "_", with: " ").capitalized : alert.label
+                    let label = alert.kind == "handling" ? SvcReportText.option(alert.label) : alert.label
                     let prefix = alert.kind == "allergy" ? "\(L("Allergy")): " : alert.kind == "problem" ? "\(L("Problem")): " : ""
                     let text = prefix + label + (alert.source == "family" ? " · \(L("Family"))" : "")
                     Group {

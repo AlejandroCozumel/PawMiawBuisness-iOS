@@ -29,6 +29,7 @@ enum InboxRoutes {
         // The hospital's first staff notices carried app paths.
         if first == "app" {
             if segments.count >= 3, segments[1] == "hospital" { return .hospitalization(segments[2]) }
+            if segments.dropFirst().elementsEqual(["account", "security"]) { return .section(.accountSecurity) }
             if segments.count >= 2, segments[1] == "home" { return .section(.home) }
             return nil
         }
@@ -44,6 +45,7 @@ enum InboxRoutes {
             if let id, rest.count >= 4, rest[2] == "pets" { return .clientPet(clientId: id, petId: rest[3]) }
             return id.map { ProviderRoute.client($0) } ?? .section(.clients)
         case "records":
+            if id == nil, query["view"] == "to-complete" { return .recordsToComplete }
             return id.map { ProviderRoute.record($0) } ?? .section(.records)
         case "hospital":
             return id.map { ProviderRoute.hospitalization($0) } ?? .section(.hospital)
@@ -53,12 +55,14 @@ enum InboxRoutes {
             return id.map { ProviderRoute.olfatoChat($0) } ?? .section(.olfato)
         case "invoices":
             if let invoice = query["invoice"]?.nonEmpty { return .invoice(invoice) }
+            if query["view"] == "charging" { return .invoicesToCharge(locationId: query["location"]?.nonEmpty) }
             return .section(.invoices)
         case "stays":
             if let stay = query["stay"]?.nonEmpty { return .stay(stay) }
             return .section(.stays)
         case "store":
             if let sale = query["sale"]?.nonEmpty { return .sale(sale) }
+            if query["tab"] == "register" { return .storeRegister(locationId: query["location"]?.nonEmpty) }
             return .section(.store)
         case "settings":
             return id == "notifications" ? .section(.notificationSettings) : .section(.settings)

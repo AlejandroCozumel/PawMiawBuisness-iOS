@@ -373,6 +373,16 @@ enum ClientsBriefWords {
         }
     }
 
+    /// The same where the chart is only read: it has no button to try again with.
+    static func failureToRead(_ code: String?) -> String {
+        switch code {
+        case "provider_configuration": failure(code, time: nil)
+        case "summary_refused", "invalid_citation", "invalid_summary", "ungrounded_summary":
+            L("We couldn’t write a summary we can stand behind for this chart, so none is shown.")
+        default: L("We couldn’t write the summary this time.")
+        }
+    }
+
     /// "1 oct to 3 nov · 4 visits · 12 records · care card".
     static func readLine(_ read: ClientsBriefRead) -> String {
         let range: String = {

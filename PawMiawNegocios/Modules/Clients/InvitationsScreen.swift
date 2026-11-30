@@ -65,6 +65,17 @@ enum ClientsInvitationWords {
         invitation.emailSentAt != nil || invitation.emailStatus == "sent"
     }
 
+    static func reportEmailResult(_ invitation: ClientsInvitation, previous: ClientsInvitation) {
+        switch invitation.emailStatus {
+        case "sent":
+            Toast.show(wasEmailed(previous) ? L("Invitation email sent again.") : L("Invitation email sent."))
+        case "queued", "sending":
+            Toast.show(L("Sending email…"))
+        default:
+            Toast.error(L("The email could not be sent. You can still share the invitation link."))
+        }
+    }
+
     static func name(_ invitation: ClientsInvitation) -> String {
         invitation.recipientName?.nonEmpty ?? invitation.client?.ownerName ?? "—"
     }
@@ -467,9 +478,8 @@ struct InvitationsScreen: View {
         Task {
             defer { resendingId = nil }
             do {
-                let _: ClientsInvitation = try await API.post("/provider-client-invitations/\(invitation.id)/resend")
-                // The first email it ever gets isn't "again".
-                Toast.show(ClientsInvitationWords.wasEmailed(invitation) ? LF("Sent again to %@.", invitation.recipientEmail ?? "") : LF("Sent to %@.", invitation.recipientEmail ?? ""))
+                let result: ClientsInvitation = try await API.post("/provider-client-invitations/\(invitation.id)/resend")
+                ClientsInvitationWords.reportEmailResult(result, previous: invitation)
                 await reloadAll()
             } catch {
                 Toast.error(error)

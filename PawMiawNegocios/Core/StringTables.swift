@@ -10,6 +10,7 @@
 enum StringTables {
     static let moduleOfFile: [String: String] = [
         "ClientDetailScreen.swift": "Clients",
+        "ClientsAccessLog.swift": "Clients",
         "ClientsBriefModels.swift": "Clients",
         "ClientsChartBrief.swift": "Clients",
         "ClientsChartExtras.swift": "Clients",
@@ -116,6 +117,7 @@ enum StringTables {
         "SchedGroomRequest.swift": "Schedule",
         "SchedLogic.swift": "Schedule",
         "SchedModels.swift": "Schedule",
+        "SchedNoteDraft.swift": "Schedule",
         "SchedOnlineBooking.swift": "Schedule",
         "SchedVisitCards.swift": "Schedule",
         "SchedVisitModels.swift": "Schedule",
@@ -186,6 +188,7 @@ enum StringTables {
         "TeamMemberOlfato.swift": "Team",
         "TeamModels.swift": "Team",
         "TeamOlfatoSettings.swift": "Team",
+        "TeamPatientAccess.swift": "Team",
         "TeamRoles.swift": "Team",
         "TeamSettingsSections.swift": "Team",
         "TeamShared.swift": "Team",

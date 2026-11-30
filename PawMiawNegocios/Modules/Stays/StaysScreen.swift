@@ -44,7 +44,16 @@ private struct StaysPageView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     @State private var tab: StaysTab = .board
+    /// The board's first day on screen, with its stays.
     @State private var fromDay = StaysDay.add(StaysDay.today(), -1)
+    /// The one chosen: it becomes `fromDay` together with its stays, never before them.
+    @State private var askedFrom = StaysDay.add(StaysDay.today(), -1)
+    /// How many days the board on screen was read for, and where it is.
+    @State private var shownDays: Int?
+    @State private var shownPlace: String?
+    /// Each reading's turn, and the last one that answered (a pull to refresh may be cancelled).
+    @State private var asking = 0
+    @State private var answered = 0
     @State private var page: StaysPage?
     @State private var units: [StaysUnit] = []
     @State private var held: [StaysStay] = []
@@ -83,7 +92,7 @@ private struct StaysPageView: View {
         }
         .navigationDestination(item: $pushed) { RouteView(route: $0) }
         .reloadsOnScope { await load() }
-        .onChange(of: fromDay) { _, _ in Task { await loadBoard() } }
+        .onChange(of: askedFrom) { _, _ in Task { await loadBoard() } }
         .onChange(of: days) { _, _ in Task { await loadBoard() } }
     }
 
@@ -178,9 +187,9 @@ private struct StaysPageView: View {
 
     private var dayStepper: some View {
         HStack(spacing: 8) {
-            IconCircleButton(systemImage: "chevron-left", label: L("Earlier"), tint: Theme.blue) { fromDay = StaysDay.add(fromDay, -days) }
-            PMButton(L("Today"), variant: .outline, size: .compact) { fromDay = StaysDay.add(StaysDay.today(), -1) }
-            IconCircleButton(systemImage: "chevron-right", label: L("Later"), tint: Theme.blue) { fromDay = StaysDay.add(fromDay, days) }
+            IconCircleButton(systemImage: "chevron-left", label: L("Earlier"), tint: Theme.blue) { askedFrom = StaysDay.add(askedFrom, -days) }
+            PMButton(L("Today"), variant: .outline, size: .compact) { askedFrom = StaysDay.add(StaysDay.today(), -1) }
+            IconCircleButton(systemImage: "chevron-right", label: L("Later"), tint: Theme.blue) { askedFrom = StaysDay.add(askedFrom, days) }
         }
     }
 
@@ -204,10 +213,11 @@ private struct StaysPageView: View {
     private var boardTab: some View {
         if let page {
             VStack(alignment: .leading, spacing: 24) {
-                StaysBoardView(units: units, stays: page.items ?? [], fromDay: fromDay, days: days, today: today,
+                StaysBoardView(units: units, stays: page.items ?? [], fromDay: fromDay, days: shownDays ?? days, today: today,
                                canBook: canManage, offersRooms: offersRooms, offersSitting: offersSitting) { preset in
                     booking = preset
                 }
+                .glidesBetweenDays(shown: fromDay, asked: askedFrom)
                 StaysTodayMovements(stays: page.items ?? [], today: today)
             }
         } else if let error {
@@ -220,13 +230,36 @@ private struct StaysPageView: View {
     // MARK: Loading
 
     private func loadBoard() async {
-        let to = StaysDay.add(fromDay, days - 1)
+        asking += 1
+        let turn = asking
+        let from = askedFrom
+        let dayCount = days
+        let location = workspace.locationId
+        let place = "\(workspace.current?.clinicId ?? "")|\(location ?? "")"
+        let to = StaysDay.add(from, dayCount - 1)
         do {
-            page = try await API.get("/provider-stays", query: ["from": fromDay, "to": to, "locationId": workspace.locationId])
+            let loaded: StaysPage = try await API.get("/provider-stays", query: ["from": from, "to": to, "locationId": location])
+            guard turn > answered, from == askedFrom, dayCount == days, location == workspace.locationId else { return }
+            answered = turn
+            page = loaded
+            fromDay = from
+            shownDays = dayCount
+            shownPlace = place
             error = nil
         } catch is CancellationError {
         } catch {
+            guard turn > answered, from == askedFrom, dayCount == days, location == workspace.locationId, !Task.isCancelled else { return }
+            answered = turn
             self.error = errorText(error)
+            if shownPlace != place {
+                // Another place's stays are never left under this one's name.
+                page = nil
+                fromDay = from
+            } else if from != fromDay {
+                // Those days could not be read: back to the ones on screen.
+                Toast.error(error)
+                askedFrom = fromDay
+            }
         }
     }
 
@@ -282,7 +315,7 @@ private struct StaysTodayMovements: View {
             StaysEyebrow(text: title).padding(.bottom, 4)
             if list.isEmpty { Text(L("No one")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft) }
             ForEach(list) { stay in
-                NavigationLink(value: ProviderRoute.stay(stay.id)) {
+                RouteLink(ProviderRoute.stay(stay.id)) {
                     StaysTintedRow(tint: stay.late != nil ? ProviderState.problem.color : (departure ? Theme.mango : Theme.aqua),
                                    edge: stay.late != nil ? ProviderState.problem.color : nil) {
                         PetStack(pets: stay.petList.map { ($0.petName, $0.petSpecies, $0.photoUrl) }, size: 40, max: 3)

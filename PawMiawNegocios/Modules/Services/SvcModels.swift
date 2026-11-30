@@ -541,6 +541,7 @@ struct SvcSessionDetail: Codable, Identifiable {
     var active: Bool { status == "active" }
     var placesText: String { capacity.map { "\(size)/\($0)" } ?? "\(size)" }
     func entry(_ appointmentId: String) -> SvcRosterEntry? { roster?.first { $0.appointmentId == appointmentId } }
+    var isWalk: Bool { serviceCategory == "walker" || isPickup }
 
     var booked: Int { staying.filter { $0.status == "scheduled" }.count }
     var arrived: Int { staying.filter { $0.status == "checked_in" }.count }

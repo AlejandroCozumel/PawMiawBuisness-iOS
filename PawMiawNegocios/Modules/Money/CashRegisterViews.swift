@@ -466,11 +466,11 @@ struct CashCloseShiftSheet: View {
                     VStack(alignment: .leading, spacing: 12) {
                         ForEach([true, false], id: \.self) { bills in
                             VStack(alignment: .leading, spacing: 6) {
-                                Text((bills ? L("Bills") : L("Coins")).uppercased()).font(.brandText(10.6, weight: .heavy)).tracking(1.27).foregroundStyle(Theme.inkSoft)
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
+                                Text((bills ? L("Banknotes") : L("Coins")).uppercased()).font(.brandText(10.6, weight: .heavy)).tracking(1.27).foregroundStyle(Theme.inkSoft)
+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 152), spacing: 8)], spacing: 8) {
                                     ForEach(pieces.filter { $0.isBill == bills }) { piece in
                                         HStack(spacing: 8) {
-                                            Text(CashDenominations.face(piece.value)).font(Theme.text(14, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.inkStrong).frame(width: 56, alignment: .leading)
+                                            Text(CashDenominations.face(piece.value)).font(Theme.text(14, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.inkStrong).lineLimit(1).fixedSize().frame(minWidth: 56, alignment: .leading)
                                             Text("×").font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
                                             TextField("0", text: Binding(get: { counts[piece.id] ?? "" }, set: { counts[piece.id] = $0.filter(\.isNumber) }))
                                                 .keyboardType(.numberPad).multilineTextAlignment(.trailing)
@@ -794,7 +794,10 @@ struct CashRegisterTab: View {
         Task {
             defer { addingWorking = false }
             do {
-                let _: EmptyResponse = try await API.post("/provider-store/registers", body: ["name": name, "locationId": workspace.locationId])
+                var body: [String: Any?] = ["name": name]
+                // One location: none to choose, so the key is left out (in the literal it would go as null).
+                if let locationId = workspace.locationId { body["locationId"] = locationId }
+                let _: EmptyResponse = try await API.post("/provider-store/registers", body: body)
                 Toast.show(LF("%@ is ready. Choose it at the top on the device that uses it.", name))
                 newName = ""
                 adding = false

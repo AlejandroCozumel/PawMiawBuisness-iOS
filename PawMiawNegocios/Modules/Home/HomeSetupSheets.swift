@@ -153,6 +153,27 @@ struct HomeRegionCard: View {
     }
 }
 
+/// "¿Quién ve el historial de tus pacientes?": asked of a business from before the choice. Nothing changes until it is made.
+struct HomePatientAccessCard: View {
+    @Environment(HomeActions.self) private var actions: HomeActions?
+
+    var body: some View {
+        Card(padding: 16, tint: Hue.mint.color) {
+            HStack(alignment: .top, spacing: 12) {
+                Glyph("file-heart", size: 20).foregroundStyle(Theme.inkStrong).padding(.top, 2)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L("Who sees your patients’ history?")).font(.brandHeading(20, relativeTo: .title3)).foregroundStyle(Theme.inkStrong)
+                    Text(L("Choose whether vets and support staff see every patient’s history or only the ones in their care. We recommend all. Until you choose, everyone sees what they see today, plus what is in their care."))
+                        .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                    PMButton(L("Choose"), systemImage: "arrow-right", size: .compact) { actions?.go(.patientAccess) }
+                        .padding(.top, 8)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+}
+
 private struct HomeRegionSheet: View {
     @EnvironmentObject private var workspace: Workspace
     @Environment(\.dismiss) private var dismiss

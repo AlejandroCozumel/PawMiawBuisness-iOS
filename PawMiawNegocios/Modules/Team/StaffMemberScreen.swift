@@ -129,6 +129,7 @@ struct StaffMemberScreen: View {
         var profile: TeamProfileFields?
         var maxConcurrentVisits: Int?
         var locationIds: [String]?
+        var patients: TeamPatientChoice?
     }
 
     private func save(_ changes: Changes) async throws {
@@ -149,6 +150,8 @@ struct StaffMemberScreen: View {
         if let value = changes.maxConcurrentVisits { body["maxConcurrentVisits"] = value }
         // Sent only when changed: left out, the server keeps where they work.
         if let ids = changes.locationIds { body["locationIds"] = ids }
+        // The same: only an owner or an admin changes it, so nobody else's save names it.
+        if let patients = changes.patients { body.updateValue(patients.value, forKey: "patientAccess") }
         let updated: TeamMember = try await API.patch("/provider-workspaces/\(clinicId)/members/\(member.id)", body: body)
         self.member = updated
         await Workspace.shared.refresh()
@@ -239,7 +242,7 @@ struct StaffMemberScreen: View {
                 if wouldTakeVisits {
                     TeamMemberHoursCards(member: member, hours: hours, error: hoursError, canEdit: canEdit, onSaved: { hours = $0 }, retry: { await loadHours() })
                     if workspace.can(.workspaceEdit) {
-                        NavigationLink(value: ProviderRoute.section(.availability)) {
+                        RouteLink(ProviderRoute.section(.availability)) {
                             Text(L("Change the opening hours")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blue)
                         }
                         .buttonStyle(.plain)
@@ -268,8 +271,8 @@ struct StaffMemberScreen: View {
             }
         }
         .sheet(isPresented: $accessOpen) {
-            TeamAccessSheet(member: member, roles: roles, actorPermissions: workspace.current?.effectivePermissions ?? [], actorManagesPlan: workspace.current?.canManagePlan ?? false) { role, allow, deny in
-                try await save(Changes(role: role, allow: allow, deny: deny))
+            TeamAccessSheet(member: member, roles: roles, actorPermissions: workspace.current?.effectivePermissions ?? [], actorManagesPlan: workspace.current?.canManagePlan ?? false, setsPatients: workspace.isOwnerOrAdmin) { role, allow, deny, patients in
+                try await save(Changes(role: role, allow: allow, deny: deny, patients: patients))
             }
         }
         .navigationDestination(isPresented: $showSchedule) {

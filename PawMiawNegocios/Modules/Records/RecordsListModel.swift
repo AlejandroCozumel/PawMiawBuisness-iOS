@@ -68,6 +68,15 @@ struct RecordsAccess {
     var writeRecords: Bool { createRecords && (assignSelf || assignAnyone) }
     /// A signed record reaches the family: only someone who can sign changes it.
     func canEdit(_ record: RecordsRecord) -> Bool { editRecords && (record.isDraft || signRecords) }
+
+    /// Reading a patient's records isn't changing them (docs/patient-access.md in PawMiawIos): a
+    /// colleague's is changed by who works with every record. `me` is nil while it isn't known: then
+    /// it is as before. One with nobody is signed or thrown away by anyone who may (`orNobodys`).
+    func works(_ record: RecordsRecord, me: String?, orNobodys: Bool = false) -> Bool {
+        guard !assignAnyone, let me else { return true }
+        guard let assigned = record.assignedMember?.id?.nonEmpty else { return orNobodys }
+        return assigned == me
+    }
 }
 
 /// How to reach a family: WhatsApp needs a phone, PawMiaw a linked household. Unknown lets the server decide.
@@ -117,6 +126,10 @@ final class RecordsListModel: ObservableObject {
     @Published private(set) var loadingMore = false
 
     @Published private(set) var clientsTotal: Int?
+    /// Only who sees every client knows there are none: anyone else may just have none of their own.
+    var businessHasNoClients: Bool { clientsTotal == 0 && !clientsNarrowed && Workspace.shared.can(.clientsAssignAnyone) }
+    /// The count was asked for one person's clients (the filter, or records of their own only), or nobody's.
+    private var clientsNarrowed = false
     @Published private(set) var reach: [String: RecordsReach] = [:]
 
     let recordsPager = Pager<RecordsRecord> { _, _ in Page(items: [], total: 0) }
@@ -124,8 +137,10 @@ final class RecordsListModel: ObservableObject {
 
     private var clinicId: String?
     private var location: String?
+    private let initialView: RecordsListView?
 
-    init() {
+    init(initialView: RecordsListView? = nil) {
+        self.initialView = initialView
         recordsPager.fetch = { [weak self] offset, limit in
             guard let self else { return Page(items: [], total: 0) }
             return try await self.fetchRecords(offset: offset, limit: limit)
@@ -183,7 +198,7 @@ final class RecordsListModel: ObservableObject {
         await loadCounts()
         if !opened {
             let stored = UserDefaults.standard.string(forKey: Self.viewKey).flatMap(RecordsListView.init(rawValue:))
-            view = toCompleteCount > 0 ? .toComplete : (stored ?? .records)
+            view = initialView ?? (toCompleteCount > 0 ? .toComplete : (stored ?? .records))
             signChoice = access.signRecords && access.records && (drafts ?? 0) > 0 ? .draft : .all
             opened = true
         }
@@ -234,6 +249,7 @@ final class RecordsListModel: ObservableObject {
         unfinishedTotal = unfinishedResult?.total ?? unfinished.count
         toCompleteLoaded = true
         if let clientsResult = await clientsPage.value {
+            clientsNarrowed = clients.member != nil || clients.unassigned
             clientsTotal = clientsResult.total ?? clientsResult.items.count
             reach = Dictionary(clientsResult.items.map { ($0.id, RecordsReach(phone: $0.ownerPhone?.nonEmpty, onPawMiaw: $0.householdId?.nonEmpty != nil)) }, uniquingKeysWith: { first, _ in first })
         }

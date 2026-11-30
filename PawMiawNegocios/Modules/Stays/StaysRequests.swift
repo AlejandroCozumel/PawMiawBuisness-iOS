@@ -80,7 +80,7 @@ struct StaysRequestsView: View {
         Card(spacing: 8) {
             StaysEyebrow(text: L("Held, not confirmed yet")).padding(.bottom, 4)
             ForEach(held) { stay in
-                NavigationLink(value: ProviderRoute.stay(stay.id)) {
+                RouteLink(ProviderRoute.stay(stay.id)) {
                     StaysTintedRow(tint: Theme.mango, percent: 14) {
                         PetStack(pets: stay.petList.map { ($0.petName, $0.petSpecies, $0.photoUrl) }, size: 40, max: 3)
                         VStack(alignment: .leading, spacing: 1) {
@@ -118,7 +118,7 @@ struct StaysRequestsView: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 12, alignment: .top)], spacing: 12) {
                     ForEach(items) { request in
                         // The visit's own page answers it (Confirmar, Cambiar hora y confirmar, Rechazar).
-                        NavigationLink(value: ProviderRoute.appointment(request.appointmentId)) { onlineCard(request) }
+                        RouteLink(ProviderRoute.appointment(request.appointmentId)) { onlineCard(request) }
                             .buttonStyle(.plain)
                     }
                 }

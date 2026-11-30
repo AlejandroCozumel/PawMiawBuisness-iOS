@@ -29,6 +29,7 @@ struct ClientsChartBrief: View {
     }
 
     @EnvironmentObject private var workspace: Workspace
+    @Environment(\.chartReading) private var reading
     @StateObject private var olfato = InboxOlfatoViewer()
     @State private var language = LocalizationManager.shared.currentLanguage == .spanish ? "es" : "en"
     @State private var brief: ClientsBrief?
@@ -87,14 +88,17 @@ struct ClientsChartBrief: View {
             if branded { warnings; conflicts }
             facts
             if organized || writing { statusLine }
-            if let message = statusMessage {
+            if reading && loadFailed && !off {
+                // Its Retry is among the controls hidden: this one only reads.
+                ErrorState(message: L("We could not load the summary. Try again.")) { await load(ensures: false) }
+            } else if let message = statusMessage {
                 Text(message)
                     .font(Theme.text(14)).foregroundStyle(failed || loadFailed || refreshFailed ? Theme.destructive : Theme.inkSoft)
                     .padding(.horizontal, 14).padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Theme.wash(Theme.blue, 6), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
             }
-            if (failed || nothing), let diagnostics = brief?.diagnostics { technical(diagnostics) }
+            if (failed || nothing) && !reading, let diagnostics = brief?.diagnostics { technical(diagnostics) }
             offLines
             if writing && shown == nil && !delayed && branded {
                 // Nothing written to show yet: the shape of what is coming.
@@ -120,7 +124,7 @@ struct ClientsChartBrief: View {
             }
             sourcesRow
             if generated || textless, let read = brief?.read { whatWasRead(read) }
-            if shown != nil && current && !dimmed { ratingBlock }
+            if shown != nil && current && !dimmed && !reading { ratingBlock }
             if organized {
                 HStack(alignment: .top, spacing: 6) {
                     Image("OlfatoFace").resizable().scaledToFit().frame(width: 12, height: 12).padding(.top, 2).accessibilityHidden(true)
@@ -157,10 +161,10 @@ struct ClientsChartBrief: View {
                 }
                 Text(branded ? L("AI brief of each pet’s record.") : L("A connected view of the pet’s history.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
             }
-            if asksOlfato || (!(off || empty) && brief != nil) {
+            if !reading && (asksOlfato || (!(off || empty) && brief != nil)) {
                 FlowLayout(spacing: 8) {
                     if asksOlfato {
-                        NavigationLink(value: ProviderRoute.olfatoPetChat(petId: chart.pet.id)) {
+                        RouteLink(ProviderRoute.olfatoPetChat(petId: chart.pet.id)) {
                             HStack(spacing: 8) {
                                 Image("OlfatoFace").resizable().scaledToFit().frame(width: 20, height: 20).accessibilityHidden(true)
                                 Text(L("Ask Olfato"))
@@ -183,7 +187,7 @@ struct ClientsChartBrief: View {
                     }
                 }
             }
-            if retryLater, let at = brief?.retryAt {
+            if retryLater && !reading, let at = brief?.retryAt {
                 Text(LF("You can try again at %@.", DateText.time(at))).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
             }
         }
@@ -333,11 +337,13 @@ struct ClientsChartBrief: View {
         guard let brief else { return nil }
         if empty { return L("Nothing to summarize yet.") }
         if paused { return L("Today’s limit of Olfato AI summaries has been reached. This one will be written automatically once there is room again.") }
+        if failed && reading { return ClientsBriefWords.failureToRead(brief.errorCode) }
         if failed { return ClientsBriefWords.failure(brief.errorCode, time: retryLater ? DateText.time(brief.retryAt) : nil) }
         if nothing {
             return brief.nothingReason == "unverified_documents" ? L("There is an attached document that hasn’t been verified; open it in Files.") : L("Olfato AI found nothing in this chart it could say reliably, so no summary is shown. The pet’s records are below.")
         }
         if refreshFailed { return L("We could not update the summary. Try again.") }
+        if held && reading { return L("This chart is being updated. The summary will be rewritten a few minutes after the last change.") }
         if held { return L("This chart is being updated. The summary will be rewritten a few minutes after the last change. Press Refresh to rewrite it now.") }
         if delayed { return L("Taking longer than usual. The pet’s records are below.") }
         if (brief.coverage?.pending ?? 0) > 0 && queuedOrRunning { return L("Reading the attached documents before writing the summary…") }
@@ -349,7 +355,7 @@ struct ClientsChartBrief: View {
 
     @ViewBuilder
     private var offLines: some View {
-        if status == "off" {
+        if status == "off" && !reading {
             let outdated = settings?.noticeOutdated == true
             let canEnable = brief?.canEnable == true
             if outdated && canEnable {
@@ -370,7 +376,7 @@ struct ClientsChartBrief: View {
             Image("OlfatoFace").resizable().scaledToFit().frame(width: 16, height: 16).padding(.top, 2).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
                 Text(text).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                NavigationLink(value: ProviderRoute.section(.settings)) {
+                RouteLink(ProviderRoute.section(.settings)) {
                     Text(link).font(Theme.text(14, weight: .bold)).underline().foregroundStyle(Theme.blue)
                 }
                 .buttonStyle(.plain)
@@ -831,7 +837,8 @@ struct ClientsChartBrief: View {
         }
     }
 
-    private func load() async {
+    /// `ensures`: whether it may ask the server to write it. A tap on a chart only being read never does.
+    private func load(ensures: Bool = true) async {
         guard chart.viewer?.seesRecords == true else { return }
         do {
             let answer: ClientsBrief = try await API.get("\(path)/summary", query: ["language": language])
@@ -841,7 +848,7 @@ struct ClientsChartBrief: View {
             if answer.status == "off", settings == nil {
                 settings = try? await API.get("/provider-patients/ai-summary-settings")
             }
-            await ensure(answer)
+            if ensures { await ensure(answer) }
         } catch is CancellationError {
         } catch {
             loadFailed = true
@@ -970,6 +977,7 @@ private struct ClientsBriefSourceSheet: View {
     let onOpen: (ProviderRoute) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.chartReading) private var reading
     @State private var index: Int
     @State private var original: URL?
     @State private var opening = false
@@ -1036,7 +1044,7 @@ private struct ClientsBriefSourceSheet: View {
     private func link(_ source: ClientsBriefSource) -> some View {
         let parts = source.id.split(separator: ":", maxSplits: 1).map(String.init)
         let kind = parts.first ?? "", id = parts.count > 1 ? parts[1] : ""
-        switch kind {
+        switch reading ? "" : kind {
         case "visit": PMButton(L("Open record@brief"), variant: .outline, size: .compact) { dismiss(); onOpen(.appointment(id)) }
         case "clinic_record": PMButton(L("Open record@brief"), variant: .outline, size: .compact) { dismiss(); onOpen(.record(id)) }
         case "hospitalization": PMButton(L("Open record@brief"), variant: .outline, size: .compact) { dismiss(); onOpen(.hospitalization(id)) }
@@ -1109,7 +1117,8 @@ enum ClientsBriefFields {
             for childKey in child.keys.sorted(by: order) { collect(key: childKey, value: child[childKey] ?? .null, parent: key, into: &rows, title: title) }
         case .array(let items):
             if items.allSatisfy({ $0.object == nil }) {
-                let text = items.compactMap { item in item.string.map { optionValue(key, $0) } }.joined(separator: ", ")
+                let text = parent == recordFields ? RecordsPayload.value(key, value)
+                    : items.compactMap { item in item.string.map { optionValue(key, $0, parent: parent) } }.joined(separator: ", ")
                 if !text.isEmpty { rows.append(Row(label: label, value: text, staffOnly: internalKeys.contains(key))) }
             } else {
                 for (i, item) in items.enumerated() {
@@ -1120,12 +1129,12 @@ enum ClientsBriefFields {
                 }
             }
         default:
-            guard let text = format(key, value), !text.isEmpty, text != title else { return }
+            guard let text = format(key, value, parent: parent), !text.isEmpty, text != title else { return }
             rows.append(Row(label: label, value: text, staffOnly: internalKeys.contains(key)))
         }
     }
 
-    private static func format(_ key: String, _ value: JSONValue) -> String? {
+    private static func format(_ key: String, _ value: JSONValue, parent: String?) -> String? {
         switch value {
         case .bool(let flag): return flag ? L("Yes") : L("No")
         case .number: return value.string
@@ -1133,24 +1142,29 @@ enum ClientsBriefFields {
             if text.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil { return ClientsText.shortDay(text) }
             if text.range(of: #"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$"#, options: .regularExpression) != nil { return text }
             if text.range(of: #"^\d{4}-\d{2}-\d{2}T"#, options: .regularExpression) != nil { return ClientsText.dayTime(text) }
-            return optionValue(key, text)
+            return optionValue(key, text, parent: parent)
         default: return nil
         }
     }
 
     private static func spanish() -> Bool { LocalizationManager.shared.currentLanguage == .spanish }
 
-    private static func optionValue(_ key: String, _ value: String) -> String {
+    /// Where a record keeps its type's own fields: their words are the record page's. Only
+    /// there: elsewhere the same name may hold what someone wrote (a hospital order's reason).
+    private static let recordFields = "payload"
+
+    private static func optionValue(_ key: String, _ value: String, parent: String?) -> String {
         if ["handling_tags", "services", "authorized_extras", "coat", "skin", "behaviour", "progress"].contains(key) { return SvcReportText.option(value) }
         if ["status", "verificationStatus", "clinical_state", "clinicalState"].contains(key), let pair = statuses[value] { return spanish() ? pair.1 : pair.0 }
         if key == "recordType" { return ClientsText.recordType(value) }
         if ["service_category", "kind", "asked_by", "areas", "poop", "ate", "schedule_kind", "sitting_mode", "mood"].contains(key), let pair = codes[value] { return spanish() ? pair.1 : pair.0 }
-        return value
+        return parent == recordFields ? RecordsPayload.value(key, .string(value)) : value
     }
 
     static func label(_ key: String, parent: String?) -> String {
         if let parent, let pair = contextLabels["\(parent).\(key)"] { return spanish() ? pair.1 : pair.0 }
         if let pair = labels[key] { return spanish() ? pair.1 : pair.0 }
+        if parent == recordFields { return RecordsPayload.label(key) }
         let words = key.replacingOccurrences(of: "_", with: " ").replacingOccurrences(of: #"([a-z])([A-Z])"#, with: "$1 $2", options: .regularExpression).lowercased()
         return words.prefix(1).uppercased() + words.dropFirst()
     }

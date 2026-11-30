@@ -117,7 +117,7 @@ struct SaleDetailScreen: View {
             .frame(maxWidth: .infinity)
         }
         if let clientId = sale.providerClientId, !sale.walkIn, workspace.can(.clientsView) {
-            NavigationLink(value: ProviderRoute.client(clientId)) {
+            RouteLink(ProviderRoute.client(clientId)) {
                 HStack(spacing: 6) {
                     Glyph("user-round", size: 16)
                     Text(L("Open client"))
@@ -143,7 +143,8 @@ struct CashReceiptView: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(spacing: 2) {
                 Text(workspace.current?.name ?? "").font(.brandHeading(18)).multilineTextAlignment(.center)
-                if let phone = workspace.current?.phone?.nonEmpty { Text(phone).foregroundStyle(Theme.inkSoft) }
+                if let place = sale.location { Text(place.name).font(Theme.text(14, weight: .semibold)).multilineTextAlignment(.center) }
+                if let phone = sale.location?.phone?.nonEmpty ?? workspace.current?.phone?.nonEmpty { Text(phone).foregroundStyle(Theme.inkSoft) }
                 Text(sale.folio).font(Theme.text(14, weight: .bold)).tracking(0.35).padding(.top, 8)
                 Text(CashDay.when(sale.createdAt)).foregroundStyle(Theme.inkSoft)
                 if sale.status == "canceled" {
@@ -174,7 +175,7 @@ struct CashReceiptView: View {
                         if let discount = line.discountAmount, discount > 0 { row("  \(L("Discount"))", "−\(cashMoney(discount, currency))", muted: true) }
                         if let folio = line.prescriptionFolio { detail(LF("Prescription %@", folio)) }
                         ForEach(Array((line.lots ?? []).enumerated()), id: \.offset) { _, lot in
-                            detail("\(L("Lot")) \(lot.lotCode ?? "—")" + (lot.expiresOn.map { " · \(L("exp.")) \(CashDay.short($0))" } ?? "") + ((line.lots?.count ?? 0) > 1 ? " · \(lot.quantity ?? 0)" : ""))
+                            detail("\(L("Lot")) \(lot.lotCode ?? "—")" + (lot.expiresOn.map { " · \(L("exp.")) \(DateText.date($0))" } ?? "") + ((line.lots?.count ?? 0) > 1 ? " · \(lot.quantity ?? 0)" : ""))
                         }
                         if line.returnedQuantity > 0 { detail(LP(line.returnedQuantity, "%d returned", "%d returned")) }
                     }

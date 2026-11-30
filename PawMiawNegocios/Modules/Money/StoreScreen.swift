@@ -16,9 +16,32 @@ import SwiftUI
 private enum CashStoreTab: String, Hashable { case sell, sales, register, settings }
 
 struct StoreScreen: View {
+    @EnvironmentObject private var workspace: Workspace
+    @State private var preparingLocation: Bool
+    private let opensRegister: Bool
+    private let registerLocationId: String?
+
+    init(opensRegister: Bool = false, registerLocationId: String? = nil) {
+        self.opensRegister = opensRegister
+        self.registerLocationId = registerLocationId
+        _preparingLocation = State(initialValue: registerLocationId != nil)
+    }
+
     var body: some View {
-        RequireLocation { CashStorePage() }
-            .providerPage(L("Store"), root: true)
+        Group {
+            if preparingLocation {
+                PageScroll { LoadingState() }
+            } else {
+                RequireLocation { CashStorePage(initialTab: opensRegister ? .register : nil) }
+            }
+        }
+        .providerPage(L("Store"), root: !opensRegister)
+        .task {
+            if preparingLocation, let id = workspace.locationChange(for: .storeRegister(locationId: registerLocationId)) {
+                workspace.setLocation(id)
+            }
+            preparingLocation = false
+        }
     }
 }
 
@@ -32,6 +55,10 @@ private struct CashStorePage: View {
     @State private var owingOnly = false
     /// "Owed on account" counts today's sales: opening it starts the list on today again.
     @State private var salesView = 0
+
+    init(initialTab: CashStoreTab? = nil) {
+        _tab = State(initialValue: initialTab)
+    }
 
     private var canSell: Bool { workspace.can(.salesSell) }
     private var level: MoneyLevel { workspace.moneyLevel }
@@ -341,7 +368,7 @@ struct CashSalesTab: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(filtered.prefix(shown).enumerated()), id: \.element.id) { index, sale in
                         if index > 0 { RowDivider() }
-                        NavigationLink(value: ProviderRoute.sale(sale.id)) {
+                        RouteLink(ProviderRoute.sale(sale.id)) {
                             CashSaleRow(sale: sale, withDay: searching || startKey != endKey)
                         }
                         .buttonStyle(.plain)

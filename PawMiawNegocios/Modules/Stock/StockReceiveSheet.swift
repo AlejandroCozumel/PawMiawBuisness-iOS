@@ -51,6 +51,7 @@ struct StockReceiveSheet: View {
     // The picker.
     @State private var search = ""
     @State private var products: [StockRow]?
+    @State private var productsFor: String?
     @State private var productsError: String?
     /// How many the list asks for: 20 more each time its last row shows (the server sends up to 100).
     @State private var productLimit = StockReceiveSheet.pageSize
@@ -71,6 +72,7 @@ struct StockReceiveSheet: View {
     private var today: String { StockRules.today }
     private var byPack: Bool { unitsPerPack > 1 }
     private var mustHaveLot: Bool { product.map { StockRules.requiresLotAndExpiry($0) } ?? false }
+    private var productQuery: String { ClientSearch.query(search) ?? "" }
 
     var body: some View {
         ProviderModal(
@@ -105,7 +107,7 @@ struct StockReceiveSheet: View {
             }
         }
         // The server searches from two characters, 250 ms after typing stops; under that, every product.
-        .task(id: "\(ClientSearch.query(search) ?? "")|\(step == .product)") {
+        .task(id: "\(productQuery)|\(step == .product)") {
             guard step == .product else { return }
             if products != nil { try? await Task.sleep(for: ClientSearch.debounce) }
             guard !Task.isCancelled else { return }
@@ -152,18 +154,27 @@ struct StockReceiveSheet: View {
     // MARK: The product
 
     private func loadProducts() async {
+        let term = productQuery
+        let limit = productLimit
         do {
-            products = try await searchProducts(ClientSearch.query(search) ?? "", limit: productLimit)
+            let result = try await searchProducts(term, limit: limit)
+            guard !Task.isCancelled, step == .product, term == productQuery, limit == productLimit else { return }
+            productsFor = term
+            products = result
             productsError = nil
         } catch is CancellationError {
         } catch {
+            guard !Task.isCancelled, step == .product, term == productQuery, limit == productLimit else { return }
+            // The same search keeps the products it had, with the error under them.
+            if productsFor != term { products = nil }
+            productsFor = term
             productsError = errorText(error)
         }
     }
 
     /// The next 20, once the list's last row shows (the server answers up to 100 at once).
     private var hasMoreProducts: Bool {
-        guard let products else { return false }
+        guard productsFor == productQuery, let products else { return false }
         return products.count >= productLimit && productLimit < Self.pageMax
     }
 
@@ -172,6 +183,14 @@ struct StockReceiveSheet: View {
         loadingMore = true
         defer { loadingMore = false }
         productLimit = min(Self.pageMax, productLimit + Self.pageSize)
+        await loadProducts()
+    }
+
+    /// Asks again for as many as the list already wanted.
+    private func retryProducts() async {
+        guard !loadingMore else { return }
+        loadingMore = true
+        defer { loadingMore = false }
         await loadProducts()
     }
 
@@ -206,7 +225,9 @@ struct StockReceiveSheet: View {
                 // The code is on more than one product: the list shows them all, and the person picks.
                 unknownCode = nil
                 search = found.code
+                productsFor = productQuery
                 products = found.matches
+                productsError = nil
                 Toast.show(LF("%d products have this code. Choose which one arrived.", found.matches.count))
             } else if found.found.isEmpty {
                 unknownCode = (code, scan?.lot, scan?.expiresOn)
@@ -253,7 +274,7 @@ struct StockReceiveSheet: View {
                 }
             }
         }
-        if products == nil && productsError == nil {
+        if productsFor != productQuery || (products == nil && productsError == nil) {
             LoadingState()
         } else if let productsError, (products ?? []).isEmpty {
             EmptyState(systemImage: "package-search", title: L("The products could not be loaded."), message: productsError, actionTitle: L("Try again"), action: { Task { await loadProducts() } }, accent: Theme.pink)
@@ -273,7 +294,12 @@ struct StockReceiveSheet: View {
                     if index > 0 { RowDivider() }
                     Button { choose(row) } label: { productRow(row) }.buttonStyle(.plain)
                 }
-                LoadMoreRow(hasMore: hasMoreProducts, busy: loadingMore) { Task { await loadMoreProducts() } }
+                // After an error it waits for "Try again": the row loads whenever it appears.
+                LoadMoreRow(hasMore: hasMoreProducts && productsError == nil, busy: loadingMore) { Task { await loadMoreProducts() } }
+            }
+            if let productsError {
+                NoticeCard(tone: .problem, message: productsError, actionTitle: L("Try again"), isWorking: loadingMore,
+                           action: { Task { await retryProducts() } })
             }
             if canCreate {
                 HStack(spacing: 8) {
@@ -392,7 +418,8 @@ struct StockReceiveSheet: View {
         let cost: Int?
         if costMode == .total { cost = units > 0 ? Int((Double(amount) / Double(units)).rounded()) : nil }
         else { cost = Int((Double(amount) / Double(max(1, unitsPerPack))).rounded()) }
-        return (cost, false, (cost ?? 0) > StockRules.maxCostCents)
+        if let cost, cost > StockRules.maxCostCents { return (nil, false, true) }
+        return (cost, false, false)
     }
 
     private var receiptNote: String {

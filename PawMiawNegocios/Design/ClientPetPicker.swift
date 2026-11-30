@@ -43,6 +43,17 @@ struct PickedClient: Codable, Identifiable, Hashable {
     var activePets: [PickedPet] { (pets ?? []).filter { $0.status != "archived" } }
 }
 
+extension PickedClient {
+    init(_ client: ClientsClient) {
+        self.init(id: client.id, ownerName: client.ownerName, ownerEmail: client.ownerEmail, ownerPhone: client.ownerPhone,
+                  householdId: client.householdId, photoUrl: client.photoUrl, status: client.status,
+                  pets: client.allPets.map {
+                      PickedPet(id: $0.id, petName: $0.petName, petSpecies: $0.petSpecies, petBreed: $0.petBreed, photoUrl: $0.photoUrl,
+                                status: $0.status, microchipNumber: $0.microchipNumber, weight: $0.weight)
+                  }, petCount: client.petCount)
+    }
+}
+
 enum ClientSearch {
     /// Searches start at two characters (one matches almost everyone).
     static let minimumCharacters = 2
@@ -82,6 +93,19 @@ struct ClientPetPicker: View {
     @State private var asked: String?
     /// The list is open (choosing); once a client is chosen it folds to that client so the pets show.
     @State private var listOpen = true
+    /// "Add “Marta”": the new-client form over this sheet, started with what was typed.
+    @State private var adding: NewClient?
+    @ObservedObject private var workspace = Workspace.shared
+
+    /// The same people as "Add client" on Clients: the server asks for all three.
+    private var mayAdd: Bool {
+        workspace.can(.clientsCreate) && workspace.can(.petsCreate) && workspace.canAny(.clientsAssignSelf, .clientsAssignAnyone)
+    }
+
+    private struct NewClient: Identifiable {
+        let typed: String
+        let id = UUID()
+    }
 
     private var query: String? { ClientSearch.query(search) }
     private var clientError: String? { form?.error(key) }
@@ -126,6 +150,11 @@ struct ClientPetPicker: View {
             guard !Task.isCancelled else { return }
             await load(reset: true)
         }
+        .sheet(item: $adding) { new in
+            ClientsCreateSheet(typed: new.typed, choosing: true, onOpenClient: { id in Task { await choose(id) } }) { created in
+                choose(PickedClient(created))
+            }
+        }
     }
 
     // MARK: Clients
@@ -142,7 +171,7 @@ struct ClientPetPicker: View {
             if loading && shown.isEmpty {
                 PickerEmpty(text: L("Searching clients…"))
             } else if shown.isEmpty {
-                PickerEmpty(text: query != nil ? L("No clients matched that search.") : L("No clients exist yet. Add a client and their pet first."))
+                PickerEmpty(text: query != nil ? L("No clients matched that search.") : Workspace.shared.can(.clientsAssignAnyone) ? L("No clients exist yet. Add a client and their pet first.") : L("You have no clients of your own yet."))
             } else {
                 ScrollView {
                     LazyVStack(spacing: 12) {
@@ -159,6 +188,12 @@ struct ClientPetPicker: View {
             }
             if pinned && found.isEmpty && !loading, let query {
                 Text(LF("Nobody else matches “%@”.", query)).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+            }
+            // Someone new (a walk-in): added here, without leaving what is being made.
+            if mayAdd, !loading, query != nil || shown.isEmpty {
+                PMButton(query.map { LF("Add “%@”", $0) } ?? L("Add client"), systemImage: "user-round-plus", variant: .outline, size: .compact, fullWidth: true) {
+                    adding = NewClient(typed: query ?? "")
+                }
             }
             if let clientError { Text(clientError).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
         }
@@ -244,6 +279,11 @@ struct ClientPetPicker: View {
         client = entry
         let available = entry.activePets.filter { petNote?($0)?.disabled != true }
         petIds = pets != .none && available.count == 1 ? [available[0].id] : []
+    }
+
+    /// Someone already on file, found while adding: they are the one.
+    private func choose(_ id: String) async {
+        do { choose(try await API.get("/provider-clients/\(id)") as PickedClient) } catch { Toast.error(error) }
     }
 
     private func toggle(_ id: String) {

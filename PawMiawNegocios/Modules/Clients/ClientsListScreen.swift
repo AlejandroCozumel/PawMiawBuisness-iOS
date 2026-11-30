@@ -88,7 +88,9 @@ private struct ClientsDirectory: View {
     private var needle: String { search.trimmingCharacters(in: .whitespaces) }
     private var patientQuickFiltered: Bool { lastVisit != nil || vaccinesOverdue || linked != nil || archivedPets }
     private var patientFiltered: Bool { patientQuickFiltered || species != nil }
-    private var noClientsYet: Bool { summary?.clients == 0 }
+    /// The business has none yet: only known by who sees every client. Anyone else may have none of their own
+    /// and still have patients to read (docs/patient-access.md in PawMiawIos).
+    private var noClientsYet: Bool { canAssignAnyone && summary?.clients == 0 }
 
     var body: some View {
         Group {
@@ -625,7 +627,7 @@ private struct ClientsClientRow: View {
                 } else {
                     FlowLayout(spacing: 6) {
                         ForEach(pets) { pet in
-                            NavigationLink(value: ProviderRoute.clientPet(clientId: client.id, petId: pet.id)) {
+                            RouteLink(ProviderRoute.clientPet(clientId: client.id, petId: pet.id)) {
                                 PetChip(name: pet.petName, species: pet.petSpecies, photoURL: pet.photoUrl, highlighted: !needle.isEmpty && pet.petName.lowercased().contains(needle))
                             }
                             .buttonStyle(.plain)
@@ -720,7 +722,7 @@ private struct ClientsPatientRowView: View {
             }
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .center, spacing: 10) {
-                    NavigationLink(value: ProviderRoute.client(pet.client.id)) {
+                    RouteLink(ProviderRoute.client(pet.client.id)) {
                         HStack(spacing: 8) {
                             Avatar(name: pet.client.name, imageURL: pet.client.photoUrl, size: 28)
                             VStack(alignment: .leading, spacing: 0) {

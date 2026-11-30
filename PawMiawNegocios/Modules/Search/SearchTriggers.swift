@@ -60,6 +60,7 @@ struct SearchSidebarField: View {
     let choose: (ProviderSection) -> Void
 
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.sidebarRail) private var rail
     @State private var shown: SearchSidebarSheet?
     @State private var pending: SearchDestination?
     @State private var createdClientId: String?
@@ -69,15 +70,17 @@ struct SearchSidebarField: View {
             Button { shown = .palette } label: {
                 HStack(spacing: 8) {
                     Glyph("search", size: 16).foregroundStyle(Theme.inkSoft)
-                    Text(L("Search patients, clients…"))
-                        .font(Theme.text(14))
-                        .foregroundStyle(Theme.inkSoft)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
+                    if !rail.collapsed {
+                        Text(L("Search patients, clients…"))
+                            .font(Theme.text(14))
+                            .foregroundStyle(Theme.inkSoft)
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
                 }
-                .padding(.leading, 12)
-                .padding(.trailing, 6)
-                .frame(height: 36)
+                .padding(.leading, rail.collapsed ? 0 : 12)
+                .padding(.trailing, rail.collapsed ? 0 : 6)
+                .frame(width: rail.collapsed ? 36 : nil, height: 36)
                 .background(Theme.surface, in: Capsule())
                 .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1))
                 .contentShape(Capsule())
@@ -101,6 +104,7 @@ struct SearchSidebarField: View {
                                 ToolbarItem(placement: .cancellationAction) { Button(L("Close")) { shown = nil } }
                             }
                     }
+                    .modifier(TeamLeaveInSheet())
                 case .newClient:
                     ClientsCreateSheet { createdClientId = $0.id }
                 }

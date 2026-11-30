@@ -381,6 +381,7 @@ struct SchedVisitNote: View {
     let noteRequired: Bool
     let onChanged: () async -> Void
 
+    @State private var discardingAside = false
     private enum SaveState { case idle, dirty, saving, saved, conflict, error }
 
     @State private var details = ""
@@ -392,7 +393,20 @@ struct SchedVisitNote: View {
     @State private var savedAt: Date?
     @State private var edits = 0
     @State private var signing = false
+    @State private var askToSign: SignatureAsk?
     @State private var loadedFrom: String?
+    /// What this phone keeps until the server confirms it (SchedNoteDraft).
+    @State private var kept = SchedNoteDraft()
+    /// Fixed when the page opens: the business may be switched while a save is on its way.
+    @State private var storageKey: String?
+    @State private var writerId: String?
+    @State private var signedRecordId: String?
+    @State private var checkingKept = true
+    @State private var flushing = false
+    /// Failed tries in a row: each waits longer than the last.
+    @State private var failures = 0
+    @EnvironmentObject private var session: SessionStore
+    @ObservedObject private var connectivity = SvcConnectivity.shared
     /// The note as signed: what a correction is measured against.
     @State private var baseDetails = ""
     @State private var baseSummary = ""
@@ -406,9 +420,15 @@ struct SchedVisitNote: View {
     private var note: SchedRecord? {
         records.filter { $0.recordType == noteType }.sorted { ($0.createdAt ?? "") < ($1.createdAt ?? "") }.first
     }
-    private var signed: Bool { note?.isSigned == true }
-    private var editable: Bool { canWrite && (!signed || canSign) }
+    /// What the page read, or what a save found out when the page couldn't read it.
+    private var signed: Bool { note?.isSigned == true || (recordId != nil && signedRecordId == recordId) }
+    private var editable: Bool { canWrite && (!signed || canSign) && !checkingKept }
     private var linked: Bool { appointment.clientHouseholdId != nil }
+    private var text: SchedNoteText { SchedNoteText(details: details, summary: summary, internalNote: internalNote) }
+    /// Whoever opened the page is still the one signed in. After that, a save still on its way
+    /// writes nothing on this phone and sends nothing: it would go out as the next person.
+    private var isWriter: Bool { writerId != nil && session.user?.id == writerId }
+    private var keptKey: String? { isWriter ? storageKey : nil }
     private var empty: Bool { details.nonEmpty == nil && summary.nonEmpty == nil && internalNote.nonEmpty == nil }
     /// A signed note whose findings or summary changed here: saved only as a signed correction.
     private var correctionPending: Bool {
@@ -421,16 +441,25 @@ struct SchedVisitNote: View {
         } content: {
           VStack(alignment: .leading, spacing: 12) {
             if canSign && !signed && canWrite {
-                PMButton(L("Sign"), systemImage: "badge-check", size: .compact, isWorking: signing) { Task { await signNow() } }
+                PMButton(L("Sign"), systemImage: "badge-check", size: .compact, isWorking: signing) { askToSign = SignatureAsk { Task { await signNow() } } }
                     .disabled(empty)
             }
             if state == .conflict {
-                NoticeCard(tone: .warning, title: L("Someone else saved this note. Reload to see their version — your last changes here were not saved."), actionTitle: L("Reload")) {
-                    Task {
-                        recordId = nil
-                        loadedFrom = nil
-                        state = .idle
-                        await onChanged()
+                NoticeCard(tone: .warning, title: L("Someone else changed this note, so your text wasn’t saved."), message: L("Open their version. Your text stays on this phone so you can copy it."), actionTitle: L("See their version")) {
+                    Task { await showTheirs() }
+                }
+            }
+            if let aside = kept.aside {
+                NoticeCard(tone: .warning, title: L("There is text from this phone that isn’t in the note."), icon: "clipboard-list") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(aside.joined).font(Theme.text(14)).foregroundStyle(Theme.inkStrong).lineLimit(4)
+                        FlowLayout(spacing: 8) {
+                            PMButton(L("Copy"), systemImage: "copy", variant: .outline, size: .slim) {
+                                UIPasteboard.general.setItems([[UIPasteboard.typeAutomatic: aside.joined]], options: [.localOnly: true])
+                                Toast.show(L("Copied."))
+                            }
+                            PMButton(L("Discard"), systemImage: "trash-2", variant: .outline, size: .slim) { discardingAside = true }
+                        }
                     }
                 }
             }
@@ -471,12 +500,30 @@ struct SchedVisitNote: View {
         }
         .onAppear { adopt() }
         .onChange(of: note?.revision) { _, _ in adopt() }
+        .task { await restore() }
         .task(id: edits) {
             // A correction to a signed note waits for its button: it is signed, never saved on its own.
             guard state == .dirty, !correctionPending else { return }
             try? await Task.sleep(for: .milliseconds(1200))
             guard !Task.isCancelled, state == .dirty, !correctionPending else { return }
-            await save()
+            flushSoon()
+        }
+        // A save that failed is tried again on its own: 5, 10, 20… up to 60 seconds later, and
+        // at once when the signal is back.
+        .task(id: failures) {
+            guard failures > 0, state == .error else { return }
+            try? await Task.sleep(for: .seconds(min(60, 5 * pow(2, Double(min(failures, 5) - 1)))))
+            guard !Task.isCancelled, state == .error else { return }
+            flushSoon()
+        }
+        .onChange(of: connectivity.online) { _, online in if online && state == .error && failures > 0 { flushSoon() } }
+        .onDisappear { if state == .dirty && !correctionPending { flushSoon() } }
+        .asksToSign($askToSign)
+        .sheet(isPresented: $discardingAside) {
+            ConfirmSheet(title: L("Discard this text?"), message: L("It is only on this phone. It can’t be recovered."), confirmTitle: L("Discard"), destructive: true) { _ in
+                kept.aside = nil
+                keep()
+            }
         }
     }
 
@@ -484,15 +531,127 @@ struct SchedVisitNote: View {
         Binding(get: { field.wrappedValue }, set: { value in
             guard value != field.wrappedValue else { return }
             field.wrappedValue = value
-            state = .dirty
+            // A conflict waits for the person: typing on never saves over someone else's text.
+            if state != .conflict { state = .dirty }
+            keepText()
             edits += 1
         })
+    }
+
+    // MARK: On this phone
+
+    private func keep() { SchedNoteDraft.write(kept, keptKey) }
+
+    private func keepText() {
+        kept.text = text
+        kept.recordId = recordId
+        kept.revision = revision
+        keep()
+    }
+
+    /// The server has exactly what is on screen: nothing waits here.
+    private func confirmed() {
+        kept.text = nil
+        kept.sent = nil
+        keep()
+    }
+
+    /// The visit's note as the server has it now (nil: none yet). Throws when it can't be read,
+    /// so "no note" is never guessed.
+    private func serverNote() async throws -> SchedRecord? {
+        let page: Page<SchedRecord> = try await API.get("/provider-records", query: ["limit": "100", "offset": "0", "appointmentId": appointment.id])
+        return page.items.filter { $0.recordType == noteType }.sorted { ($0.createdAt ?? "") < ($1.createdAt ?? "") }.first
+    }
+
+    private func fit(_ server: SchedRecord?) -> SchedNoteDraft.Fit {
+        kept.fit(serverId: server?.id, serverRevision: server?.revision ?? 0, server: Self.text(server))
+    }
+
+    private static func text(_ record: SchedRecord?) -> SchedNoteText {
+        SchedNoteText(details: record?.details ?? "", summary: record?.summary ?? "", internalNote: record?.internalNote ?? "")
+    }
+
+    /// The server's note becomes what the next save is measured against.
+    private func rebase(on server: SchedRecord?) {
+        recordId = server?.id
+        revision = server?.revision ?? 0
+        loadedFrom = server?.id
+        signedRecordId = server?.isSigned == true ? server?.id : nil
+        let words = Self.text(server)
+        (baseDetails, baseSummary, baseInternal) = (words.details, words.summary, words.internalNote)
+    }
+
+    private func show(_ words: SchedNoteText) {
+        (details, summary, internalNote) = (words.details, words.summary, words.internalNote)
+    }
+
+    /// What an earlier visit to this page left unsaved comes back, unless the note moved on without it.
+    private func restore() async {
+        guard checkingKept else { return }
+        defer { checkingKept = false }
+        writerId = session.user?.id
+        storageKey = SchedNoteDraft.key(clinicId: Workspace.shared.current?.clinicId, userId: session.user?.id, appointmentId: appointment.id)
+        guard let saved = SchedNoteDraft.read(keptKey) else { return }
+        kept = saved
+        guard let words = saved.text, canWrite else { return }
+        do {
+            let server = try await serverNote()
+            switch fit(server) {
+            case .saved:
+                rebase(on: server)
+                show(Self.text(server))
+                confirmed()
+            case .current:
+                rebase(on: server)
+                show(words)
+                state = .dirty
+                edits += 1
+            case .changed:
+                rebase(on: server)
+                show(Self.text(server))
+                setAside(words)
+            }
+        } catch {
+            // The server can't say what it has: the words show, and the retry finds out.
+            recordId = saved.recordId
+            revision = saved.revision
+            show(words)
+            state = .error
+            failures += 1
+        }
+    }
+
+    /// Kept to be copied; an earlier one it would replace stays above it.
+    private func setAside(_ words: SchedNoteText) {
+        if !words.isEmpty {
+            if let earlier = kept.aside, !earlier.same(words) {
+                kept.aside = SchedNoteText(details: earlier.joined + "\n\n" + words.joined)
+            } else {
+                kept.aside = words
+            }
+        }
+        kept.text = nil
+        kept.sent = nil
+        keep()
+    }
+
+    private func showTheirs() async {
+        do {
+            let server = try await serverNote()
+            // A lost answer: theirs is what was written here, and nothing waits.
+            if text.same(Self.text(server)) { confirmed() } else { setAside(text) }
+            failures = 0
+            rebase(on: server)
+            show(Self.text(server))
+            state = .idle
+            await onChanged()
+        } catch { schedToast(error) }
     }
 
     /// Someone else's save (or a refresh) replaces the text only when nothing here is unsaved.
     private func adopt() {
         guard let note else { return }
-        guard state != .dirty && state != .saving else { return }
+        guard state == .idle || state == .saved else { return }
         if note.id == recordId && (note.revision ?? 0) <= revision && loadedFrom != nil { return }
         recordId = note.id
         revision = note.revision ?? 0
@@ -524,7 +683,7 @@ struct SchedVisitNote: View {
         switch state {
         case .saving: return L("Saving…")
         case .dirty: return L("Saving in a moment…")
-        case .error: return L("Not saved. It tries again as you type.")
+        case .error: return failures > 0 ? L("Not saved yet. Your text is kept on this phone and it tries again on its own.") : L("Not saved. Your text is kept on this phone.")
         default:
             guard note != nil || state == .saved else { return L("It saves on its own as you write: there is no save button.") }
             let time = DateText.time(savedAt ?? DateText.parse(note?.updatedAt) ?? Date())
@@ -532,35 +691,86 @@ struct SchedVisitNote: View {
         }
     }
 
-    private func save() async {
+    /// On its own task, so typing on (or leaving the page) never cancels a save on its way.
+    private func flushSoon() { Task { await flush() } }
+
+    /// One save at a time; what is typed meanwhile goes in the next one.
+    private func flush() async {
+        guard !flushing, state != .conflict else { return }
+        flushing = true
+        defer { flushing = false }
+        while await save(), state == .dirty, !correctionPending {}
+    }
+
+    /// Saves what is on screen; false when it didn't get there.
+    private func save() async -> Bool {
+        guard isWriter else { return false }
         state = .saving
+        let sending = text
         do {
+            // No note here yet, or a save whose answer never came: find out first, so a visit
+            // never gets a second note and our own save is never taken for someone else's.
+            if recordId == nil || failures > 0 {
+                let server = try await serverNote()
+                guard isWriter else { return false }
+                // Judged by what is being sent; what is kept stays what is on screen, which may be
+                // newer (typed while the server was read).
+                var judged = kept
+                judged.text = sending
+                judged.recordId = recordId
+                judged.revision = revision
+                switch judged.fit(serverId: server?.id, serverRevision: server?.revision ?? 0, server: Self.text(server)) {
+                case .saved:
+                    rebase(on: server)
+                    finishSave(sending)
+                    await onChanged()
+                    return true
+                case .current: rebase(on: server)
+                case .changed:
+                    keepText()
+                    state = .conflict
+                    return false
+                }
+            }
+            // Signed (perhaps before this page could read it): a change to its findings or
+            // summary waits for "Save and sign the correction". Saving only the staff-only
+            // note here would count the correction as saved and drop it from the phone.
+            if signed, sending.details.nonEmpty != baseDetails.nonEmpty || sending.summary.nonEmpty != baseSummary.nonEmpty {
+                keepText()
+                state = .dirty
+                failures = 0
+                await onChanged()
+                return false
+            }
+            // Exactly `sending` goes out below, so a lost answer is recognized by it later.
+            kept.sent = sending
+            keepText()
             if let recordId, signed {
                 // Signed: only the staff-only note saves on its own (no correction, nothing to sign).
-                let sentInternal = internalNote
+                let sentInternal = sending.internalNote
                 let saved: SchedRecord = try await SchedAPI.send("PATCH", "/provider-records/\(recordId)", body: [
                     "internalNote": sentInternal.nonEmpty, "expectedRevision": revision,
                 ])
                 revision = saved.revision ?? revision + 1
                 baseInternal = sentInternal
             } else if let recordId {
-                let sent = (details, summary, internalNote)
+                let sent = (sending.details, sending.summary, sending.internalNote)
                 let saved: SchedRecord = try await SchedAPI.send("PATCH", "/provider-records/\(recordId)", body: [
-                    "details": details.nonEmpty, "summary": summary.nonEmpty, "internalNote": internalNote.nonEmpty, "expectedRevision": revision,
+                    "details": sending.details.nonEmpty, "summary": sending.summary.nonEmpty, "internalNote": sending.internalNote.nonEmpty, "expectedRevision": revision,
                 ])
                 revision = saved.revision ?? revision + 1
                 (baseDetails, baseSummary, baseInternal) = sent
             } else {
-                let sent = (details, summary, internalNote)
+                let sent = (sending.details, sending.summary, sending.internalNote)
                 let created: SchedRecord = try await SchedAPI.send("POST", "/provider-records", body: [
                     "appointmentId": appointment.id,
                     "providerClientId": appointment.providerClientId,
                     "providerClientPetId": appointment.providerClientPetId,
                     "recordType": noteType,
                     "title": appointment.serviceLabel,
-                    "details": details.nonEmpty,
-                    "summary": summary.nonEmpty,
-                    "internalNote": internalNote.nonEmpty,
+                    "details": sending.details.nonEmpty,
+                    "summary": sending.summary.nonEmpty,
+                    "internalNote": sending.internalNote.nonEmpty,
                     "eventAt": appointment.startsAt,
                     "draft": true,
                 ])
@@ -569,14 +779,26 @@ struct SchedVisitNote: View {
                 loadedFrom = created.id
                 (baseDetails, baseSummary, baseInternal) = sent
             }
-            if state == .saving { state = .saved }
-            savedAt = Date()
+            finishSave(sending)
             await onChanged()
+            return true
         } catch {
-            if (error as? SchedFailure)?.code == "record_changed" { state = .conflict; return }
+            keepText()
+            if (error as? SchedFailure)?.code == "record_changed" { state = .conflict; return false }
             state = .error
-            schedToast(error)
+            // Said once, not at every try. A refusal would be refused again: it waits for a change.
+            if failures == 0 { schedToast(error) }
+            let status = (error as? SchedFailure)?.api.status ?? (error as? APIError)?.status ?? 0
+            failures = (400..<500).contains(status) && status != 408 && status != 429 ? 0 : failures + 1
+            return false
         }
+    }
+
+    private func finishSave(_ sent: SchedNoteText) {
+        failures = 0
+        savedAt = Date()
+        if state == .saving { state = .saved }
+        if text == sent { confirmed() } else { keepText() }
     }
 
     /// "Save and sign the correction": the signed note's new findings or summary (and the staff-only
@@ -595,6 +817,7 @@ struct SchedVisitNote: View {
             (baseDetails, baseSummary, baseInternal) = (sent.details, sent.summary, sent.internal)
             if state == .saving { state = .saved }
             savedAt = Date()
+            if text == SchedNoteText(details: sent.details, summary: sent.summary, internalNote: sent.internal) { confirmed() } else { keepText() }
             Toast.show(saved.signedVersion.map { LF("Correction signed: version %d.", $0) } ?? L("Correction signed."))
             announceDataChanged()
             await onChanged()
@@ -612,10 +835,16 @@ struct SchedVisitNote: View {
         summary = baseSummary
         internalNote = baseInternal
         state = .saved
+        confirmed()
     }
 
     private func signNow() async {
-        if state == .dirty || recordId == nil && !empty { await save() }
+        if state == .dirty || state == .error || recordId == nil && !empty { await flush() }
+        // Never signed with other words than the ones on screen.
+        guard state == .idle || state == .saved else {
+            if state != .conflict { Toast.error(L("The note isn’t saved yet, so it can’t be signed. Try again in a moment.")) }
+            return
+        }
         guard let recordId else {
             Toast.error(L("Write the note before signing it."))
             return
@@ -639,6 +868,7 @@ struct SchedVisitRecords: View {
     /// "Add a record": a vaccine, a diagnosis, a lab result… into this visit (Records' sheet).
     var onAdd: (() -> Void)? = nil
     @State private var signing: String?
+    @State private var askToSign: SignatureAsk?
 
     var body: some View {
         SectionCard(title: L("Also recorded in this visit"), icon: "files", accent: Theme.blue) {
@@ -650,7 +880,7 @@ struct SchedVisitRecords: View {
             ForEach(Array(records.enumerated()), id: \.element.id) { index, record in
                 if index > 0 { RowDivider() }
                 HStack(spacing: 10) {
-                    NavigationLink(value: ProviderRoute.record(record.id)) {
+                    RouteLink(ProviderRoute.record(record.id)) {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(record.title ?? L("Record")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(2)
@@ -664,13 +894,14 @@ struct SchedVisitRecords: View {
                     }
                     .buttonStyle(.plain)
                     if record.isDraft && canSign {
-                        PMButton(L("Sign"), variant: .outline, size: .compact, isWorking: signing == record.id) { sign(record) }
+                        PMButton(L("Sign"), variant: .outline, size: .compact, isWorking: signing == record.id) { askToSign = SignatureAsk { sign(record) } }
                     }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
             }
         }
+        .asksToSign($askToSign)
     }
 
     private func sign(_ record: SchedRecord) {
@@ -729,7 +960,7 @@ struct SchedVisitBillCard: View {
                     StitchedDivider()
                     if (invoice.discountAmount ?? 0) > 0 { FactRow(label: L("Discount"), value: "−" + Money.format(invoice.discountAmount, currency: currency)) }
                     if (invoice.taxAmount ?? 0) > 0 { FactRow(label: L("Tax"), value: Money.format(invoice.taxAmount, currency: currency)) }
-                    FactRow(label: L("Total"), value: Money.format(invoice.totalAmount, currency: currency))
+                    FactRow(label: L("Total"), value: invoice.totalAmount == 0 && (invoice.lineItems ?? []).contains(where: \.needsPrice) ? L("Needs a price") : Money.format(invoice.totalAmount, currency: currency))
                     if (invoice.amountPaid ?? 0) > 0 { FactRow(label: L("Paid"), value: Money.format(invoice.amountPaid, currency: currency)) }
                     if invoice.status != "draft" { FactRow(label: L("Balance"), value: Money.format(invoice.balanceDueAmount, currency: currency)) }
                     if stage == .forgiven {
@@ -743,12 +974,12 @@ struct SchedVisitBillCard: View {
                     }
                     HStack(spacing: 8) {
                         if canCollect {
-                            NavigationLink(value: ProviderRoute.invoice(invoice.id)) {
+                            RouteLink(ProviderRoute.invoice(invoice.id)) {
                                 HStack(spacing: 6) { Glyph("hand-coins", size: 16); Text(LF("Collect %@", Money.format(collectAmount, currency: currency))) }
                             }
                             .buttonStyle(.pm(.primary, size: .compact))
                         }
-                        NavigationLink(value: ProviderRoute.invoice(invoice.id)) {
+                        RouteLink(ProviderRoute.invoice(invoice.id)) {
                             HStack(spacing: 6) { Glyph("receipt-text", size: 16); Text(L("Open the bill")) }
                         }
                         .buttonStyle(.pm(.outline, size: .compact))
@@ -802,7 +1033,7 @@ struct SchedVisitGroupCard: View {
                         VStack(spacing: 6) {
                             ForEach(others, id: \.appointmentId) { pet in
                                 let gone = SchedStatus.gone.contains(pet.status ?? "")
-                                NavigationLink(value: ProviderRoute.appointment(pet.appointmentId)) {
+                                RouteLink(ProviderRoute.appointment(pet.appointmentId)) {
                                     HStack(spacing: 12) {
                                         PetAvatar(name: pet.name, species: pet.species, photoURL: pet.photoUrl, size: 32)
                                         Text(pet.name ?? "").font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).strikethrough(gone).lineLimit(1)
