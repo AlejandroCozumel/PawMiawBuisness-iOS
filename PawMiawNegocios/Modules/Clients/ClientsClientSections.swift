@@ -236,25 +236,25 @@ struct ClientsVisitsSection: View {
         }
         ForEach(visits) { visit in
             RouteLink(ProviderRoute.appointment(visit.id)) {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(ClientsText.relativeShortDay(visit.startsAt)).font(.brandHeading(15.2)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                        Text(DateText.time(visit.startsAt)).font(Theme.text(12)).monospacedDigit().foregroundStyle(Theme.inkSoft)
+                // When and where it stands on a line of their own, as on Home; then the pet beside its two lines.
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 6) {
+                        (Text(ClientsText.relativeShortDay(visit.startsAt)).font(.brandHeading(15.2)).foregroundColor(Theme.inkStrong)
+                         + Text(" · " + DateText.time(visit.startsAt)).font(Theme.text(12)).foregroundColor(Theme.inkSoft))
+                            .monospacedDigit().lineLimit(1)
+                        Spacer(minLength: 8)
+                        if visit.onlineBooking == true { Chip(text: L("Online"), tone: .online, icon: "globe") }
+                        StatusChip(text: ClientsText.visitStatus(visit.status), state: ProviderState.appointment(visit.status))
                     }
-                    .frame(width: 64, alignment: .leading)
-                    PetAvatar(name: visit.petName, species: visit.petSpecies, photoURL: visit.petPhotoUrl, size: 40)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(visit.petName ?? "—").font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                        Text("\(visit.serviceLabel ?? "—") · \(visit.assignedMember?.name?.nonEmpty ?? L("Nobody assigned"))").font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
-                        // On a phone the pills go under the visit.
-                        FlowLayout(spacing: 4) {
-                            StatusChip(text: ClientsText.visitStatus(visit.status), state: ProviderState.appointment(visit.status))
-                            if visit.onlineBooking == true { Chip(text: L("Online"), tone: .online, icon: "globe") }
+                    HStack(spacing: 12) {
+                        PetAvatar(name: visit.petName, species: visit.petSpecies, photoURL: visit.petPhotoUrl, size: 40)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(visit.petName ?? "—").font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
+                            Text("\(visit.serviceLabel ?? "—") · \(visit.assignedMember?.name?.nonEmpty ?? L("Nobody assigned"))").font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
                         }
-                        .padding(.top, 4)
+                        Spacer(minLength: 8)
+                        Glyph("chevron-right", size: 16).foregroundStyle(Theme.inkSoft)
                     }
-                    Spacer(minLength: 8)
-                    Glyph("chevron-right", size: 16).foregroundStyle(Theme.inkSoft)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
@@ -676,7 +676,7 @@ private struct ClientsHomeTile<Action: View, Content: View, Below: View>: View {
             if Below.self != EmptyView.self {
                 VStack(alignment: .leading, spacing: 0) {
                     StitchedDivider().padding(.bottom, 12)
-                    below().padding(.leading, 48)
+                    below()
                 }
             }
         }

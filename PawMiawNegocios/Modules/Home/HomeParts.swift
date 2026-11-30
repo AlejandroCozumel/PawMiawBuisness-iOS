@@ -4,8 +4,7 @@
 //
 //  Home's own arrangements of the kit's parts: a section of the board that
 //  folds and remembers it (web `HomeStrip`, over the kit's `BoardStrip`), its
-//  "Ver todo" line, a plain disc, the day keys, and ‹ Hoy › (the kit's
-//  `DayStepper` with Home's wash away from today).
+//  "Ver todo" line, a plain disc and the day keys.
 //
 
 import SwiftUI

@@ -496,7 +496,6 @@ struct BillingScreen: View {
                         .font(Theme.text(14, weight: .bold))
                         .foregroundStyle(Theme.blue)
                         .frame(height: 40)
-                        .padding(.leading, 52)
                     } else {
                         PMButton(L("Switch to it"), systemImage: "repeat", variant: .outline, size: .compact, isWorking: switching == entry.clinicId) {
                             leaveTeamEditor {
@@ -505,7 +504,6 @@ struct BillingScreen: View {
                             }
                         }
                         .disabled(switching != nil)
-                        .padding(.leading, 52)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -540,7 +538,7 @@ struct BillingScreen: View {
                 }
                 Spacer(minLength: 0)
             }
-            if Action.self != EmptyView.self { action().padding(.leading, 44) }
+            if Action.self != EmptyView.self { action() }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)

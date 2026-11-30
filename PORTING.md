@@ -117,11 +117,17 @@ its own button. What an older server leaves out is as before. `RecordsAccess.wor
 page, and `Workspace.onlyOwnCare` is for what the care role isn't asked about. **Only someone with
 `clients.assign_anyone` can be told the business has no clients**: anyone else may just have none of their own.
 
-### Home's rows on a phone
+### Cards and rows with a photo
 
-`EdgeRow` and `EdgeRowBody` (`Design/Components.swift`): the time on its own line, the photo beside
-only its two lines, and the chips and buttons from the left edge. Buttons under an `EmptyState` go in
-a `FlowLayout(centered: true)`.
+**A photo never takes a column of its own down the card** (the owner's rule, 30 Nov 2026). On a phone
+it stands beside the name and one or two lines of details, and nothing else. Everything below (chips,
+notes, facts, addresses, totals, buttons) starts at the card's left edge: never a
+`.padding(.leading, 52)` to line it up with the name. The same goes for a person's photo, a product's
+picture and a round icon. A row with a time or a date has it on a line of its own, with the state at
+the right. On an iPad a row may keep real columns.
+
+Home's rows are `EdgeRow` and `EdgeRowBody` (`Design/Components.swift`). Buttons under an `EmptyState`
+go in a `FlowLayout(centered: true)`.
 
 ### Moving between days
 
@@ -140,10 +146,29 @@ times and Finance's day closes. A new one follows it:
   error as that day, or the page goes back to the one shown: never faded for good, and never one
   day's data under another's date.
 
-Home's days are a week (`WeekStrip`, `Design/WeekStrip.swift`), counted from today: the arrows or a
-swipe turn it and leave the chosen day alone. Its dots (`DayMarks`, `GET /provider-day-marks`) are
-blue for visits and mango for stays arriving or leaving, by the rules of each day's own page. Without
-an answer there are no dots. Its days are plain calendar days (`WeekDays`): no time zone.
+### The week
+
+Every page that moves between days has the same week (`Design/WeekStrip.swift`; the owner's rule,
+30 Nov 2026): **always in sight in its own card (`WeekCard`), except on Home**, where the header's
+calendar button (`WeekButton`) shows and hides it, and it starts hidden. No page has its own arrows,
+date pill or "Hoy". (A hospital stay's sheet lists that stay's days; filters and form dates are
+something else.)
+
+- A day is chosen with a tap. The month opens a calendar to go straight to any day. Weeks count from
+  today. The arrows or a swipe turn the week and leave the chosen day alone, except where the page
+  shows several days (`turnsDay`): there they move it too.
+- `first` and `last` are the days that can be chosen: the server's or the role's limits. Where no day
+  ahead can be opened, the week ends today (`endsToday`: Finance's day closes).
+- `wholeWeek` marks the seven days: the Agenda's week view, whose grid is exactly those days. A tap on
+  one of them opens it in the day view. The stays board starts the day before the chosen one.
+- Dots (`DayMarks`, `GET /provider-day-marks`): blue for visits, mango for stays arriving or leaving,
+  and only what the page shows (`dots`). None on Domicilio (they count every visit), a request's free
+  times (it may be another location's), the day's care or the day closes. Without an answer there are
+  none. Days are plain calendar days (`WeekDays`): no time zone.
+- On Home the week is inside the header that changes with the day, so Home uses
+  `glidesBetweenDaysInParts` and only the parts that say `movesWithDay()` move. The week and its
+  button (the header's `drawer` and `tool`) stay still, and answer while a day is being read. Other
+  days have "Back to today", for when the week is hidden.
 
 ### The iPad's sidebar
 

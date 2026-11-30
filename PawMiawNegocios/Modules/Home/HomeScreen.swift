@@ -173,6 +173,9 @@ private struct HomeContent: View {
     /// The one on screen (nil: today), which stays there until the day asked for has been read.
     @State private var shownDay: String?
     @StateObject private var marks = DayMarks()
+    /// The week is put away until it is asked for (owner, 30 Nov 2026), each time Home opens.
+    @State private var weekOpen = false
+    @State private var shownWeek: String?
 
     /// Booking takes creating visits and seeing clients.
     private var canBook: Bool { workspace.canAll(.appointmentsCreate, .clientsView) }
@@ -277,21 +280,22 @@ private struct HomeContent: View {
             if let today = model.today {
                 let date = today.date ?? ""
                 let asked = otherDay ?? date
-                VStack(alignment: .leading, spacing: 16) {
-                    // The week, still while the day under it moves.
-                    if workspace.can(.appointmentsView), !date.isEmpty {
-                        WeekStrip(day: asked, today: date, marks: marks) { otherDay = $0 == date ? nil : $0 }
+                let week = workspace.can(.appointmentsView) && !date.isEmpty
+                    ? HomeWeek(day: asked, today: date, marks: marks, open: $weekOpen, shownWeek: $shownWeek) { otherDay = $0 == date ? nil : $0 }
+                    : nil
+                Group {
+                    if let shownDay, !date.isEmpty, shownDay != date {
+                        HomeDayView(date: shownDay, asked: asked, today: date, model: dayModel, week: week, retry: { Task { await loadDay(shownDay) } },
+                                    onToday: { otherDay = nil },
+                                    onNewAppointment: canBook ? { actions.newAppointment(day: shownDay) } : nil)
+                    } else {
+                        HomeBoard(today: today, model: model, week: week, open: { actions.route = $0 })
                     }
-                    Group {
-                        if let shownDay, !date.isEmpty, shownDay != date {
-                            HomeDayView(date: shownDay, asked: asked, today: date, model: dayModel, retry: { Task { await loadDay(shownDay) } },
-                                        onNewAppointment: canBook ? { actions.newAppointment(day: shownDay) } : nil)
-                        } else {
-                            HomeBoard(today: today, model: model, open: { actions.route = $0 })
-                        }
-                    }
-                    .glidesBetweenDays(shown: shownDay ?? date, asked: asked)
                 }
+                // The week in the header stays still while the day moves around it.
+                .glidesBetweenDaysInParts(shown: shownDay ?? date, asked: asked)
+                // Opened again, it is the chosen day's week.
+                .onChange(of: weekOpen) { _, open in if open { shownWeek = nil } }
             } else if let error = model.error {
                 ErrorState(message: error) { await model.load(workspace) }
             } else {
@@ -303,6 +307,23 @@ private struct HomeContent: View {
                     .id(workspace.current?.clinicId)
             }
         }
+    }
+}
+
+/// The week in Home's header, today's and any other day's alike: its button and, once open, the days.
+struct HomeWeek {
+    let day: String
+    let today: String
+    let marks: DayMarks
+    let open: Binding<Bool>
+    let shownWeek: Binding<String?>
+    let choose: (String) -> Void
+
+    @MainActor var button: AnyView { AnyView(WeekButton(open: open, away: day != today)) }
+
+    @MainActor var strip: AnyView? {
+        open.wrappedValue ? AnyView(WeekStrip(day: day, today: today, marks: marks, shownWeek: shownWeek,
+                                               first: WeekDays.shift(today, -366), last: WeekDays.shift(today, 366), choose: choose)) : nil
     }
 }
 

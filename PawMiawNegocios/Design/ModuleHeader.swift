@@ -93,6 +93,11 @@ struct ModuleHeader<Actions: View, Footer: View>: View {
     /// Badges beside the title (a client's status, a record's state, a patient's triage): wraps
     /// under the title on a phone.
     var titleAccessory: AnyView? = nil
+    /// A round button beside the fold's (Home's "choose a day").
+    var tool: AnyView? = nil
+    /// What the tool opens, right under the title, folded or not: it stays where it is whatever
+    /// the rest of the header says (Home's week).
+    var drawer: AnyView? = nil
     var stats: [ModuleStat] = []
     /// `row`: the actions get a line of their own under the title (a page with many).
     var actionsOnRow: Bool = false
@@ -141,34 +146,44 @@ struct ModuleHeader<Actions: View, Footer: View>: View {
             VStack(alignment: .leading, spacing: 10) {
                 if wide {
                     HStack(alignment: .center, spacing: 16) {
-                        lead(size: 56)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(alignment: .center, spacing: 10) {
-                                Text(title).font(.brandHeading(24, relativeTo: .title2)).foregroundStyle(Theme.inkStrong).lineLimit(2)
-                                if let titleAccessory { titleAccessory }
-                            }
-                            if let subtitle = subtitle?.nonEmpty {
-                                Text(subtitle).font(.brandText(14, weight: .medium)).foregroundStyle(Theme.inkSoft)
+                        HStack(alignment: .center, spacing: 16) {
+                            lead(size: 56)
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(alignment: .center, spacing: 10) {
+                                    Text(title).font(.brandHeading(24, relativeTo: .title2)).foregroundStyle(Theme.inkStrong).lineLimit(2)
+                                    if let titleAccessory { titleAccessory }
+                                }
+                                if let subtitle = subtitle?.nonEmpty {
+                                    Text(subtitle).font(.brandText(14, weight: .medium)).foregroundStyle(Theme.inkSoft)
+                                }
                             }
                         }
+                        .movesWithDay()
                         Spacer(minLength: 12)
                         if !actionsOnRow { actionRow(scrolls: false) }
-                        toggleButton
+                        buttons
                     }
+                    if let drawer { drawer.transition(.opacity) }
                 } else {
                     HStack(alignment: .center, spacing: 12) {
-                        lead(size: 36)
-                        Text(title).font(.brandHeading(20, relativeTo: .title2)).foregroundStyle(Theme.inkStrong).lineLimit(1)
+                        HStack(alignment: .center, spacing: 12) {
+                            lead(size: 36)
+                            Text(title).font(.brandHeading(20, relativeTo: .title2)).foregroundStyle(Theme.inkStrong).lineLimit(1)
+                        }
+                        .movesWithDay()
                         Spacer(minLength: 8)
-                        toggleButton
+                        buttons
                     }
+                    if let drawer { drawer.padding(.horizontal, -6).transition(.opacity) }
                     if let titleAccessory {
                         FlowLayout(spacing: 6) { titleAccessory }
                             .padding(.top, -4)
+                            .movesWithDay()
                     }
                     if let subtitle = subtitle?.nonEmpty {
                         Text(subtitle).font(.brandText(13, weight: .medium)).foregroundStyle(Theme.inkSoft).lineLimit(1)
                             .padding(.top, -4)
+                            .movesWithDay()
                     }
                     if !actionsOnRow, Actions.self != EmptyView.self { actionRow(scrolls: true).padding(.horizontal, -16) }
                 }
@@ -187,7 +202,7 @@ struct ModuleHeader<Actions: View, Footer: View>: View {
 
             if !stats.isEmpty {
                 Rectangle().fill(Theme.borderSoft).frame(height: 1)
-                statGrid
+                statGrid.movesWithDay()
             }
         }
     }
@@ -226,9 +241,18 @@ struct ModuleHeader<Actions: View, Footer: View>: View {
                     .padding(.horizontal, 16)
             }
             .environment(\.headerButtons, true)
+            .movesWithDay()
         } else {
             HStack(spacing: 8) { actions() }
                 .environment(\.headerButtons, true)
+                .movesWithDay()
+        }
+    }
+
+    private var buttons: some View {
+        HStack(spacing: 8) {
+            if let tool { tool }
+            toggleButton
         }
     }
 
@@ -282,15 +306,18 @@ struct ModuleHeader<Actions: View, Footer: View>: View {
                     }
                 }
                 .buttonStyle(.plain)
+                .movesWithDay()
                 Spacer(minLength: 8)
                 if wide { actionRow(scrolls: false) }
-                toggleButton
+                buttons
             }
+            if let drawer { drawer.padding(.horizontal, wide ? 0 : -6).transition(.opacity) }
             if !stats.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) { ForEach(stats) { StatChip(stat: $0) } }
                         .padding(.horizontal, 16)
                 }
+                .movesWithDay()
                 .padding(.horizontal, -16)
             }
             if !wide, Actions.self != EmptyView.self { actionRow(scrolls: true).padding(.horizontal, -16) }
@@ -305,14 +332,14 @@ struct ModuleHeader<Actions: View, Footer: View>: View {
 }
 
 extension ModuleHeader where Footer == EmptyView {
-    init(icon: String, title: String, subtitle: String? = nil, accent: Color = Theme.blue, media: AnyView? = nil, titleAccessory: AnyView? = nil, stats: [ModuleStat] = [], actionsOnRow: Bool = false, storageKey: String? = nil, @ViewBuilder actions: @escaping () -> Actions) {
-        self.init(icon: icon, title: title, subtitle: subtitle, accent: accent, media: media, titleAccessory: titleAccessory, stats: stats, actionsOnRow: actionsOnRow, storageKey: storageKey, actions: actions, footer: { EmptyView() })
+    init(icon: String, title: String, subtitle: String? = nil, accent: Color = Theme.blue, media: AnyView? = nil, titleAccessory: AnyView? = nil, tool: AnyView? = nil, drawer: AnyView? = nil, stats: [ModuleStat] = [], actionsOnRow: Bool = false, storageKey: String? = nil, @ViewBuilder actions: @escaping () -> Actions) {
+        self.init(icon: icon, title: title, subtitle: subtitle, accent: accent, media: media, titleAccessory: titleAccessory, tool: tool, drawer: drawer, stats: stats, actionsOnRow: actionsOnRow, storageKey: storageKey, actions: actions, footer: { EmptyView() })
     }
 }
 
 extension ModuleHeader where Actions == EmptyView, Footer == EmptyView {
-    init(icon: String, title: String, subtitle: String? = nil, accent: Color = Theme.blue, media: AnyView? = nil, titleAccessory: AnyView? = nil, stats: [ModuleStat] = [], storageKey: String? = nil) {
-        self.init(icon: icon, title: title, subtitle: subtitle, accent: accent, media: media, titleAccessory: titleAccessory, stats: stats, actionsOnRow: false, storageKey: storageKey, actions: { EmptyView() }, footer: { EmptyView() })
+    init(icon: String, title: String, subtitle: String? = nil, accent: Color = Theme.blue, media: AnyView? = nil, titleAccessory: AnyView? = nil, tool: AnyView? = nil, drawer: AnyView? = nil, stats: [ModuleStat] = [], storageKey: String? = nil) {
+        self.init(icon: icon, title: title, subtitle: subtitle, accent: accent, media: media, titleAccessory: titleAccessory, tool: tool, drawer: drawer, stats: stats, actionsOnRow: false, storageKey: storageKey, actions: { EmptyView() }, footer: { EmptyView() })
     }
 }
 

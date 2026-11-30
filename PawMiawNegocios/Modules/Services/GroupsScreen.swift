@@ -265,27 +265,29 @@ struct SvcTodaySessionCard: View {
 
     private func card(_ session: SvcSessionDetail) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 12) {
-                Glyph(session.serviceCategory == "trainer" ? "graduation-cap" : "dog", size: 20)
-                    .foregroundStyle(Theme.inkStrong)
-                    .frame(width: 44, height: 44)
-                    .background(Theme.wash(Theme.lime, 35), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(session.serviceLabel).font(.brandHeading(18)).foregroundStyle(Theme.inkStrong)
-                    Text("\(DateText.time(session.startsAt)) – \(DateText.time(session.endsAt))" + (session.assignedMember?.name.map { " · \($0)" } ?? ""))
-                        .font(Theme.text(14)).monospacedDigit().foregroundStyle(Theme.inkSoft)
-                    FlowLayout(spacing: 12) {
-                        if session.isPickup { meta("house", LF("Picked up at home · %d stops", session.staying.count)) }
-                        else if let point = session.meetingPoint?.nonEmpty { meta("map-pin", point) }
-                        meta("users-round", session.placesText)
-                        if let waiting = session.waitlistCount, waiting > 0 { meta("hourglass", LF("%d waiting", waiting)) }
-                        if !session.active { Text(L("Session · Cancelled")).foregroundStyle(Theme.destructive) }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .center, spacing: 12) {
+                    Glyph(session.serviceCategory == "trainer" ? "graduation-cap" : "dog", size: 20)
+                        .foregroundStyle(Theme.inkStrong)
+                        .frame(width: 44, height: 44)
+                        .background(Theme.wash(Theme.lime, 35), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(session.serviceLabel).font(.brandHeading(18)).foregroundStyle(Theme.inkStrong)
+                        Text("\(DateText.time(session.startsAt)) – \(DateText.time(session.endsAt))")
+                            .font(Theme.text(14)).monospacedDigit().foregroundStyle(Theme.inkSoft)
                     }
-                    .font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft)
-                    .padding(.top, 2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    PMButton(L("Details"), systemImage: "chevron-right", variant: .outline, size: .header) { push(.session(session.id)) }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                PMButton(L("Details"), systemImage: "chevron-right", variant: .outline, size: .header) { push(.session(session.id)) }
+                FlowLayout(spacing: 12) {
+                    if let leader = session.assignedMember?.name { meta("user-round", leader) }
+                    if session.isPickup { meta("house", LF("Picked up at home · %d stops", session.staying.count)) }
+                    else if let point = session.meetingPoint?.nonEmpty { meta("map-pin", point) }
+                    meta("users-round", session.placesText)
+                    if let waiting = session.waitlistCount, waiting > 0 { meta("hourglass", LF("%d waiting", waiting)) }
+                    if !session.active { Text(L("Session · Cancelled")).foregroundStyle(Theme.destructive) }
+                }
+                .font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft)
             }
             .padding(16)
             RowDivider()

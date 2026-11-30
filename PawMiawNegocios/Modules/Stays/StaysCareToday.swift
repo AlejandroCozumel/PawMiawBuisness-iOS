@@ -31,7 +31,7 @@ struct StaysCareTodayView: View {
     /// Where `board` is of: another place's is never left under this one's name.
     @State private var place: String?
 
-    /// The day chosen, which the arrows count from; the board's stays on screen until it is read.
+    /// The day chosen; the board's stays on screen until it is read.
     private var askedDay: String? { day ?? todayKey ?? board?.dayKey }
     private var tasks: [StaysCareTask] { (board?.pets ?? []).flatMap { $0.tasks ?? [] } }
 
@@ -70,16 +70,8 @@ struct StaysCareTodayView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                IconCircleButton(systemImage: "chevron-left", label: L("Previous day"), tint: Theme.blue) { if let askedDay { day = StaysDay.add(askedDay, -1) } }
-                Text(askedDay.map { StaysDay.long($0) } ?? "…")
-                    .font(.brandHeading(20)).foregroundStyle(Theme.inkStrong)
-                    .lineLimit(1).minimumScaleFactor(0.8)
-                    .frame(minWidth: 176)
-                IconCircleButton(systemImage: "chevron-right", label: L("Next day"), tint: Theme.blue) { if let askedDay { day = StaysDay.add(askedDay, 1) } }
-                if day != nil { PMButton(L("Today"), variant: .outline, size: .compact) { day = nil } }
-                Spacer(minLength: 0)
-            }
+            let today = todayKey ?? StaysDay.today()
+            WeekCard(day: askedDay ?? today, today: today) { day = $0 == today ? nil : $0 }
             if !tasks.isEmpty {
                 let done = tasks.filter { $0.status != "pending" }.count
                 let skipped = tasks.filter { $0.status == "skipped" }.count

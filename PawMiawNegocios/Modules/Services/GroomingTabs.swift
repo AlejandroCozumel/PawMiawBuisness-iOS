@@ -149,7 +149,6 @@ private struct SvcGroomPetRowView: View {
                     Text([row.pet.species.map { ClientsText.species($0) }, row.pet.breed].compactMap { $0?.nonEmpty }.joined(separator: " · "))
                         .font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
                     Text(row.client.name).font(Theme.text(14)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                    SvcHandlingChips(tags: row.handlingTags ?? []).padding(.top, 2)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if let onBook {
@@ -157,6 +156,7 @@ private struct SvcGroomPetRowView: View {
                 }
                 Glyph("chevron-right", size: 16).foregroundStyle(Theme.inkSoft).frame(width: 32, height: 32)
             }
+            SvcHandlingChips(tags: row.handlingTags ?? [])
             HStack(alignment: .top, spacing: 16) {
                 fact(L("Last groom")) {
                     if let last = row.lastGroomAt {
@@ -182,7 +182,6 @@ private struct SvcGroomPetRowView: View {
                 }
                 fact(L("Due")) { SvcDueCell(nextBookedAt: row.nextBookedAt, nextGroomDueAt: row.nextGroomDueAt) }
             }
-            .padding(.leading, 52)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -752,20 +751,21 @@ struct SvcGroomDueTab: View {
                     }
                     FlowLayout(spacing: 6) {
                         Text(SvcTime.dueWords(days)).fontWeight(.bold).foregroundStyle(item.bucket == "overdue" ? Theme.destructive : Theme.inkStrong)
-                        Text("·")
-                        Text(SvcTime.day(item.dueAt))
-                        Text("·")
-                        Button { push(.client(item.client.id)) } label: { Text(item.client.name).foregroundStyle(Theme.inkSoft) }.buttonStyle(.plain)
-                        if let last = item.lastVisitAt {
-                            Text("·")
-                            Text(LF("last visit %@", SvcTime.day(last)))
-                        }
+                        // The dot goes with what follows it, so a line never ends in one.
+                        Text("· " + SvcTime.day(item.dueAt))
                     }
                     .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-                    chips(item)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            FlowLayout(spacing: 6) {
+                Button { push(.client(item.client.id)) } label: { Text(item.client.name).foregroundStyle(Theme.inkSoft) }.buttonStyle(.plain)
+                if let last = item.lastVisitAt {
+                    Text("· " + LF("last visit %@", SvcTime.day(last)))
+                }
+            }
+            .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+            chips(item)
             FlowLayout(spacing: 8) {
                 if canRemind && item.client.phone?.nonEmpty != nil {
                     PMButton(L("WhatsApp"), systemImage: "message-circle", variant: .outline, size: .header, isWorking: reminding == item.key + "whatsapp") { Task { await remind(item, "whatsapp") } }
@@ -782,7 +782,6 @@ struct SvcGroomDueTab: View {
                     }
                 }
             }
-            .padding(.leading, 60)
         }
         .padding(.vertical, 12)
         .padding(.leading, 20)

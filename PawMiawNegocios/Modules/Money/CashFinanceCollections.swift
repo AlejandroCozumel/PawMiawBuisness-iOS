@@ -194,21 +194,22 @@ struct CashCollectionRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Button { onOpen(false) } label: {
-                HStack(alignment: .top, spacing: 12) {
-                    Avatar(name: item.name, imageURL: item.photoUrl, size: 44, tint: Theme.pink)
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text(item.walkIn == true ? L("Walk-in sales") : item.name).font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                            if item.onPawMiaw == true {
-                                Glyph("smartphone", size: 14).foregroundStyle(Theme.inkSoft).accessibilityLabel(L("On PawMiaw"))
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .center, spacing: 12) {
+                        Avatar(name: item.name, imageURL: item.photoUrl, size: 44, tint: Theme.pink)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Text(item.walkIn == true ? L("Walk-in sales") : item.name).font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
+                                if item.onPawMiaw == true {
+                                    Glyph("smartphone", size: 14).foregroundStyle(Theme.inkSoft).accessibilityLabel(L("On PawMiaw"))
+                                }
                             }
+                            Text(([(item.petNames ?? []).isEmpty ? nil : (item.petNames ?? []).joined(separator: ", "), LP(item.documents, "%d open bill", "%d open bills")] as [String?]).compactMap { $0 }.joined(separator: " · "))
+                                .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
                         }
-                        Text(([(item.petNames ?? []).isEmpty ? nil : (item.petNames ?? []).joined(separator: ", "), LP(item.documents, "%d open bill", "%d open bills")] as [String?]).compactMap { $0 }.joined(separator: " · "))
-                            .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-                        FlowLayout(spacing: 6) { chips }
-                            .padding(.top, 4)
+                        Spacer(minLength: 0)
                     }
-                    Spacer(minLength: 0)
+                    FlowLayout(spacing: 6) { chips }
                 }
                 .contentShape(Rectangle())
             }

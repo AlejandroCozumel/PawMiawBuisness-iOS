@@ -118,8 +118,6 @@
 "No pets yet" = "Sin mascotas aún";
 "No pets staying in" = "No hay mascotas hospedadas";
 "Once a pet is checked in, its care plan turns into the day’s tasks here." = "Cuando una mascota llega, su plan de cuidado se convierte aquí en las tareas del día.";
-"Previous day" = "Día anterior";
-"Next day" = "Día siguiente";
 "Today" = "Hoy";
 "%d of %d done" = "%d de %d hechas";
 "Day stay" = "Estancia de día";

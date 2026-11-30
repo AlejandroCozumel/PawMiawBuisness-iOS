@@ -153,11 +153,6 @@ enum SvcTime {
         return DateText.dayKey(date.addingTimeInterval(Double(days) * 86_400))
     }
 
-    static func daysBetween(_ from: String, _ to: String) -> Int {
-        guard let a = DateText.parse(from), let b = DateText.parse(to) else { return 0 }
-        return Int((b.timeIntervalSince(a) / 86_400).rounded())
-    }
-
     /// "Due today", "3 days overdue", "Due in 5 days".
     static func dueWords(_ days: Int) -> String {
         switch days {

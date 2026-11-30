@@ -194,7 +194,8 @@ struct DueScreen: View {
         let days = item.days ?? ClientsText.daysUntil(item.dueAt)
         let busy = working == item.key
         return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
+            // The photo beside its two lines and nothing else: the rest starts at the edge (PORTING.md).
+            HStack(alignment: .center, spacing: 12) {
                 // The pet's photo and name open its chart.
                 RouteLink(ProviderRoute.clientPet(clientId: item.client.id, petId: item.pet.id)) {
                     PetAvatar(name: item.pet.name, species: item.pet.species, photoURL: item.pet.photoUrl, size: 48)
@@ -208,8 +209,7 @@ struct DueScreen: View {
                         .buttonStyle(.plain)
                         Chip(text: item.reason == "grooming" || item.title?.nonEmpty == nil ? reasonLabel(item.reason) : ClientsText.followUpTitle(item.title), tone: .custom(reasonTone(item.reason)), icon: reasonIcon(item.reason), percent: 26, ink: Theme.inkStrong)
                     }
-                    meta(item, days: days)
-                    chips(item)
+                    when(item, days: days)
                 }
                 Spacer(minLength: 0)
                 // Calling the family from the row (iOS keeps it; the web's row has none).
@@ -217,8 +217,9 @@ struct DueScreen: View {
                     IconCircleButton(systemImage: "phone", label: L("Call")) { openURL(tel) }
                 }
             }
+            who(item)
+            chips(item)
             actions(item, busy: busy)
-                .padding(.leading, 60)
         }
         .padding(.leading, 20)
         .padding(.trailing, 16)
@@ -228,21 +229,25 @@ struct DueScreen: View {
         .overlay(alignment: .leading) { Rectangle().fill(tone).frame(width: 6) }
     }
 
-    /// "3 days overdue · 4 nov · Carmen Vázquez · last visit 2 oct".
-    private func meta(_ item: ClientsDueItem, days: Int) -> some View {
+    /// "3 days overdue · 4 nov".
+    private func when(_ item: ClientsDueItem, days: Int) -> some View {
         FlowLayout(spacing: 6, lineSpacing: 2) {
             Text(ClientsText.dueWords(days)).font(Theme.text(12, weight: .bold))
                 .foregroundStyle(item.bucket == "overdue" ? Theme.destructive : Theme.inkStrong)
-            Text("·").font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-            Text(ClientsText.shortDay(item.dueAt)).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-            Text("·").font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+            // The dot goes with what follows it, so a line never ends in one.
+            Text("· " + ClientsText.shortDay(item.dueAt)).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+        }
+    }
+
+    /// "Carmen Vázquez · last visit 2 oct".
+    private func who(_ item: ClientsDueItem) -> some View {
+        FlowLayout(spacing: 6, lineSpacing: 2) {
             RouteLink(ProviderRoute.client(item.client.id)) {
                 Text(item.client.name).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
             }
             .buttonStyle(.plain)
             if let last = item.lastVisitAt {
-                Text("·").font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-                Text(LF("last visit %@", ClientsText.shortDay(last))).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                Text("· " + LF("last visit %@", ClientsText.shortDay(last))).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
             }
         }
     }

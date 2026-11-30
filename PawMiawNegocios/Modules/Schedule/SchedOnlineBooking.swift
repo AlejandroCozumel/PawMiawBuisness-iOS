@@ -411,17 +411,9 @@ struct SchedFreeTimePicker: View {
     var body: some View {
         FormField(label: L("Free times"), key: "startsAt", form: form) {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .bottom, spacing: 6) {
-                    IconCircleButton(systemImage: "chevron-left", label: L("Previous day"), tint: Theme.blue) {
-                        choose(SchedDay.addDays(day, -1))
-                    }
-                    .disabled(day <= today)
-                    .opacity(day <= today ? 0.4 : 1)
-                    .padding(.bottom, 6)
-                    DayField(label: L("Day"), day: Binding(get: { day }, set: { choose($0) }), min: today)
-                    IconCircleButton(systemImage: "chevron-right", label: L("Next day"), tint: Theme.blue) { choose(SchedDay.addDays(day, 1)) }
-                        .padding(.bottom, 6)
-                }
+                // No dots: the request may be another location's.
+                WeekCard(day: day, today: today, first: today, framed: false) { choose($0) }
+                    .padding(.horizontal, -6)
                 if canChooseMember && !people.isEmpty {
                     MenuField(label: L("With"), options: [(nil, L("Whoever is free"))] + people.map { (Optional($0.id), $0.label) }, selection: Binding(get: { memberId }, set: { memberId = $0; value = nil }))
                 }

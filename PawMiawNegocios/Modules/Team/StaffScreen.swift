@@ -366,7 +366,6 @@ struct StaffScreen: View {
                         .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
                 }
             }
-            .padding(.leading, 52)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Circle().fill(tone).frame(width: 6, height: 6)
@@ -384,7 +383,6 @@ struct StaffScreen: View {
                     Text(LF("Invited by %@", inviter)).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
                 }
             }
-            .padding(.leading, 52)
             HStack(spacing: 6) {
                 if canInvite {
                     PMButton(L("Send again"), systemImage: "send", variant: .outline, size: .compact, isWorking: busyId == invitation.id) { sendAgain(item) }
@@ -402,7 +400,6 @@ struct StaffScreen: View {
                 }
                 .accessibilityLabel(LF("More for %@", item.shownName))
             }
-            .padding(.leading, 52)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
@@ -594,7 +591,6 @@ struct TeamMemberRow: View {
                     .foregroundStyle(member.hasCustomAccess ? Theme.inkStrong : Theme.inkSoft)
                     .lineLimit(1)
             }
-            .padding(.leading, 52)
             VStack(alignment: .leading, spacing: 2) {
                 Text(suspended ? L("Not booked while suspended") : (member.takesVisits ? (member.atOnce > 1 ? LF("%d pets at once", member.atOnce) : L("One pet at a time")) : L("Doesn’t take visits")))
                     .font(Theme.text(14, weight: member.takesVisits && !suspended ? .semibold : .regular))
@@ -604,12 +600,10 @@ struct TeamMemberRow: View {
                         .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
                 }
             }
-            .padding(.leading, 52)
             VStack(alignment: .leading, spacing: 0) {
                 Text(member.isMe ? L("Now") : TeamText.lastActive(member.lastActiveAt)).font(Theme.text(14)).foregroundStyle(Theme.inkStrong).lineLimit(1)
                 Text(LF("Joined %@", TeamText.shortDate(member.createdAt))).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
             }
-            .padding(.leading, 52)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)

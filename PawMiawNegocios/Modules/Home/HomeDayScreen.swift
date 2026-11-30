@@ -60,7 +60,10 @@ struct HomeDayView: View {
     let asked: String
     let today: String
     @ObservedObject var model: HomeDayModel
+    var week: HomeWeek? = nil
     let retry: () -> Void
+    /// Back to today: the week may be put away.
+    let onToday: () -> Void
     /// Booked from another day's Home: that day. Nil when this person can't book.
     let onNewAppointment: (() -> Void)?
 
@@ -75,38 +78,39 @@ struct HomeDayView: View {
             if let day = model.day, day.date == date {
                 header(stats(day))
                 content(day)
+                    .opacity(model.loading && asked == date ? 0.8 : 1)
+                    .movesWithDay()
             } else {
                 header([])
-                if model.error != nil {
-                    EmptyState(systemImage: "triangle-alert", title: L("This day couldn’t be loaded"), message: L("Check the connection and try again."),
-                               actionTitle: L("Try again"), action: retry, accent: Theme.mango, panel: true)
-                } else {
-                    LoadingState()
+                Group {
+                    if model.error != nil {
+                        EmptyState(systemImage: "triangle-alert", title: L("This day couldn’t be loaded"), message: L("Check the connection and try again."),
+                                   actionTitle: L("Try again"), action: retry, accent: Theme.mango, panel: true)
+                    } else {
+                        LoadingState()
+                    }
                 }
+                .movesWithDay()
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .opacity(model.loading && asked == date && model.day != nil ? 0.8 : 1)
         .onChange(of: date) { _, _ in filter = .all }
     }
 
     // MARK: The header
 
-    @ViewBuilder
     private func header(_ stats: [ModuleStat]) -> some View {
         // "Mañana", or "Sáb 3 oct" (the whole date is cut off on a phone), over "Sábado, 3 de octubre".
         let name = HomeDayKey.name(date, today: today)
         let full = HomeDayKey.long(date)
         let icon = ahead ? "calendar-check-2" : "calendar-days"
         let accent = ahead ? Theme.lavender : Theme.butter
-        if ahead && onNewAppointment != nil {
-            ModuleHeader(icon: icon, title: name ?? HomeDayKey.short(date), subtitle: full, accent: accent, stats: stats, storageKey: "home-day") {
-                if let onNewAppointment {
-                    PMButton(L("New appointment"), systemImage: "calendar-plus", action: onNewAppointment)
-                }
+        return ModuleHeader(icon: icon, title: name ?? HomeDayKey.short(date), subtitle: full, accent: accent,
+                            tool: week?.button, drawer: week?.strip, stats: stats, storageKey: "home-day") {
+            PMButton(L("Back to today"), systemImage: "undo-2", variant: .outline, action: onToday)
+            if ahead, let onNewAppointment {
+                PMButton(L("New appointment"), systemImage: "calendar-plus", action: onNewAppointment)
             }
-        } else {
-            ModuleHeader(icon: icon, title: name ?? HomeDayKey.short(date), subtitle: full, accent: accent, stats: stats, storageKey: "home-day")
         }
     }
 

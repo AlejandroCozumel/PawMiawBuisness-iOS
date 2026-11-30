@@ -274,7 +274,6 @@ private struct HomeChecklistRow: View {
                             .accessibilityLabel(LF("Hide “%@”", HomeChecklistMeta.title(item.id)))
                     }
                 }
-                .padding(.leading, 48)
             }
         }
         .padding(12)
@@ -347,7 +346,6 @@ struct HomeRemindersCard: View {
                         IconCircleButton(systemImage: "x", label: LF("Hide “%@”", copy.title)) { hide(reminder.id) }
                             .disabled(busy == reminder.id)
                     }
-                    .padding(.leading, 52)
                 }
             }
         }

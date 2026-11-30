@@ -2,10 +2,15 @@
 //  WeekStrip.swift
 //  PawMiawNegocios
 //
-//  The days a page moves through, as a week (web `WeekStrip`): the month with its arrows
-//  and seven days under it, with a dot on the ones that hold something. A day is chosen
-//  with a tap; the arrows or a swipe turn the week and leave the chosen day alone. Weeks
-//  count from today: today and the next six, the seven before, and so on.
+//  The days a page moves through, as a week (web `WeekStrip`): the month with its arrows and
+//  seven days under it, with a dot on the ones that hold something. Every page that moves
+//  between days has it (owner, 30 Nov 2026): always there, in its own card (`WeekCard`),
+//  except on Home, where the header's button opens it (`WeekButton`).
+//
+//  A day is chosen with a tap, or any other from the month's calendar. The arrows or a swipe
+//  turn the week and leave the chosen day alone, unless the page shows several days at once
+//  (`turnsDay`): then they move it. Weeks count from today: today and the next six, the seven
+//  before, and so on; where no day ahead can be opened, they end today (`endsToday`).
 //
 
 import SwiftUI
@@ -70,12 +75,21 @@ enum WeekDays {
         return self.key(moved)
     }
 
-    /// The first day of the week `day` is in, counted from today (also before it).
-    static func start(of day: String, today: String) -> String {
-        guard let first = date(today), let date = date(day) else { return day }
+    /// The first day of the week `day` is in, counted from today (also before it), or up to it.
+    static func start(of day: String, today: String, endsToday: Bool = false) -> String {
+        let base = endsToday ? shift(today, -6) : today
+        guard let first = date(base), let date = date(day) else { return day }
         let days = calendar.dateComponents([.day], from: first, to: date).day ?? 0
-        return shift(today, Int((Double(days) / 7).rounded(.down)) * 7)
+        return shift(base, Int((Double(days) / 7).rounded(.down)) * 7)
     }
+
+    /// The days that can be chosen: ten years each way unless the page says otherwise.
+    static func limits(_ first: String?, _ last: String?, today: String) -> ClosedRange<String> {
+        let first = first ?? shift(today, -3_650), last = last ?? shift(today, 3_650)
+        return first...max(first, last)
+    }
+
+    static let zone = TimeZone(identifier: "UTC") ?? .gmt
 
     static func text(_ key: String, _ template: String) -> String {
         guard let date = date(key) else { return key }
@@ -97,21 +111,88 @@ enum WeekDays {
     }
 }
 
+enum WeekDots { case visits, stays }
+
+/// The week in its own card, always there: what a page that moves between days has over them.
+/// Already inside a box, it has no frame of its own (`framed: false`).
+struct WeekCard: View {
+    let day: String
+    let today: String
+    var dots: Set<WeekDots> = []
+    var first: String? = nil
+    var last: String? = nil
+    var endsToday = false
+    var turnsDay = false
+    var wholeWeek = false
+    var framed = true
+    let choose: (String) -> Void
+
+    @StateObject private var marks = DayMarks()
+    @State private var shownWeek: String?
+
+    var body: some View {
+        WeekStrip(day: day, today: today, marks: marks, shownWeek: $shownWeek, dots: dots, first: first, last: last,
+                  endsToday: endsToday, turnsDay: turnsDay, wholeWeek: wholeWeek, choose: choose)
+            .padding(.horizontal, framed ? 10 : 0)
+            .padding(.top, framed ? 6 : 0)
+            .padding(.bottom, framed ? 10 : 0)
+            .background(framed ? AnyShapeStyle(Theme.surface) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(framed ? Theme.borderSoft : .clear, lineWidth: 1))
+    }
+}
+
+/// The header's round button that opens and closes the week: blue while it is open, or while
+/// the day on screen isn't today (with the week closed, that is what says so).
+struct WeekButton: View {
+    @Binding var open: Bool
+    let away: Bool
+
+    var body: some View {
+        let on = open || away
+        Button {
+            withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.34)) { open.toggle() }
+        } label: {
+            Glyph("calendar-days", size: 16)
+                .foregroundStyle(on ? Theme.blue : Theme.inkSoft)
+                .frame(width: 36, height: 36)
+                .background(on ? AnyShapeStyle(Theme.wash(Theme.blue, 10)) : AnyShapeStyle(Theme.surface), in: Circle())
+                .overlay(Circle().strokeBorder(on ? Theme.blue : Theme.borderSoft, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(open ? L("Hide the week") : L("Choose another day"))
+    }
+}
+
 struct WeekStrip: View {
     /// The day chosen (`asked`, where a page reads it before showing it).
     let day: String
     let today: String
     @ObservedObject var marks: DayMarks
+    /// The first day of the week on show: the chosen day's until it is turned. The page's,
+    /// so the week is the same one when its header is drawn again.
+    @Binding var shownWeek: String?
+    /// What its dots say: only what the page shows.
+    var dots: Set<WeekDots> = [.visits, .stays]
+    /// The first and the last day that can be chosen.
+    var first: String? = nil
+    var last: String? = nil
+    var endsToday = false
+    /// The arrows move the chosen day with the week: the page shows several days.
+    var turnsDay = false
+    /// The page shows the whole week: all of it is marked, not one day.
+    var wholeWeek = false
     let choose: (String) -> Void
 
     @EnvironmentObject private var workspace: Workspace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The first day of the week on show: the chosen day's until it is turned.
-    @State private var shownWeek: String?
     @State private var forward = true
+    @State private var picking = false
 
-    private var start: String { shownWeek ?? WeekDays.start(of: day, today: today) }
-    private var away: Bool { day != today || start != today }
+    private var start: String { shownWeek ?? weekOf(day) }
+    private var away: Bool { start != weekOf(today) || (day != today && !wholeWeek) }
+    private var limits: ClosedRange<String> { WeekDays.limits(first, last, today: today) }
+
+    private func weekOf(_ day: String) -> String { WeekDays.start(of: day, today: today, endsToday: endsToday) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -124,13 +205,8 @@ struct WeekStrip: View {
             .frame(maxWidth: .infinity)
             .clipped()
         }
-        .padding(.horizontal, 10)
-        .padding(.top, 6)
-        .padding(.bottom, 10)
         .frame(maxWidth: .infinity)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
-        .contentShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        .contentShape(Rectangle())
         // A swipe sideways turns the week; the page's own scroll is left alone.
         .simultaneousGesture(
             DragGesture(minimumDistance: 24).onEnded { value in
@@ -140,41 +216,83 @@ struct WeekStrip: View {
             }
         )
         // Another day was chosen somewhere else (or the day turned): its week is the one on show.
-        .onChange(of: day) { _, new in show(WeekDays.start(of: new, today: today)) }
+        .onChange(of: day) { _, new in show(weekOf(new)) }
+        // Turned in the day view, then the page shows the whole week: the chosen day's, as its content.
+        .onChange(of: turnsDay) { _, turns in if turns { show(weekOf(day)) } }
         // Past midnight the weeks count from the new day.
-        .onChange(of: today) { _, new in shownWeek = WeekDays.start(of: day, today: new) }
+        .onChange(of: today) { _, new in shownWeek = WeekDays.start(of: day, today: new, endsToday: endsToday) }
         // Kept from the start, so a week never changes without turning.
         .onAppear { if shownWeek == nil { shownWeek = start } }
-        .task(id: "\(start)|\(workspace.scopeVersion)") { await marks.load(around: start, workspace) }
+        .task(id: "\(start)|\(workspace.scopeVersion)") { await readDots() }
         .onReceive(NotificationCenter.default.publisher(for: .pawMiawDataChanged)) { _ in
-            Task { await marks.load(around: start, workspace) }
+            Task { await readDots() }
         }
+    }
+
+    private func readDots() async {
+        if !dots.isEmpty { await marks.load(around: start, workspace) }
     }
 
     // MARK: The month and its arrows
 
     private var header: some View {
         HStack(spacing: 4) {
-            Text(WeekDays.months(ofWeek: start, today: today))
-                .font(.brandHeading(18, relativeTo: .headline)).foregroundStyle(Theme.inkStrong)
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .padding(.leading, 6)
-                .accessibilityAddTraits(.isHeader)
+            month
             Spacer(minLength: 8)
             if away {
                 PMButton(L("Today"), variant: .link, size: .slim) {
-                    show(today)
+                    show(weekOf(today))
                     if day != today { choose(today) }
                 }
                 .accessibilityHint(L("Back to today"))
             }
-            arrow("chevron-left", L("Previous week")) { move(-1) }
-            arrow("chevron-right", L("Next week")) { move(1) }
+            arrow("chevron-left", L("Previous week"), on: canMove(-1)) { move(-1) }
+            arrow("chevron-right", L("Next week"), on: canMove(1)) { move(1) }
         }
         .frame(minHeight: 44)
     }
 
-    private func arrow(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
+    /// The month opens the calendar, to go straight to any day.
+    private var month: some View {
+        let from = WeekDays.date(limits.lowerBound) ?? .distantPast, to = WeekDays.date(limits.upperBound) ?? .distantFuture
+        let chosen = Binding<Date>(
+            get: { min(max(WeekDays.date(day) ?? Date(), from), to) },
+            set: { date in
+                let key = WeekDays.key(date)
+                guard key != day, limits.contains(key) else { return }
+                picking = false
+                choose(key)
+            }
+        )
+        return Button { picking = true } label: {
+            HStack(spacing: 6) {
+                Text(WeekDays.months(ofWeek: start, today: today))
+                    .font(.brandHeading(18, relativeTo: .headline)).foregroundStyle(Theme.inkStrong)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                Glyph("chevron-down", size: 14).foregroundStyle(Theme.inkSoft)
+            }
+            .padding(.horizontal, 6)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityHint(L("Choose another day"))
+        .popover(isPresented: $picking) {
+            DatePicker("", selection: chosen, in: from...max(from, to), displayedComponents: .date)
+                .datePickerStyle(.graphical)
+                .labelsHidden()
+                .tint(Theme.blue)
+                .environment(\.timeZone, WeekDays.zone)
+                .environment(\.locale, .app)
+                .frame(width: 320)
+                .padding(12)
+                .presentationCompactAdaptation(.popover)
+                .presentationBackground(Theme.surface)
+        }
+    }
+
+    private func arrow(_ icon: String, _ label: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Glyph(icon, size: 16).foregroundStyle(Theme.blue)
                 .frame(width: 34, height: 34)
@@ -183,6 +301,8 @@ struct WeekStrip: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(!on)
+        .opacity(on ? 1 : 0.35)
         .accessibilityLabel(label)
     }
 
@@ -192,12 +312,18 @@ struct WeekStrip: View {
         HStack(spacing: 4) {
             ForEach(0..<7, id: \.self) { index in tile(WeekDays.shift(start, index)) }
         }
+        .background {
+            if wholeWeek, start == weekOf(day) {
+                RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.wash(Theme.blue, 10))
+            }
+        }
     }
 
     private func tile(_ key: String) -> some View {
         let mark = marks.byDay[key]
-        let visits = (mark?.visits ?? 0) > 0, stays = (mark?.stays ?? 0) > 0
-        let chosen = key == day, isToday = key == today
+        let visits = dots.contains(.visits) && (mark?.visits ?? 0) > 0, stays = dots.contains(.stays) && (mark?.stays ?? 0) > 0
+        let chosen = key == day && !wholeWeek, isToday = key == today
+        let can = limits.contains(key)
         let ink = chosen ? Theme.onBlue : (visits || stays || isToday ? Theme.inkStrong : Theme.inkSoft)
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         return Button { choose(key) } label: {
@@ -223,6 +349,8 @@ struct WeekStrip: View {
             .animation(.easeOut(duration: 0.2), value: chosen)
         }
         .buttonStyle(.plain)
+        .disabled(!can)
+        .opacity(can ? 1 : 0.35)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel((isToday ? "\(L("Today")), " : "") + WeekDays.text(key, "EEEEdMMMM"))
         .accessibilityValue(spoken(mark))
@@ -237,8 +365,8 @@ struct WeekStrip: View {
     private func spoken(_ mark: DayMark?) -> String {
         guard let mark else { return "" }
         var parts: [String] = []
-        if let visits = mark.visits { parts.append(visits == 0 ? L("No visits") : LP(visits, "%d visit", "%d visits")) }
-        if let stays = mark.stays, stays > 0 { parts.append(LP(stays, "%d stay arriving or leaving", "%d stays arriving or leaving")) }
+        if dots.contains(.visits), let visits = mark.visits { parts.append(visits == 0 ? L("No visits") : LP(visits, "%d visit", "%d visits")) }
+        if dots.contains(.stays), let stays = mark.stays, stays > 0 { parts.append(LP(stays, "%d stay arriving or leaving", "%d stays arriving or leaving")) }
         return parts.joined(separator: ", ")
     }
 
@@ -250,11 +378,20 @@ struct WeekStrip: View {
         return .asymmetric(insertion: .move(edge: comes).combined(with: .opacity), removal: .move(edge: goes).combined(with: .opacity))
     }
 
-    private func move(_ weeks: Int) {
+    /// Whether the week on that side holds a day that can be opened.
+    private func canMove(_ weeks: Int) -> Bool {
         let next = WeekDays.shift(start, weeks * 7)
-        // As far as each day can be opened (a year either way).
-        guard next >= WeekDays.shift(today, -371), next <= WeekDays.shift(today, 371) else { return }
-        show(next)
+        return WeekDays.shift(next, 6) >= limits.lowerBound && next <= limits.upperBound
+    }
+
+    private func move(_ weeks: Int) {
+        guard canMove(weeks) else { return }
+        if turnsDay {
+            // Its week follows the day (`onChange`).
+            choose(min(max(WeekDays.shift(day, weeks * 7), limits.lowerBound), limits.upperBound))
+        } else {
+            show(WeekDays.shift(start, weeks * 7))
+        }
     }
 
     private func show(_ week: String) {

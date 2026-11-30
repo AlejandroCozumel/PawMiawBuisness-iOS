@@ -524,8 +524,8 @@
 "%@, %d waiting" = "%1$@, %2$d en espera";
 "Back" = "Atrás";
 "Back to today" = "Volver a hoy";
-"Previous day" = "Día anterior";
-"Next day" = "Día siguiente";
+"Choose another day" = "Elegir otro día";
+"Hide the week" = "Ocultar la semana";
 "Remove" = "Quitar";
 "Save settings" = "Guardar ajustes";
 "Saved" = "Guardado";

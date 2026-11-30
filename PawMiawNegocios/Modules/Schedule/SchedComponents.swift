@@ -138,6 +138,90 @@ struct SchedVisitRow: View {
     private var asking: Bool { appointment.familyAsking }
 
     var body: some View {
+        Group {
+            if sizeClass == .regular { line } else { stack }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+
+    /// A phone, as on Home: the time and the state, the pet beside its two lines, then the rest from the edge.
+    private var stack: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            RouteLink(ProviderRoute.appointment(appointment.id)) {
+                // The state at the right; under the time when they don't fit.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        time
+                        Spacer(minLength: 0)
+                        HStack(spacing: 6) { SchedStatusPills(appointment: appointment) }.fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        time
+                        FlowLayout(spacing: 6, lineSpacing: 4) { SchedStatusPills(appointment: appointment) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            HStack(alignment: .center, spacing: 12) {
+                face
+                RouteLink(ProviderRoute.appointment(appointment.id)) {
+                    VStack(alignment: .leading, spacing: 2) { words }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                // As on the web's, the row itself opens the visit: only check-in and start keep a button.
+                if let onAction, action == .checkIn || action == .start {
+                    IconCircleButton(systemImage: action.systemImage, label: action.title, tint: Theme.blue) { act(onAction) }
+                }
+            }
+            RouteLink(ProviderRoute.appointment(appointment.id)) {
+                VStack(alignment: .leading, spacing: 4) {
+                    group
+                    FlowLayout(spacing: 6, lineSpacing: 4) { people }
+                        .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var time: some View {
+        Text(DateText.time(appointment.start))
+            .font(.brandHeading(16)).monospacedDigit().foregroundStyle(Theme.inkStrong).lineLimit(1).fixedSize()
+    }
+
+    @ViewBuilder private var words: some View {
+        HStack(spacing: 6) {
+            Text(appointment.petName).font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
+            if appointment.doubleBooked == true {
+                Glyph("triangle-alert", size: 14).foregroundStyle(Theme.destructive).accessibilityLabel(L("Double booked"))
+            }
+            if asking {
+                Glyph("message-circle-question", size: 14).foregroundStyle(Theme.pink).accessibilityLabel(L("The family asked for a change"))
+            }
+        }
+        Text("\(appointment.serviceLabel) · \(appointment.clientName)").font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+    }
+
+    @ViewBuilder private var group: some View {
+        if let line = groupLine {
+            HStack(spacing: 4) { Glyph("users-round", size: 12); Text(line).lineLimit(1) }
+                .font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.blue)
+        }
+    }
+
+    @ViewBuilder private var people: some View {
+        HStack(spacing: 4) { Glyph("user-round", size: 12); Text(appointment.assignedMember?.name ?? L("Nobody yet")).lineLimit(1) }
+        if let room = appointment.room { HStack(spacing: 4) { Glyph("door-open", size: 12); Text(room).lineLimit(1) } }
+    }
+
+    private var line: some View {
         HStack(alignment: .center, spacing: 12) {
             // The row opens the visit; the pet's face opens its chart (kept outside the row's link).
             RouteLink(ProviderRoute.appointment(appointment.id)) {
@@ -153,23 +237,10 @@ struct SchedVisitRow: View {
             RouteLink(ProviderRoute.appointment(appointment.id)) {
                 HStack(alignment: .center, spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text(appointment.petName).font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                            if appointment.doubleBooked == true {
-                                Glyph("triangle-alert", size: 14).foregroundStyle(Theme.destructive).accessibilityLabel(L("Double booked"))
-                            }
-                            if asking {
-                                Glyph("message-circle-question", size: 14).foregroundStyle(Theme.pink).accessibilityLabel(L("The family asked for a change"))
-                            }
-                        }
-                        Text("\(appointment.serviceLabel) · \(appointment.clientName)").font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
-                        if let line = groupLine {
-                            HStack(spacing: 4) { Glyph("users-round", size: 12); Text(line).lineLimit(1) }
-                                .font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.blue)
-                        }
+                        words
+                        group
                         FlowLayout(spacing: 6, lineSpacing: 4) {
-                            HStack(spacing: 4) { Glyph("user-round", size: 12); Text(appointment.assignedMember?.name ?? L("Nobody yet")).lineLimit(1) }
-                            if let room = appointment.room { HStack(spacing: 4) { Glyph("door-open", size: 12); Text(room).lineLimit(1) } }
+                            people
                             SchedStatusPills(appointment: appointment)
                         }
                         .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
@@ -180,17 +251,10 @@ struct SchedVisitRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            // On a phone, as on the web's, the row itself opens the visit: only check-in and start keep a button.
             if let onAction {
-                if sizeClass == .regular {
-                    PMButton(action.title, systemImage: action.systemImage, variant: .outline, size: .compact) { act(onAction) }
-                } else if action == .checkIn || action == .start {
-                    IconCircleButton(systemImage: action.systemImage, label: action.title, tint: Theme.blue) { act(onAction) }
-                }
+                PMButton(action.title, systemImage: action.systemImage, variant: .outline, size: .compact) { act(onAction) }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
     }
 
     @ViewBuilder private var face: some View {

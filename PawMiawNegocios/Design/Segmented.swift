@@ -262,47 +262,6 @@ extension ToneTabs.Tab {
     }
 }
 
-/// ‹ Hoy › (the Schedule's date navigator): one 42 pt pill, 32 blue arrows, the middle
-/// "Today" grey while it is today; away from it, blue, and it takes you back. (Home has
-/// its week: `WeekStrip`.)
-struct DayStepper: View {
-    let isToday: Bool
-    let previous: () -> Void
-    let today: () -> Void
-    let next: () -> Void
-
-    var body: some View {
-        HStack(spacing: 4) {
-            arrow("chevron-left", label: L("Previous day"), action: previous)
-            Button(action: today) {
-                Text(L("Today"))
-                    .font(.brandText(14, weight: .bold))
-                    .foregroundStyle(isToday ? Theme.inkSoft : Theme.blue)
-                    .lineLimit(1)
-                    .padding(.horizontal, 12)
-                    .frame(height: 32)
-                    .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .disabled(isToday)
-            .accessibilityHint(isToday ? "" : L("Back to today"))
-            arrow("chevron-right", label: L("Next day"), action: next)
-        }
-        .padding(4)
-        .background(Theme.surface, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1))
-        .fixedSize()
-    }
-
-    private func arrow(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Glyph(icon, size: 16).foregroundStyle(Theme.blue).frame(width: 32, height: 32).contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-    }
-}
-
 /// A pill that shows a value and opens a picker: a date, a person, a sort
 /// (web: the rounded-full select and date triggers). Use as a `Menu` label,
 /// or put a `DatePicker` over it with `PillDatePicker`.

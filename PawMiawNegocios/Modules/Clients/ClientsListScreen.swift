@@ -671,7 +671,6 @@ private struct ClientsClientRow: View {
                     .foregroundStyle(Theme.inkSoft)
                 }
             }
-            .padding(.leading, 52)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -758,7 +757,6 @@ private struct ClientsPatientRowView: View {
                     }
                 }
             }
-            .padding(.leading, 52)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)

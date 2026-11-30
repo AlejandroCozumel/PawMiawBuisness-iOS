@@ -246,112 +246,111 @@ struct SvcSessionRoster: View {
         let canCheckIn = session.active && workspace.can(.appointmentsCheckIn) && row.status == "scheduled"
         let started = (DateText.parse(session.startsAt) ?? .distantFuture) <= Date()
         let canMenu = session.active && !row.gone && (workspace.can(.appointmentsCancel) || (session.isPickup && workspace.can(.appointmentsEdit))) && (row.status == "scheduled" || row.status == "checked_in")
-        return HStack(alignment: .top, spacing: 12) {
-            ZStack(alignment: .bottomTrailing) {
-                PetAvatar(name: row.name, species: row.species, photoURL: row.photoUrl, size: 40)
-                if let stop {
-                    Text("\(stop)").font(.brandText(10.4, weight: .heavy)).monospacedDigit().foregroundStyle(.white)
-                        .frame(width: 20, height: 20).background(Theme.blueFixed, in: Circle())
-                        .overlay(Circle().strokeBorder(Theme.surface, lineWidth: 2))
-                        .offset(x: 4, y: 4)
-                        .accessibilityLabel(LF("Stop %d", stop))
+        return VStack(alignment: .leading, spacing: 8) {
+            // The photo beside its two lines and nothing else: the rest starts at the edge (PORTING.md).
+            HStack(alignment: .center, spacing: 12) {
+                ZStack(alignment: .bottomTrailing) {
+                    PetAvatar(name: row.name, species: row.species, photoURL: row.photoUrl, size: 40)
+                    if let stop {
+                        Text("\(stop)").font(.brandText(10.4, weight: .heavy)).monospacedDigit().foregroundStyle(.white)
+                            .frame(width: 20, height: 20).background(Theme.blueFixed, in: Circle())
+                            .overlay(Circle().strokeBorder(Theme.surface, lineWidth: 2))
+                            .offset(x: 4, y: 4)
+                            .accessibilityLabel(LF("Stop %d", stop))
+                    }
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    FlowLayout(spacing: 8) {
+                        Button { push(.provider(.appointment(row.appointmentId))) } label: {
+                            Text(row.name).font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong).strikethrough(row.gone)
+                        }
+                        .buttonStyle(.plain)
+                        HStack(spacing: 6) {
+                            Circle().fill(ProviderState.appointment(row.status).color).frame(width: 8, height: 8)
+                            Text(statusLabel(row.status) + (row.status == "checked_in" ? (entry?.arrivedAt.map { " · " + DateText.time($0) } ?? "") : ""))
+                        }
+                        .font(.brandText(11.2, weight: .bold)).foregroundStyle(Theme.inkStrong)
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(Theme.surfaceMuted, in: Capsule())
+                    }
+                    Text(row.clientName).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if canMenu {
+                    Menu {
+                        if session.isPickup && workspace.can(.appointmentsEdit), let stop {
+                            if stop > 1 { Button { move(row, by: -1) } label: { GlyphLabel(L("Pick up earlier"), icon: "arrow-up") } }
+                            if stop < stops.count { Button { move(row, by: 1) } label: { GlyphLabel(L("Pick up later"), icon: "arrow-down") } }
+                        }
+                        if workspace.can(.appointmentsCancel) {
+                            Button(role: .destructive) {
+                                missed = SvcMissedTarget(id: row.appointmentId, petName: row.name, clientName: row.clientName, subtitle: LF("Take %@ out of %@?", row.name, session.serviceLabel), mode: "cancel")
+                            } label: { GlyphLabel(L("Take the pet out"), icon: "x") }
+                        }
+                    } label: {
+                        IconCircleLabel(size: 32, bordered: false)
+                    }
+                    .accessibilityLabel(LF("More for %@", row.name))
                 }
             }
-            VStack(alignment: .leading, spacing: 0) {
-                FlowLayout(spacing: 8) {
-                    Button { push(.provider(.appointment(row.appointmentId))) } label: {
-                        Text(row.name).font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong).strikethrough(row.gone)
+            let allergies = entry?.allergies ?? []
+            if !allergies.isEmpty || withThem || (entry?.onMyWayAt != nil && row.status == "scheduled") {
+                FlowLayout(spacing: 6) {
+                    if !allergies.isEmpty {
+                        Chip(text: LF("Allergy: %@", allergies.joined(separator: ", ")), tone: .danger, icon: "triangle-alert")
                     }
-                    .buttonStyle(.plain)
-                    HStack(spacing: 6) {
-                        Circle().fill(ProviderState.appointment(row.status).color).frame(width: 8, height: 8)
-                        Text(statusLabel(row.status) + (row.status == "checked_in" ? (entry?.arrivedAt.map { " · " + DateText.time($0) } ?? "") : ""))
+                    if withThem {
+                        if gaps.isEmpty { Chip(text: L("Report done"), tone: .good, icon: "clipboard-check") }
+                        else { Chip(text: LF("Report: %@", SvcReportText.fieldsText(gaps)), tone: .warn, icon: "clipboard-list") }
                     }
-                    .font(.brandText(11.2, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                    .padding(.horizontal, 8).padding(.vertical, 2)
-                    .background(Theme.surfaceMuted, in: Capsule())
+                    if let onMyWayAt = entry?.onMyWayAt, row.status == "scheduled" {
+                        Chip(text: LF("On the way since %@", DateText.time(onMyWayAt)), tone: .muted, icon: "navigation")
+                    }
                 }
-                Text(row.clientName).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
-                let allergies = entry?.allergies ?? []
-                if !allergies.isEmpty || withThem || (entry?.onMyWayAt != nil && row.status == "scheduled") {
-                    FlowLayout(spacing: 6) {
-                        if !allergies.isEmpty {
-                            Chip(text: LF("Allergy: %@", allergies.joined(separator: ", ")), tone: .danger, icon: "triangle-alert")
-                        }
-                        if withThem {
-                            if gaps.isEmpty { Chip(text: L("Report done"), tone: .good, icon: "clipboard-check") }
-                            else { Chip(text: LF("Report: %@", SvcReportText.fieldsText(gaps)), tone: .warn, icon: "clipboard-list") }
-                        }
-                        if let onMyWayAt = entry?.onMyWayAt, row.status == "scheduled" {
-                            Chip(text: LF("On the way since %@", DateText.time(onMyWayAt)), tone: .muted, icon: "navigation")
-                        }
-                    }
-                    .padding(.top, 6)
-                }
-                if session.isPickup && !row.gone {
-                    if let address = entry?.address?.nonEmpty {
-                        HStack(alignment: .top, spacing: 6) {
-                            Glyph("map-pin", size: 14).foregroundStyle(Theme.blue).padding(.top, 1)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(address).foregroundStyle(Theme.inkStrong)
-                                if let access = entry?.accessNotes?.nonEmpty {
-                                    HStack(spacing: 4) {
-                                        Glyph("key-round", size: 12)
-                                        Text(access)
-                                    }
-                                    .foregroundStyle(Theme.inkSoft)
+            }
+            if session.isPickup && !row.gone {
+                if let address = entry?.address?.nonEmpty {
+                    HStack(alignment: .top, spacing: 6) {
+                        Glyph("map-pin", size: 14).foregroundStyle(Theme.blue).padding(.top, 1)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(address).foregroundStyle(Theme.inkStrong)
+                            if let access = entry?.accessNotes?.nonEmpty {
+                                HStack(spacing: 4) {
+                                    Glyph("key-round", size: 12)
+                                    Text(access)
                                 }
+                                .foregroundStyle(Theme.inkSoft)
                             }
                         }
-                        .font(Theme.text(12))
-                        .padding(.top, 6)
-                    } else {
-                        FlowLayout(spacing: 6) {
-                            Glyph("map-pin", size: 14).foregroundStyle(Theme.mango)
-                            Text(L("No address to pick up from.")).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                            Button { push(.provider(.client(row.providerClientId))) } label: {
-                                Text(L("Add it in the client")).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.blue)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .padding(.top, 6)
                     }
-                }
-                if canCheckIn {
+                    .font(Theme.text(12))
+                } else {
                     FlowLayout(spacing: 6) {
-                        if session.isPickup, entry?.address?.nonEmpty != nil, entry?.onMyWayAt == nil {
-                            PMButton(L("On my way"), systemImage: "navigation", variant: .outline, size: .compact) {
-                                let client = SvcClientRef(id: row.providerClientId, name: row.clientName, firstName: NameText.firstName(row.clientName), phone: entry?.clientPhone, onPawMiaw: entry?.familyOnApp)
-                                onMyWay = SvcOnMyWayTarget(id: row.appointmentId, appointmentId: row.appointmentId, client: client, petNames: row.name)
-                            }
+                        Glyph("map-pin", size: 14).foregroundStyle(Theme.mango)
+                        Text(L("No address to pick up from.")).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkStrong)
+                        Button { push(.provider(.client(row.providerClientId))) } label: {
+                            Text(L("Add it in the client")).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.blue)
                         }
-                        PMButton(session.isPickup ? L("Picked up") : L("Arrived"), systemImage: session.isPickup ? "badge-check" : "door-open", size: .compact, isWorking: working == row.id) { arrived(row) }
-                            .disabled(working != nil)
-                        if started {
-                            PMButton(L("Didn’t come"), systemImage: "circle-slash", variant: .outline, size: .compact) {
-                                missed = SvcMissedTarget(id: row.appointmentId, petName: row.name, clientName: row.clientName, subtitle: "\(session.serviceLabel) · \(row.clientName)", mode: "no_show")
-                            }
-                        }
+                        .buttonStyle(.plain)
                     }
-                    .padding(.top, 8)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if canMenu {
-                Menu {
-                    if session.isPickup && workspace.can(.appointmentsEdit), let stop {
-                        if stop > 1 { Button { move(row, by: -1) } label: { GlyphLabel(L("Pick up earlier"), icon: "arrow-up") } }
-                        if stop < stops.count { Button { move(row, by: 1) } label: { GlyphLabel(L("Pick up later"), icon: "arrow-down") } }
+            if canCheckIn {
+                FlowLayout(spacing: 6) {
+                    if session.isPickup, entry?.address?.nonEmpty != nil, entry?.onMyWayAt == nil {
+                        PMButton(L("On my way"), systemImage: "navigation", variant: .outline, size: .compact) {
+                            let client = SvcClientRef(id: row.providerClientId, name: row.clientName, firstName: NameText.firstName(row.clientName), phone: entry?.clientPhone, onPawMiaw: entry?.familyOnApp)
+                            onMyWay = SvcOnMyWayTarget(id: row.appointmentId, appointmentId: row.appointmentId, client: client, petNames: row.name)
+                        }
                     }
-                    if workspace.can(.appointmentsCancel) {
-                        Button(role: .destructive) {
-                            missed = SvcMissedTarget(id: row.appointmentId, petName: row.name, clientName: row.clientName, subtitle: LF("Take %@ out of %@?", row.name, session.serviceLabel), mode: "cancel")
-                        } label: { GlyphLabel(L("Take the pet out"), icon: "x") }
+                    PMButton(session.isPickup ? L("Picked up") : L("Arrived"), systemImage: session.isPickup ? "badge-check" : "door-open", size: .compact, isWorking: working == row.id) { arrived(row) }
+                        .disabled(working != nil)
+                    if started {
+                        PMButton(L("Didn’t come"), systemImage: "circle-slash", variant: .outline, size: .compact) {
+                            missed = SvcMissedTarget(id: row.appointmentId, petName: row.name, clientName: row.clientName, subtitle: "\(session.serviceLabel) · \(row.clientName)", mode: "no_show")
+                        }
                     }
-                } label: {
-                    IconCircleLabel(size: 32, bordered: false)
                 }
-                .accessibilityLabel(LF("More for %@", row.name))
             }
         }
         .padding(12)

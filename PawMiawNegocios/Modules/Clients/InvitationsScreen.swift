@@ -563,7 +563,6 @@ private struct ClientsInvitationRow: View {
                 }
                 actions(pending: pending, awaiting: awaiting, name: name)
             }
-            .padding(.leading, 52)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)

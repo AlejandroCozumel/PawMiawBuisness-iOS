@@ -64,7 +64,6 @@ private struct StaysPageView: View {
     @State private var pushed: ProviderRoute?
 
     private var days: Int { sizeClass == .regular ? 14 : 7 }
-    private var compact: Bool { sizeClass != .regular }
     private var canManage: Bool { workspace.can(.staysManage) }
     private var offersSitting: Bool { workspace.offers(.sitter) }
     /// Rooms, check-in and the care board: boarding and daycare (or a stays business without sitting).
@@ -185,26 +184,13 @@ private struct StaysPageView: View {
         ToneTabs(tabs: tabs, selection: $tab, look: .solid, label: L("Stays"))
     }
 
-    private var dayStepper: some View {
-        HStack(spacing: 8) {
-            IconCircleButton(systemImage: "chevron-left", label: L("Earlier"), tint: Theme.blue) { askedFrom = StaysDay.add(askedFrom, -days) }
-            PMButton(L("Today"), variant: .outline, size: .compact) { askedFrom = StaysDay.add(StaysDay.today(), -1) }
-            IconCircleButton(systemImage: "chevron-right", label: L("Later"), tint: Theme.blue) { askedFrom = StaysDay.add(askedFrom, days) }
-        }
-    }
-
-    @ViewBuilder
+    /// The board starts the day before the chosen one, so what it was left with is still in sight;
+    /// the arrows move the board with the week.
     private var controls: some View {
-        if compact {
-            VStack(alignment: .leading, spacing: 12) {
-                tabBar
-                if tab == .board { dayStepper }
-            }
-        } else {
-            HStack(spacing: 12) {
-                tabBar
-                Spacer(minLength: 0)
-                if tab == .board { dayStepper }
+        VStack(alignment: .leading, spacing: 12) {
+            tabBar
+            if tab == .board {
+                WeekCard(day: StaysDay.add(askedFrom, 1), today: today, dots: [.stays], turnsDay: true) { askedFrom = StaysDay.add($0, -1) }
             }
         }
     }

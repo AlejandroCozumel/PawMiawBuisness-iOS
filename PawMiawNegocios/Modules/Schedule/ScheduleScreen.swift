@@ -41,10 +41,13 @@ private struct SchedAgendaPage: View {
     @AppStorage("pawmiaw.negocios.agenda.cancelled") private var showCancelled = false
     /// A view the asking screen chose (web: the URL's), not remembered as the person's own.
     @State private var chosenView: String?
-    /// The day on screen (a week's first), with its visits.
+    /// The day on screen (or one of its week's), with its visits.
     @State private var day = SchedDay.today
     /// The day chosen: it becomes `day` together with its visits, never before them.
     @State private var askedDay = SchedDay.today
+    /// The first of the seven days on screen, as they were read: past midnight weeks count from
+    /// another day, and the grid never shows days it didn't read.
+    @State private var shownFirst: String?
     @State private var person = ""
 
     @State private var appointments: [SchedAppointment] = []
@@ -76,10 +79,18 @@ private struct SchedAgendaPage: View {
 
     private var view: String { chosenView ?? storedView }
     private var today: String { SchedDay.today }
-    private var rangeDays: [String] { days(from: day) }
+    private var rangeDays: [String] {
+        guard view == "week", let shownFirst else { return days(from: day) }
+        return (0..<7).map { SchedDay.addDays(shownFirst, $0) }
+    }
     private var askedDays: [String] { days(from: askedDay) }
-    private func days(from first: String) -> [String] { view == "week" ? (0..<7).map { SchedDay.addDays(first, $0) } : [first] }
-    private var rangeKey: String { "\(view)|\(askedDay)|\(person)|\(workspace.locationId ?? "")|\(workspace.scopeVersion)" }
+    /// The week view shows the week card's own seven days.
+    private func days(from day: String) -> [String] {
+        guard view == "week" else { return [day] }
+        let first = WeekDays.start(of: day, today: today)
+        return (0..<7).map { SchedDay.addDays(first, $0) }
+    }
+    private var rangeKey: String { "\(view)|\(askedDay)|\(askedDays.first ?? "")|\(person)|\(workspace.locationId ?? "")|\(workspace.scopeVersion)" }
     private var canAssignAnyone: Bool { workspace.can(.appointmentsAssignAnyone) }
     private var canCreate: Bool { workspace.can(.appointmentsCreate) && (canAssignAnyone || workspace.can(.appointmentsAssignSelf)) }
     private var me: SchedMember? { members.first(where: \.isMe) }
@@ -208,6 +219,8 @@ private struct SchedAgendaPage: View {
         .onAppear { applyFilter() }
         .reloadsOnScope { await reloadAll() }
         .task(id: rangeKey) { await loadRange() }
+        // A week left on today follows it past midnight.
+        .onChange(of: today) { old, new in if view == "week" && askedDay == old { askedDay = new } }
         .sheet(item: $booking) { draft in
             SchedBookingSheet(draft: draft) { prompt in
                 Task { try? await Task.sleep(for: .milliseconds(450)); gate = prompt }
@@ -328,12 +341,7 @@ private struct SchedAgendaPage: View {
                 .init("list", L("List"), icon: "list"),
             ], selection: Binding(get: { view }, set: { switchView($0) }), label: L("View"))
             if view != "list" {
-                HStack(spacing: 8) {
-                    DayStepper(isToday: askedDay == today, previous: { askedDay = SchedDay.addDays(askedDay, view == "week" ? -7 : -1) }, today: { askedDay = today }, next: { askedDay = SchedDay.addDays(askedDay, view == "week" ? 7 : 1) })
-                    PillDatePicker(text: view == "week" ? SchedDay.weekLabel(askedDays.first ?? askedDay, askedDays.last ?? askedDay) : SchedDay.shortLabel(askedDay),
-                                   date: Binding(get: { SchedDay.date(fromKey: askedDay) }, set: { askedDay = SchedDay.key($0) }), zone: SchedDay.zone)
-                    Spacer(minLength: 0)
-                }
+                WeekCard(day: askedDay, today: today, dots: [.visits], turnsDay: view == "week", wholeWeek: view == "week") { chooseDay($0) }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         if canAssignAnyone && people.count > 1 {
@@ -357,6 +365,13 @@ private struct SchedAgendaPage: View {
                 }
             }
         }
+    }
+
+    /// In the week view, a day of the week on screen opens on its own; any other moves to its week.
+    private func chooseDay(_ next: String) {
+        let opensDay = view == "week" && askedDays.contains(next)
+        askedDay = next
+        if opensDay { switchView("day") }
     }
 
     private func switchView(_ next: String) {
@@ -490,6 +505,7 @@ private struct SchedAgendaPage: View {
             let loadedLoad = await taken
             guard key == rangeKey else { return }
             day = asked
+            shownFirst = view == "week" ? days.first : nil
             appointments = loadedVisits
             sessions = loadedSessions
             load = loadedLoad
@@ -503,6 +519,7 @@ private struct SchedAgendaPage: View {
                 // Another day, person, place or view that could not be read: its error, with Try again,
                 // never what was on screen for the last one.
                 day = asked
+                shownFirst = view == "week" ? days.first : nil
                 appointments = []
                 sessions = []
                 load = nil

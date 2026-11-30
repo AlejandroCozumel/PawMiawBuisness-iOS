@@ -23,6 +23,7 @@ enum HomeCap {
 struct HomeBoard: View {
     let today: HomeToday
     @ObservedObject var model: HomeModel
+    var week: HomeWeek? = nil
     let open: (ProviderRoute) -> Void
 
     @EnvironmentObject private var workspace: Workspace
@@ -185,6 +186,7 @@ struct HomeBoard: View {
             let arrivals = (today.arrivals ?? []).filter(\.isOpen)
             if !arrivals.isEmpty {
                 HomeArrivalsBlock(arrivals: arrivals, canAct: permissions.checkIn)
+                    .movesWithDay()
             }
             header
             // One board in both: folding the sidebar can change the layout, never what is open in it.
@@ -196,6 +198,7 @@ struct HomeBoard: View {
                 board.frame(maxWidth: .infinity, alignment: .top)
                 if needs.hasAnything && !needsFirst { needs.frame(width: sideBySide ? 352 : nil) }
             }
+            .movesWithDay()
             // "All clear" only when it is: never under a late visit or a groom that needs someone.
             if !needs.hasAnything {
                 HStack(spacing: 6) {
@@ -203,6 +206,7 @@ struct HomeBoard: View {
                     Text(L("Nothing else needs you today.")).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkSoft)
                 }
                 .padding(.horizontal, 4)
+                .movesWithDay()
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -214,7 +218,7 @@ struct HomeBoard: View {
     @ViewBuilder
     private var header: some View {
         if canBook {
-            ModuleHeader(icon: "calendar-clock", title: L("Today"), subtitle: HomeDayKey.long(today.date), accent: Theme.blue, stats: stats, storageKey: "home") {
+            ModuleHeader(icon: "calendar-clock", title: L("Today"), subtitle: HomeDayKey.long(today.date), accent: Theme.blue, tool: week?.button, drawer: week?.strip, stats: stats, storageKey: "home") {
                 if canWalkIn, let actions {
                     PMButton(L("Walk-in"), systemImage: "zap", variant: .outline) { actions.walkIn() }
                 }
@@ -223,7 +227,7 @@ struct HomeBoard: View {
                 }
             }
         } else {
-            ModuleHeader(icon: "calendar-clock", title: L("Today"), subtitle: HomeDayKey.long(today.date), accent: Theme.blue, stats: stats, storageKey: "home")
+            ModuleHeader(icon: "calendar-clock", title: L("Today"), subtitle: HomeDayKey.long(today.date), accent: Theme.blue, tool: week?.button, drawer: week?.strip, stats: stats, storageKey: "home")
         }
     }
 

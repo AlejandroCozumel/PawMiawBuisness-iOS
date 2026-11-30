@@ -993,7 +993,7 @@ struct CashCatalogRow: View {
                 detail.multilineTextAlignment(.trailing)
                 menu.padding(.trailing, -8)
             }
-            .padding(.leading, 56 + (selected != nil ? 32 : 0))
+            .padding(.leading, selected != nil ? 32 : 0)
         }
     }
 

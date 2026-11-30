@@ -239,7 +239,10 @@ private struct SvcHomeVisitsContent: View {
                 let today = SvcHomeRules.todayKey(day)
                 let shown = items
                 let asked = dayKey ?? today
-                SvcDaySwitcher(day: asked, today: today) { next in dayKey = next == today ? nil : next }
+                // The server lists a week back and 30 days ahead. No dots: they count every visit, not only these.
+                WeekCard(day: asked, today: today, first: SvcTime.shift(today, by: -7), last: SvcTime.shift(today, by: 30)) { next in
+                    dayKey = next == today ? nil : next
+                }
                 let people = seesAll ? (day.people ?? []) : []
                 if !people.isEmpty || member != nil {
                     personChips(day, people)
@@ -683,50 +686,6 @@ enum SvcHomeRules {
 
     static func formatDistance(_ meters: Double) -> String {
         meters < 1000 ? "\(Int(meters.rounded())) m" : String(format: "%.1f km", (meters / 100).rounded() / 10)
-    }
-}
-
-// MARK: - Day switcher
-
-/// ‹ Yesterday · Today · Tomorrow › (web `DaySwitcher`), within the week back and the 30 days ahead the server lists.
-private struct SvcDaySwitcher: View {
-    let day: String
-    let today: String
-    let onDay: (String) -> Void
-
-    private func label(_ key: String) -> String {
-        switch SvcTime.daysBetween(today, key) {
-        case 0: L("Today")
-        case -1: L("Yesterday")
-        case 1: L("Tomorrow")
-        default: DateText.day(DateText.parse(key))
-        }
-    }
-
-    /// The server lists a week back and 30 days ahead.
-    private func inRange(_ key: String) -> Bool { (-7...30).contains(SvcTime.daysBetween(today, key)) }
-
-    var body: some View {
-        let previous = SvcTime.shift(day, by: -1), next = SvcTime.shift(day, by: 1)
-        HStack(spacing: 8) {
-            arrow("chevron-left", label: L("Previous day") + ": " + label(previous)) { onDay(previous) }
-                .disabled(!inRange(previous))
-            VStack(spacing: 0) {
-                Text(label(day)).font(.brandHeading(21.6)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                Text(svcCapitalized(SvcTime.dayLong(day))).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft).lineLimit(1)
-            }
-            .frame(maxWidth: .infinity)
-            if day != today { PMButton(L("Today"), variant: .outline) { onDay(today) } }
-            arrow("chevron-right", label: L("Next day") + ": " + label(next)) { onDay(next) }
-                .disabled(!inRange(next))
-        }
-    }
-
-    /// A 48 outline button with only its chevron (web: `Button variant="outline" size-12 px-0`).
-    private func arrow(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Glyph(icon, size: 20).frame(width: 16) }
-            .buttonStyle(.pm(.outline))
-            .accessibilityLabel(label)
     }
 }
 

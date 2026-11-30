@@ -525,7 +525,6 @@ private struct ClientsPetRow: View {
 
     var body: some View {
         let next = ClientsNext.of(activity)
-        let allergies = activity?.allergies ?? []
         let died = pet.deceasedAt != nil
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 12) {
@@ -533,10 +532,7 @@ private struct ClientsPetRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     FlowLayout(spacing: 6) {
                         Text(pet.petName).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                        if !allergies.isEmpty {
-                            // What it is allergic to is read here, not behind a hover.
-                            Chip(text: "\(L("Allergy")): \(allergies.joined(separator: ", "))", tone: .danger, icon: "triangle-alert")
-                        }
+                        if wide { allergyChip }
                         if !pet.isActive {
                             StatusChip(text: died ? L("Deceased") : pet.isArchived ? L("Archived") : ClientsText.clientStatus(pet.status), brand: Theme.lime, small: true)
                         }
@@ -547,41 +543,7 @@ private struct ClientsPetRow: View {
                     }
                     Text(ClientsText.profileLine(pet).nonEmpty ?? L("No profile details yet"))
                         .font(Theme.text(14)).foregroundStyle(Theme.inkSoft).lineLimit(1)
-                    if let meta { Text(meta).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1) }
-                    // It changed family: where it is now, or where it came from.
-                    if let moved = pet.movedTo {
-                        RouteLink(ProviderRoute.clientPet(clientId: moved.clientId, petId: moved.petId)) {
-                            HStack(spacing: 6) {
-                                Glyph("arrow-right-left", size: 12).foregroundStyle(Theme.inkStrong)
-                                Text(LF("Now with %@", moved.clientName ?? "—")).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.blue).lineLimit(1)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.top, 2)
-                    } else if let from = pet.movedFrom, !pet.isArchived {
-                        HStack(spacing: 6) {
-                            Glyph("arrow-right-left", size: 12)
-                            Text(LF("Came from %@", from.clientName ?? "—")).lineLimit(1)
-                        }
-                        .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-                        .padding(.top, 2)
-                    }
-                    if let notes = pet.notes?.nonEmpty {
-                        HStack(spacing: 6) {
-                            Glyph("sticky-note", size: 12)
-                            Text(notes).lineLimit(1)
-                        }
-                        .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-                        .padding(.top, 2)
-                    }
-                    // On a phone, what's next goes under the pet; wider screens give it a column.
-                    if !pet.isArchived && !wide, let next {
-                        (Text("\(L("Next")): ").foregroundStyle(Theme.inkStrong)
-                         + Text(ClientsText.shortDay(next.at)).bold().foregroundStyle(ClientsText.isPast(next.at) ? Theme.destructive : Theme.inkStrong)
-                         + Text(" · \(next.what)").foregroundStyle(Theme.inkSoft))
-                            .font(Theme.text(12)).lineLimit(1)
-                            .padding(.top, 4)
-                    }
+                    if wide { details }
                 }
                 Spacer(minLength: 8)
                 if wide && !pet.isArchived {
@@ -601,6 +563,10 @@ private struct ClientsPetRow: View {
                 if wide { actions }
                 Glyph("chevron-right", size: 16).foregroundStyle(Theme.inkSoft)
             }
+            if !wide {
+                allergyChip
+                if hasDetails { VStack(alignment: .leading, spacing: 2) { details } }
+            }
             if !wide && (canBook || canAddRecord || canEdit || onUnlink != nil) {
                 actions
             }
@@ -611,6 +577,61 @@ private struct ClientsPetRow: View {
         .onTapGesture(perform: onOpen)
         .opacity(pet.isArchived ? 0.6 : 1)
         .accessibilityAction(named: LF("Open %@ chart", pet.petName), onOpen)
+    }
+
+    /// What it is allergic to is read here, not behind a hover.
+    @ViewBuilder
+    private var allergyChip: some View {
+        let allergies = activity?.allergies ?? []
+        if !allergies.isEmpty {
+            Chip(text: "\(L("Allergy")): \(allergies.joined(separator: ", "))", tone: .danger, icon: "triangle-alert")
+        }
+    }
+
+    private var hasDetails: Bool {
+        meta != nil || pet.movedTo != nil || (pet.movedFrom != nil && !pet.isArchived) || pet.notes?.nonEmpty != nil
+            || (!pet.isArchived && ClientsNext.of(activity) != nil)
+    }
+
+    /// The rest of what the row says: under the profile on a wide screen; on a phone, from the edge.
+    @ViewBuilder
+    private var details: some View {
+        let next = ClientsNext.of(activity)
+        if let meta { Text(meta).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1) }
+        // It changed family: where it is now, or where it came from.
+        if let moved = pet.movedTo {
+            RouteLink(ProviderRoute.clientPet(clientId: moved.clientId, petId: moved.petId)) {
+                HStack(spacing: 6) {
+                    Glyph("arrow-right-left", size: 12).foregroundStyle(Theme.inkStrong)
+                    Text(LF("Now with %@", moved.clientName ?? "—")).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.blue).lineLimit(1)
+                }
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 2)
+        } else if let from = pet.movedFrom, !pet.isArchived {
+            HStack(spacing: 6) {
+                Glyph("arrow-right-left", size: 12)
+                Text(LF("Came from %@", from.clientName ?? "—")).lineLimit(1)
+            }
+            .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+            .padding(.top, 2)
+        }
+        if let notes = pet.notes?.nonEmpty {
+            HStack(spacing: 6) {
+                Glyph("sticky-note", size: 12)
+                Text(notes).lineLimit(1)
+            }
+            .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+            .padding(.top, 2)
+        }
+        // On a phone, what's next goes under the pet; wider screens give it a column.
+        if !pet.isArchived && !wide, let next {
+            (Text("\(L("Next")): ").foregroundStyle(Theme.inkStrong)
+             + Text(ClientsText.shortDay(next.at)).bold().foregroundStyle(ClientsText.isPast(next.at) ? Theme.destructive : Theme.inkStrong)
+             + Text(" · \(next.what)").foregroundStyle(Theme.inkSoft))
+                .font(Theme.text(12)).lineLimit(1)
+                .padding(.top, 4)
+        }
     }
 
     /// Book, Record, Edit (labelled, sharing the line on a phone) and ⋯.

@@ -29,7 +29,7 @@ struct CashFinanceCortes: View {
     @State private var expanded: String?
 
     private var today: String { data?.today ?? CashDay.today }
-    /// The day chosen, which the arrows count from; the one read stays on screen until it is.
+    /// The day chosen; the one read stays on screen until it is.
     private var current: String { day ?? today }
     private var firstDay: String? { workspace.moneyLevel >= .finances ? nil : CashDay.frontDeskFirst(today) }
     private var wide: Bool { sizeClass == .regular }
@@ -40,8 +40,6 @@ struct CashFinanceCortes: View {
             dayContent
                 .glidesBetweenDays(shown: data?.day ?? "", asked: data == nil ? "" : current)
         }
-        // "Hoy" comes and goes, and on a phone it can send the PDF to a line of its own.
-        .animation(.smooth(duration: 0.3), value: current < today)
         .task(id: "\(day ?? "today")|\(workspace.scopeVersion)") { await load() }
         .onReceive(NotificationCenter.default.publisher(for: .pawMiawDataChanged)) { _ in Task { await load() } }
     }
@@ -71,36 +69,15 @@ struct CashFinanceCortes: View {
         return text.prefix(1).uppercased() + text.dropFirst()
     }
 
-    // MARK: Day bar (web: ‹ date › · Today · PDF)
+    // MARK: The week up to today, then the PDF
 
     private var dayBar: some View {
-        FlowLayout(spacing: 8) {
-            HStack(spacing: 8) {
-                IconCircleButton(systemImage: "chevron-left", label: L("Day before")) { go(CashDay.shift(current, -1)) }
-                    .disabled(firstDay.map { current <= $0 } ?? false)
-                dayPill
-                IconCircleButton(systemImage: "chevron-right", label: L("Day after")) { go(CashDay.shift(current, 1)) }
-                    .disabled(current >= today)
-                if current < today {
-                    PMButton(L("Today"), variant: .outline, size: .compact) { day = nil }
-                }
-            }
+        VStack(alignment: .leading, spacing: 12) {
+            WeekCard(day: current, today: today, first: firstDay, last: today, endsToday: true) { go($0) }
             DocumentButton(title: L("Download PDF"), systemImage: "file-down", path: "/provider-finance/day-close/pdf",
                            query: ["day": current, "locationId": workspace.listLocationFilter], fileName: "\(L("Day close report")) \(current)")
                 .disabled(data == nil)
         }
-    }
-
-    /// The day as a 40 pt pill over the system calendar, held to the days this level reads
-    /// (the kit's `PillDatePicker` takes no range).
-    private var dayPill: some View {
-        let lower = firstDay.flatMap(CashDay.date) ?? .distantPast
-        let upper = Swift.max(lower, CashDay.date(today) ?? Date())
-        return PillField(text: CashDay.short(current), icon: "calendar-days")
-            .opensCalendar {
-                DatePicker("", selection: Binding(get: { CashDay.date(current) ?? Date() }, set: { go(DateText.dayKey($0)) }), in: lower...upper, displayedComponents: .date)
-            } zone: { Workspace.shared.timeZone }
-        .accessibilityLabel(L("Day"))
     }
 
     private func go(_ next: String) {
