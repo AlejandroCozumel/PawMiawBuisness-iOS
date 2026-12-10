@@ -423,6 +423,7 @@ struct InvoicesScreen: View {
     @State private var canceling: CashInvoice?
     /// "Perdonar saldo" from a row's menu.
     @State private var forgiving: CashInvoice?
+    @State private var quickAction: QuickConfirmation?
     @State private var sendingId: String?
     /// A bill saved with "Charge it now": its payment opens once the editor has left.
     @State private var pendingPay: CashInvoice?
@@ -465,6 +466,7 @@ struct InvoicesScreen: View {
         .sheet(isPresented: $creating, onDismiss: presentPending) {
             CashInvoiceEditorSheet(bill: nil, template: nil) { saved, charge in afterSave(saved, charge) }
         }
+        .quickConfirmation($quickAction)
         .sheet(item: $editing, onDismiss: presentPending) { bill in
             CashInvoiceEditorSheet(bill: bill, template: nil) { saved, charge in afterSave(saved, charge) }
         }
@@ -602,6 +604,7 @@ struct InvoicesScreen: View {
 
     private var filters: some View {
         let summary = model.summary
+        let usesSummaryCounts = model.search.nonEmpty == nil && model.kind == nil && model.period == nil
         let counts: [CashInvoiceFilter: Int?] = [.due: summary?.due.count, .overdue: summary?.overdue.count, .desk: summary?.desk.count, .partial: summary?.partial.count, .draft: summary?.draft.count, .unpriced: summary?.draft.needsPrice]
         let chargingLate = (model.queue?.earlierDays?.count ?? 0) > 0
         return ScrollView(.horizontal, showsIndicators: false) {
@@ -613,7 +616,7 @@ struct InvoicesScreen: View {
                     if model.charging { model.filter = nil }
                 }
                 ForEach(CashInvoiceFilter.allCases, id: \.self) { filter in
-                    ToneChip(filter.label, tone: filter.tone, count: counts[filter] ?? nil, dot: true, isOn: model.filter == filter && !model.charging) { toggle(filter) }
+                    ToneChip(filter.label, tone: filter.tone, count: usesSummaryCounts ? counts[filter] ?? nil : nil, dot: true, isOn: model.filter == filter && !model.charging) { toggle(filter) }
                 }
                 if filtered {
                     Button(L("Clear filters")) { clear() }
@@ -740,7 +743,7 @@ struct InvoicesScreen: View {
             if !pager.loadedOnce && pager.isLoading {
                 LoadingState()
             } else if let error = pager.error, pager.items.isEmpty {
-                EmptyState(systemImage: "triangle-alert", title: L("What is left to charge could not be loaded"), message: error, actionTitle: L("Try again"), action: { Task { await pager.reload() } }, accent: Theme.pink)
+                ErrorState(message: error, title: L("What is left to charge could not be loaded")) { await pager.reload() }
             } else if pager.items.isEmpty {
                 EmptyState(systemImage: "receipt", title: L("Nothing left to charge"), message: L("Everything finished is charged, given without charging, or owed on an account."), actionTitle: L("Show every bill"), action: { clear() }, accent: Theme.lime)
             } else {
@@ -790,15 +793,17 @@ struct InvoicesScreen: View {
         case .forgive: forgiving = bill
         case .cancel: canceling = bill
         case .send:
-            sendingId = bill.id
-            Task {
-                defer { sendingId = nil }
-                do {
-                    let sent = try await CashBillRules.sendToDesk(bill)
-                    Toast.show(LF("%@ is at the desk to be charged.", sent.invoiceNumber))
-                    announceDataChanged()
-                } catch {
-                    Toast.error(error)
+            quickAction = QuickConfirmation(title: L("Send to the desk"), message: bill.invoiceNumber, icon: "send") {
+                sendingId = bill.id
+                Task {
+                    defer { sendingId = nil }
+                    do {
+                        let sent = try await CashBillRules.sendToDesk(bill)
+                        Toast.show(LF("%@ is at the desk to be charged.", sent.invoiceNumber))
+                        announceDataChanged()
+                    } catch {
+                        Toast.error(error)
+                    }
                 }
             }
         case .edit, .again:
@@ -835,7 +840,7 @@ private struct CashBillRowsView<Empty: View>: View {
         if !pager.loadedOnce && pager.isLoading {
             LoadingState()
         } else if let error = pager.error, pager.items.isEmpty {
-            EmptyState(systemImage: "triangle-alert", title: L("The bills could not be loaded"), message: error.nonEmpty ?? L("Check the connection and try again."), actionTitle: L("Try again"), action: { Task { await pager.reload() } }, accent: Theme.pink)
+            ErrorState(message: error.nonEmpty ?? L("Check the connection and try again."), title: L("The bills could not be loaded")) { await pager.reload() }
         } else if pager.items.isEmpty {
             empty()
         } else {
@@ -1009,7 +1014,7 @@ struct CashInvoiceStatusChip: View {
         .padding(.horizontal, 10)
         .frame(height: 24)
         .background(Theme.wash(state.color, late ? 10 : 18), in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.mix(state.color, 55, with: Theme.borderSoft), lineWidth: 1))
+        .overlay(Capsule().strokeBorder(Theme.mix(state.color, 55, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
         .fixedSize()
     }
 }

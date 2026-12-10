@@ -110,11 +110,16 @@ struct ClientsClosingSheet: View {
             primaryIcon: target.isDeath ? "flower-2" : "archive",
             onPrimary: ready ? { submit() } : nil
         ) {
-            consequences
-            if !blocked.isEmpty {
-                NoticeCard(tone: .problem, title: L("It can’t be done yet"), message: blocked.map { ClientsText.blocker($0.code, name: $0.pet) }.joined(separator: "\n"))
+            FormFlow {
+                FormBlock(question: .what, title: L("What happens")) { consequences }
+                if !blocked.isEmpty {
+                    FormNotice(tone: .danger, title: L("It can’t be done yet"), message: blocked.map { ClientsText.blocker($0.code, name: $0.pet) }.joined(separator: "\n"))
+                }
             }
-            if ready { fields }
+            if ready {
+                StitchedDivider()
+                FormFlow { fields }
+            }
         }
         .task { await loadPreview() }
     }
@@ -128,7 +133,6 @@ struct ClientsClosingSheet: View {
     @ViewBuilder
     private var consequences: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(L("What happens").uppercased()).font(.brandText(11.2, weight: .heavy)).tracking(1.34).foregroundStyle(Theme.inkSoft)
             if let data = preview {
                 let visits = data.upcomingVisits ?? []
                 VStack(alignment: .leading, spacing: 8) {
@@ -153,7 +157,7 @@ struct ClientsClosingSheet: View {
                     consequence("message-circle-off", target.isDeath ? L("Nothing is sent to the family, and nothing changes in their PawMiaw app.") : !visits.isEmpty ? L("The family gets no message. If a visit was already agreed, let them know yourself.") : L("Nothing new can be booked until it is restored."))
                 }
             } else if previewFailed {
-                Text(L("Could not check what is booked. Close and try again.")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.destructive)
+                FormNotice(tone: .danger, message: L("Could not check what is booked. Close and try again."))
             } else {
                 HStack(spacing: 8) { ProgressView().controlSize(.small); Text(L("Checking what is booked…")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft) }
             }
@@ -171,17 +175,15 @@ struct ClientsClosingSheet: View {
     @ViewBuilder
     private var fields: some View {
         if target.isDeath {
-            DateTimeField(label: L("Day it happened"), date: $day, zone: .current, max: Date(), components: [.date], key: "day", form: form, required: true)
+            DateTimeField(label: L("Day it happened"), date: $day, zone: .current, max: Date(), components: [.date], key: "day", form: form, required: true, icon: "calendar-days")
         } else {
-            FormField(label: L("Reason"), key: "reason", form: form, required: true) {
-                FlowLayout(spacing: 8) {
-                    ForEach(reasons, id: \.self) { value in
-                        FilterChip(title: ClientsText.closingReason(value) ?? value, isSelected: reason == value, tone: Theme.blue) { reason = value; form.clear("reason") }
-                    }
-                }
+            FormField(label: L("Reason"), key: "reason", form: form, required: true, icon: "list-checks", below: true) {
+                FormChoices(options: reasons.map { OptionCard($0, title: ClientsText.closingReason($0) ?? $0, icon: nil) },
+                            selection: Binding(get: { reason }, set: { reason = $0; form.clear("reason") }),
+                            invalid: form.error("reason") != nil, minimum: 150)
             }
         }
-        PMTextField(reason == "other" && !target.isDeath ? L("Note") : L("Note (optional)"), text: $note, key: "note", form: form, prompt: target.isDeath ? L("e.g. The family called to let us know") : L("e.g. Moved to Monterrey"), multiline: true, required: reason == "other" && !target.isDeath, lines: 2...6)
+        PMTextField(reason == "other" && !target.isDeath ? L("Note") : L("Note (optional)"), text: $note, key: "note", form: form, prompt: target.isDeath ? L("e.g. The family called to let us know") : L("e.g. Moved to Monterrey"), multiline: true, required: reason == "other" && !target.isDeath, lines: 2...6, icon: "notebook-pen")
         // The stamp: whose name the change stays under, shown before it is made.
         ClientsStamp(signed: signs)
         if signs {
@@ -190,7 +192,7 @@ struct ClientsClosingSheet: View {
                 SignatureCapture(modes: SignatureCaptureMode.savedOrDrawn, draft: $signature, saved: savedSignature, savedHint: L("Your saved signature goes on this record."), label: nil, form: form)
             }
         }
-        PMTextField(LF("Type %@ to confirm", target.confirmName), text: $typed, key: "typed", form: form, prompt: target.confirmName, capitalization: .never, required: true)
+        PMTextField(LF("Type %@ to confirm", target.confirmName), text: $typed, key: "typed", form: form, prompt: target.confirmName, capitalization: .never, required: true, icon: "pen-line")
     }
 
     private func loadPreview() async {
@@ -360,6 +362,6 @@ struct ClientsClosingBanner: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.wash(Theme.surfaceMuted, 60), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-            .strokeBorder(Theme.mix(Theme.inkSoft, 45, with: Theme.borderSoft), style: StrokeStyle(lineWidth: 2, dash: [6, 5])))
+            .strokeBorder(Theme.mix(Theme.inkSoft, 45, with: Theme.borderSoft), style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [6, 5])))
     }
 }

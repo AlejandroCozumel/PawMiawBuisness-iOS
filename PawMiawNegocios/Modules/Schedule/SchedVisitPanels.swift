@@ -171,7 +171,7 @@ private struct SchedLockCard<Content: View>: View {
         .padding(.vertical, 48)
         .frame(maxWidth: .infinity)
         .background(Theme.wash(tint, fill), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.mix(tint == Theme.aqua ? Theme.blue : tint, border, with: Theme.borderSoft), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.mix(tint == Theme.aqua ? Theme.blue : tint, border, with: Theme.borderSoft), style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4])))
     }
 }
 
@@ -247,7 +247,7 @@ struct SchedWaitingLock: View {
                         .padding(.vertical, 10)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                     }
                 }
                 .frame(maxWidth: 448)
@@ -289,8 +289,7 @@ struct SchedToSignBanner: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.wash(Theme.lime, 12), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.lime, lineWidth: 2))
+        .cardSurface(fill: AnyShapeStyle(Theme.wash(Theme.lime, 12)), accent: Theme.lime, elevated: false)
     }
 }
 
@@ -445,9 +444,9 @@ struct SchedVisitNote: View {
                     .disabled(empty)
             }
             if state == .conflict {
-                NoticeCard(tone: .warning, title: L("Someone else changed this note, so your text wasn’t saved."), message: L("Open their version. Your text stays on this phone so you can copy it."), actionTitle: L("See their version")) {
+                NoticeCard(tone: .warning, title: L("Someone else changed this note, so your text wasn’t saved."), message: L("Open their version. Your text stays on this phone so you can copy it."), actionTitle: L("See their version"), action: {
                     Task { await showTheirs() }
-                }
+                })
             }
             if let aside = kept.aside {
                 NoticeCard(tone: .warning, title: L("There is text from this phone that isn’t in the note."), icon: "clipboard-list") {
@@ -1045,7 +1044,7 @@ struct SchedVisitGroupCard: View {
                                     }
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 8)
-                                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                                     .opacity(gone ? 0.6 : 1)
                                     .contentShape(Rectangle())
                                 }
@@ -1057,8 +1056,7 @@ struct SchedVisitGroupCard: View {
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                .cardSurface(elevated: false)
                 .cardShadow()
             }
         }
@@ -1083,6 +1081,7 @@ struct SchedGroomStageBar: View {
     var onGate: (SchedGatePrompt) -> Void = { _ in }
 
     @Environment(\.openURL) private var openURL
+    @State private var quickAction: QuickConfirmation?
     @State private var busy = false
     @State private var sent: (at: String, channel: String?)?
 
@@ -1112,7 +1111,8 @@ struct SchedGroomStageBar: View {
                           selection: Binding(get: { current }, set: { next in
                               // A started groom doesn't go back to waiting: the bath is its start.
                               guard !busy, !(next == "waiting" && appointment.status == "in_progress") else { return }
-                              move(next)
+                              guard next != current else { return }
+                              quickAction = QuickConfirmation(title: label(next), message: appointment.petName, icon: "scissors") { move(next) }
                           }),
                           look: .raised, label: L("Grooming stage"))
                     .opacity(busy ? 0.6 : 1)
@@ -1124,10 +1124,10 @@ struct SchedGroomStageBar: View {
                             .frame(minHeight: 40)
                     }
                     if appointment.clientPhone != nil {
-                        PMButton("WhatsApp", systemImage: "message-circle", variant: .outline, size: .compact, isWorking: busy) { notify("whatsapp") }
+                        PMButton("WhatsApp", systemImage: "message-circle", variant: .outline, size: .compact, isWorking: busy) { askToNotify("whatsapp") }
                     }
                     if appointment.clientHouseholdId != nil {
-                        PMButton("PawMiaw", systemImage: "smartphone", variant: .outline, size: .compact, isWorking: busy) { notify("app") }
+                        PMButton("PawMiaw", systemImage: "smartphone", variant: .outline, size: .compact, isWorking: busy) { askToNotify("app") }
                     }
                     if let at = appointment.groomReadyNotifiedAtValue ?? sent?.at {
                         // Already told: so nobody messages the family twice.
@@ -1137,6 +1137,14 @@ struct SchedGroomStageBar: View {
                     }
                 }
             }
+        }
+        .quickConfirmation($quickAction)
+    }
+
+    private func askToNotify(_ channel: String) {
+        let destination = channel == "whatsapp" ? "WhatsApp" : "PawMiaw"
+        quickAction = QuickConfirmation(title: L("Tell them it’s ready"), message: "\(appointment.clientName) · \(destination)", icon: "smartphone") {
+            notify(channel)
         }
     }
 

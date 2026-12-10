@@ -10,7 +10,7 @@
 
 import SwiftUI
 
-/// primary (solid PAW Blue), outline (2 pt blue edge), destructive (2 pt red edge on its
+/// primary (solid PAW Blue; MIAW Yellow on Home's blue header), outline (2 pt blue edge), destructive (2 pt red edge on its
 /// wash), ghost (no edge, no fill, ink-strong: web `variant="ghost"`), link (blue bold words,
 /// no edge, no fill: the web's inline links, "Abrir la agenda", "Ver todo").
 enum ButtonVariant { case primary, outline, destructive, ghost, link }
@@ -25,6 +25,11 @@ struct PMButtonStyle: ButtonStyle {
     var size: ButtonSize = .regular
     var fullWidth: Bool = false
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.headerButtons) private var inHeader
+    @Environment(\.onModuleHero) private var onModuleHero
+
+    /// Hero actions use the same palette in every module.
+    private var onBlueHeader: Bool { inHeader && onModuleHero }
 
     private var height: CGFloat {
         switch size {
@@ -63,8 +68,8 @@ struct PMButtonStyle: ButtonStyle {
             .background(background, in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .circular))
             .overlay {
                 switch variant {
-                case .outline: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .circular).strokeBorder(Theme.blue, lineWidth: 2)
-                case .destructive: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .circular).strokeBorder(Theme.coral, lineWidth: 2)
+                case .outline: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .circular).strokeBorder(onBlueHeader ? Theme.heroControlEdge : Theme.blue, lineWidth: Theme.borderWidth)
+                case .destructive: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .circular).strokeBorder(Theme.coral, lineWidth: Theme.borderWidth)
                 case .primary, .ghost, .link: EmptyView()
                 }
             }
@@ -76,18 +81,19 @@ struct PMButtonStyle: ButtonStyle {
 
     private var foreground: Color {
         switch variant {
-        case .primary: Theme.onBlue
-        case .outline, .link: Theme.blue
-        case .destructive: Theme.coral
+        case .primary: onBlueHeader ? Theme.inkOnBright : Theme.onBlue
+        case .outline: Theme.blue
+        case .link: onBlueHeader ? Theme.inkStrong : Theme.blue
+        case .destructive: onBlueHeader ? .white : Theme.coral
         case .ghost: Theme.inkStrong
         }
     }
 
     private var background: AnyShapeStyle {
         switch variant {
-        case .primary: AnyShapeStyle(Theme.blue)
+        case .primary: AnyShapeStyle(onBlueHeader ? Theme.lime : Theme.blue)
         case .outline: AnyShapeStyle(Theme.surface)
-        case .destructive: AnyShapeStyle(Theme.coral.opacity(0.1))
+        case .destructive: AnyShapeStyle(onBlueHeader ? Theme.coral : Theme.coral.opacity(0.1))
         case .ghost, .link: AnyShapeStyle(Color.clear)
         }
     }
@@ -145,6 +151,8 @@ struct PMButtonContent: View {
     var variant: ButtonVariant = .primary
     var size: ButtonSize = .regular
     var tint: Color? = nil
+    @Environment(\.headerButtons) private var inHeader
+    @Environment(\.onModuleHero) private var onModuleHero
 
     var body: some View {
         HStack(spacing: 6) {
@@ -156,15 +164,16 @@ struct PMButtonContent: View {
             Text(title)
             if let trailingIcon { Glyph(trailingIcon, size: size == .small ? 14 : 16) }
         }
-        .modifier(OptionalTint(color: tint))
+        .modifier(OptionalTint(color: onModuleHero ? nil : tint))
     }
 
     private var spinnerTint: Color {
         switch variant {
-        case .primary: Theme.onBlue
-        case .outline, .link: Theme.blue
-        case .destructive: Theme.coral
-        case .ghost: tint ?? Theme.inkStrong
+        case .primary: inHeader && onModuleHero ? Theme.inkOnBright : Theme.onBlue
+        case .outline: Theme.blue
+        case .link: onModuleHero ? Theme.inkStrong : Theme.blue
+        case .destructive: onModuleHero ? .white : Theme.coral
+        case .ghost: onModuleHero ? Theme.inkStrong : (tint ?? Theme.inkStrong)
         }
     }
 }
@@ -185,13 +194,15 @@ struct IconCircleLabel: View {
     var tint: Color = Theme.inkSoft
     /// false: no ring and no fill (web `variant="ghost" size="icon"`, Home's ⋯).
     var bordered: Bool = true
+    var edge: Color = Theme.borderSoft
+    var glyphSize: CGFloat = 16
 
     var body: some View {
-        Glyph(systemImage, size: 16)
+        Glyph(systemImage, size: glyphSize)
             .foregroundStyle(tint)
             .frame(width: size, height: size)
             .background(bordered ? AnyShapeStyle(Theme.surface) : AnyShapeStyle(Color.clear), in: Circle())
-            .overlay { if bordered { Circle().strokeBorder(Theme.borderSoft, lineWidth: 1) } }
+            .overlay { if bordered { Circle().strokeBorder(edge, lineWidth: Theme.borderWidth) } }
             .contentShape(Circle())
     }
 }

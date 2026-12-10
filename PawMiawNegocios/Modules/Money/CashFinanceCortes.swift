@@ -35,24 +35,19 @@ struct CashFinanceCortes: View {
     private var wide: Bool { sizeClass == .regular }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            dayBar
-            dayContent
-                .glidesBetweenDays(shown: data?.day ?? "", asked: data == nil ? "" : current)
-        }
-        .task(id: "\(day ?? "today")|\(workspace.scopeVersion)") { await load() }
-        .onReceive(NotificationCenter.default.publisher(for: .pawMiawDataChanged)) { _ in Task { await load() } }
+        dayContent
+            .glidesBetweenDays(shown: data?.day ?? "", asked: data == nil ? "" : current)
+            .task(id: "\(day ?? "today")|\(workspace.scopeVersion)") { await load() }
+            .onReceive(NotificationCenter.default.publisher(for: .pawMiawDataChanged)) { _ in Task { await load() } }
     }
 
     private var dayContent: some View {
         VStack(alignment: .leading, spacing: 16) {
+            dayBar
             if let data {
-                Text(data.isToday ? "\(L("Today")) · \(Self.dayTitle(data.day))" : Self.dayTitle(data.day))
-                    .font(.brandHeading(20, relativeTo: .title3)).foregroundStyle(Theme.inkStrong)
-                    .padding(.horizontal, 4)
                 close(data)
             } else if let error {
-                CashFinError(title: L("Could not load this day."), message: error) { await load() }
+                ErrorState(message: error, title: L("Could not load this day.")) { await load() }
             } else {
                 LoadingState()
             }
@@ -69,15 +64,43 @@ struct CashFinanceCortes: View {
         return text.prefix(1).uppercased() + text.dropFirst()
     }
 
-    // MARK: The week up to today, then the PDF
+    // MARK: Day heading and PDF
+
+    private var dayHeading: some View {
+        let dayKey = data?.day ?? current
+        let onToday = data?.isToday ?? (dayKey == today)
+        return Text(onToday ? "\(L("Today")) · \(Self.dayTitle(dayKey))" : Self.dayTitle(dayKey))
+            .font(.brandHeading(20, relativeTo: .title3))
+            .foregroundStyle(Theme.inkStrong)
+    }
+
+    private var pdfButton: some View {
+        DocumentButton(title: L("Download PDF"), systemImage: "file-down", path: "/provider-finance/day-close/pdf",
+                       query: ["day": current, "locationId": workspace.listLocationFilter], fileName: "\(L("Day close report")) \(current)")
+            .disabled(data == nil)
+    }
 
     private var dayBar: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            WeekCard(day: current, today: today, first: firstDay, last: today, endsToday: true) { go($0) }
-            DocumentButton(title: L("Download PDF"), systemImage: "file-down", path: "/provider-finance/day-close/pdf",
-                           query: ["day": current, "locationId": workspace.listLocationFilter], fileName: "\(L("Day close report")) \(current)")
-                .disabled(data == nil)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 12) {
+                dayHeading
+                Spacer(minLength: 8)
+                if day != nil {
+                    PMButton(L("Today"), variant: .outline, size: .compact) { go(today) }
+                }
+                pdfButton
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                dayHeading
+                HStack(spacing: 8) {
+                    if day != nil {
+                        PMButton(L("Today"), variant: .outline, size: .compact) { go(today) }
+                    }
+                    pdfButton
+                }
+            }
         }
+        .padding(.horizontal, 4)
     }
 
     private func go(_ next: String) {
@@ -195,7 +218,7 @@ struct CashFinanceCortes: View {
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                 }
             }
         }
@@ -436,7 +459,7 @@ struct CashFinanceCortes: View {
                 }
             }
         } else if let exceptionsError {
-            CashFinError(title: L("The exceptions could not be loaded."), message: exceptionsError) { await load() }
+            ErrorState(message: exceptionsError, title: L("The exceptions could not be loaded.")) { await load() }
         } else {
             LoadingState()
         }
@@ -468,7 +491,7 @@ private struct CashFinCorteStat: View {
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
         .cardShadow()
     }
 }

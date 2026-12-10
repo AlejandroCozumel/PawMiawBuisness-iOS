@@ -305,7 +305,7 @@ struct OnboardDetailsStep: View {
             OnboardBlock(icon: "user-round", accent: Hue.sky.color, title: L("Your details"),
                          hint: L("You, the person using PawMiaw: how your team and families see you on each visit. What comes after is your business.")) {
                 PMTextField(L("Your name"), text: $model.personName, key: "personName", form: form, capitalization: .words, required: true)
-                PMTextField(L("Your phone"), text: $model.personPhone, key: "personPhone", form: form, keyboard: .phonePad, optional: true)
+                PhoneField(L("Your phone"), phone: $model.personPhone, key: "personPhone", form: form, optional: true)
                 FormField(label: L("Your email"), hint: L("The one you sign in with. It identifies your account and is not changed here.")) {
                     Text(person.email ?? "").foregroundStyle(Theme.inkSoft).frame(maxWidth: .infinity, alignment: .leading).fieldChrome()
                 }
@@ -319,7 +319,7 @@ struct OnboardDetailsStep: View {
         }
         OnboardBlock(icon: "mail", accent: Theme.aqua, title: L("How families reach your business")) {
             PMTextField(L("Email"), text: $model.email, key: "email", form: form, keyboard: .emailAddress, capitalization: .never, required: true)
-            PMTextField(L("Phone"), text: $model.phone, key: "phone", form: form, hint: L("With the country code, like +52 55 1234 5678."), keyboard: .phonePad, optional: true)
+            PhoneField(L("Phone"), phone: $model.phone, key: "phone", form: form, optional: true)
         }
         OnboardBlock(icon: "paw-print", accent: Theme.mango, title: L("What do you offer?"), required: true) {
             let cards = model.catalog?.categories ?? []
@@ -359,7 +359,7 @@ struct OnboardDetailsStep: View {
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: 80, alignment: .topLeading)
             .background(on ? AnyShapeStyle(Theme.wash(hue, 18)) : AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(on ? Theme.blue : (invalid ? Theme.coral : Theme.borderSoft), lineWidth: 2))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(on ? Theme.blue : (invalid ? Theme.coral : Theme.borderSoft), lineWidth: Theme.borderWidth))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -456,7 +456,7 @@ struct OnboardServicesStep: View {
         }
         .padding(10)
         .background(ticked ? AnyShapeStyle(Theme.wash(Hue.sky.color, 18)) : AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(ticked ? Theme.blue.opacity(0.3) : Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(ticked ? Theme.blue.opacity(0.3) : Theme.borderSoft, lineWidth: Theme.borderWidth))
         .disabled(model.saving)
     }
 }

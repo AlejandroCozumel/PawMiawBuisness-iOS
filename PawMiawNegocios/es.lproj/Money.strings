@@ -171,7 +171,7 @@
 "Change client" = "Cambiar cliente";
 "Back to walk-in" = "Volver a público en general";
 "Uses PawMiaw: the receipt goes to their app, and medicines to the pet’s cabinet." = "Usa PawMiaw: el recibo llega a su app y los medicamentos al botiquín de la mascota.";
-"Name on the receipt (optional)" = "Nombre en el recibo (opcional)";
+"Name on the receipt" = "Nombre en el recibo";
 "Controlled: a vet hands it over." = "Controlado: lo entrega un veterinario.";
 "One less" = "Uno menos";
 "One more" = "Uno más";
@@ -565,7 +565,7 @@
 "What the terminal’s own report says for this shift. It is noted with the close, never blocks it." = "Lo que dice el reporte de la propia terminal para este turno. Se anota con el corte y nunca lo bloquea.";
 "This shift" = "Este turno";
 "Leave all of it in the drawer for the next shift" = "Dejar todo en la caja para el siguiente turno";
-"The next shift starts with it. Untick if some goes to the safe or the bank." = "El siguiente turno empieza con esto. Desmarca si una parte va a la caja fuerte o al banco.";
+"The next shift starts with it. Turn it off if some goes to the safe or the bank." = "El siguiente turno empieza con esto. Apágalo si una parte va a la caja fuerte o al banco.";
 "Left in the drawer" = "Se queda en la caja";
 "Anything that explains a difference" = "Algo que explique una diferencia";
 "Back to the count" = "Volver al conteo";
@@ -1880,3 +1880,43 @@
 "Your prices already include tax. The bill shows how much of it is tax." = "Tus precios ya incluyen el impuesto. La cuenta muestra cuánto es de impuesto.";
 "%@, tax included, for %@." = "%@, con impuesto incluido, para %@.";
 "Banknotes" = "Billetes";
+
+/* Store sticky checkout drawer & guided daily register flow. */
+"%@ · close previous day" = "%@ · cerrar día anterior";
+"Checkout" = "Cobrar";
+"%@ is still open from an earlier day" = "%@ sigue abierta desde un día anterior";
+"Opened %@ by %@. Close it before charging today so yesterday’s count and today’s sales stay separate." = "Abierta %@ por %@. Ciérrala antes de cobrar hoy para separar el corte anterior de las ventas de hoy.";
+"Close previous register" = "Cerrar caja anterior";
+"Start the day: open %@" = "Inicia el día: abre %@";
+"Open today’s register before charging so cash, card and transfer sales all land in today’s close." = "Abre la caja de hoy antes de cobrar para que efectivo, tarjeta y transferencia queden juntos en el corte de hoy.";
+"Open today’s register" = "Abrir caja de hoy";
+"%@ was opened on an earlier day" = "%@ se abrió en un día anterior";
+"Opened %@ by %@. Closing it before starting today’s sales is recommended so yesterday’s cash and card totals stay separate from today’s." = "Abierta %@ por %@. Te recomendamos cerrarla antes de cobrar hoy para mantener separados el efectivo y la terminal de cada día.";
+"Recommended at the start of the day" = "Recomendado al iniciar el día";
+"When today’s register is open, every cash, card and transfer sale goes into today’s close. Count it at the end of the day to wrap up." = "Con la caja de hoy abierta, cada venta en efectivo, tarjeta o transferencia entra en el corte del día. Al terminar el día, cuéntala y ciérrala.";
+"The last close left %@ in the drawer. Count it and change it if needed." = "El último corte dejó %@ en la caja. Cuéntalo y cámbialo si hace falta.";
+"Count the cash in the drawer now ($0 if empty); tonight’s close checks against it." = "Cuenta el efectivo que hay ahora en la caja ($0 si está vacía); el corte del día se revisa contra este monto.";
+"Current sale" = "Venta actual";
+"Add more" = "Agregar más";
+"Clear@sale" = "Vaciar";
+"Close previous register first?" = "¿Cerrar primero la caja anterior?";
+"Open %@ for today?" = "¿Abrir %@ para hoy?";
+"We recommend closing the earlier day’s register before starting today’s charges." = "Recomendamos cerrar la caja del día anterior antes de empezar a cobrar hoy.";
+"Open today’s register before charging so cash, card and transfer sales land in today’s close." = "Abre la caja de hoy antes de cobrar para que efectivo, tarjeta y transferencia entren en el corte de hoy.";
+"Open with %@ & charge" = "Abrir con %@ y cobrar";
+"Skip (card/transfer)" = "Omitir (tarjeta/transferencia)";
+
+"Bill summary" = "Resumen de la cuenta";
+
+/* The Free plan on the Subscription page (2026-12-10). */
+"No charges" = "Sin cobros";
+"1 user · 1 location · 1 GB" = "1 usuario · 1 sede · 1 GB";
+"Everything is open, with no end date. Nothing is charged." = "Todo está abierto, sin fecha de fin. No se cobra nada.";
+"The Free plan has no end date and nothing to pay." = "El plan Gratis no tiene fecha de fin ni nada que pagar.";
+"Small team" = "Equipo pequeño";
+"1 location · 3 users" = "1 sede · 3 usuarios";
+"Up to 3 people, one location" = "Hasta 3 personas, una sede";
+"The whole workspace for a small team" = "Todo el espacio profesional para un equipo pequeño";
+"2 locations · 10 users · extra locations" = "2 sedes · 10 usuarios · sedes adicionales";
+"Extra locations, up to 4 in total" = "Sedes adicionales, hasta 4 en total";
+"4 locations · 30 users" = "4 sedes · 30 usuarios";

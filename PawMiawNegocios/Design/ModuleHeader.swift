@@ -2,16 +2,9 @@
 //  ModuleHeader.swift
 //  PawMiawNegocios
 //
-//  The top of every business page, the web's `ProviderModuleHeader`
-//  (provider-module-header.tsx): one card with the page's icon on its colour,
-//  the title, one line of context, the page's main actions as 36 pt buttons,
-//  and the numbers that matter today as tiles, two by two on a phone, in one
-//  row on an iPad. A wash of the page's colour runs in from the left. It folds
-//  into one slim row (the numbers become chips): an iPhone starts folded, an
-//  iPad open, and once someone folds or opens a page's header that choice is
-//  remembered for the page (`storageKey`).
-//
-//  A page never draws its own title block or stat tiles: it passes them here.
+//  The shared iOS hero. It shows the page's media or icon, its actions and
+//  its stats. The expanded summary opens by default on iPad. The folded
+//  layout shows the same stats as chips and remembers the choice per page.
 //
 
 import SwiftUI
@@ -35,7 +28,7 @@ struct IconBadge: View {
                 Circle().fill(Theme.wash(accent, washPercent))
             } else {
                 Circle().fill(accent)
-                Circle().strokeBorder(accent, lineWidth: 1)
+                Circle().strokeBorder(accent, lineWidth: Theme.borderWidth)
             }
             Glyph(icon, size: iconSize ?? (size * 0.45))
                 .foregroundStyle(inkColor)
@@ -114,10 +107,13 @@ struct ModuleHeader<Actions: View, Footer: View>: View {
 
     private var foldKey: String? { storageKey.map { "header-collapsed:\($0)" } }
 
+    private var canCollapse: Bool { !stats.isEmpty || subtitle?.nonEmpty != nil }
+
     /// Folded or open (web provider-module-header.tsx): what the person chose for this page
     /// (remembered once they fold or open it), else the screen's default — folded on an
     /// iPhone, open on an iPad. Read while drawing, so a phone never shows it open first.
     private var collapsed: Bool {
+        guard canCollapse else { return false }
         if let tapped { return tapped }
         if let foldKey, let stored = UserDefaults.standard.object(forKey: foldKey) as? Bool { return stored }
         return !wide
@@ -131,12 +127,23 @@ struct ModuleHeader<Actions: View, Footer: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             if collapsed { folded } else { open }
-            footer()
+            VStack(spacing: 0) { footer() }
+                .background { Rectangle().fill(Theme.surface) }
         }
-        .background(Theme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
-        .cardShadow()
+        .moduleHeroSurface()
+    }
+
+    private func drawerCard(_ drawer: AnyView) -> some View {
+        drawer.padding(6)
+            .cardSurface(accent: Theme.heroOutline.opacity(0.45), box: true, elevated: false, bordered: true)
+    }
+
+    private func heading(_ size: CGFloat) -> some View {
+        Text(title)
+            .font(.brandHeading(size, relativeTo: .title2))
+            .foregroundStyle(Theme.inkStrong)
+            .lineLimit(2)
+            .accessibilityAddTraits(.isHeader)
     }
 
     // MARK: Open
@@ -145,59 +152,54 @@ struct ModuleHeader<Actions: View, Footer: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
                 if wide {
-                    HStack(alignment: .center, spacing: 16) {
+                    wideHeader {
                         HStack(alignment: .center, spacing: 16) {
                             lead(size: 56)
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(alignment: .center, spacing: 10) {
-                                    Text(title).font(.brandHeading(24, relativeTo: .title2)).foregroundStyle(Theme.inkStrong).lineLimit(2)
+                                    heading(24)
                                     if let titleAccessory { titleAccessory }
                                 }
                                 if let subtitle = subtitle?.nonEmpty {
-                                    Text(subtitle).font(.brandText(14, weight: .medium)).foregroundStyle(Theme.inkSoft)
+                                    Text(subtitle).font(.brandText(14, weight: .medium)).foregroundStyle(Theme.inkStrong)
                                 }
                             }
                         }
                         .movesWithDay()
-                        Spacer(minLength: 12)
-                        if !actionsOnRow { actionRow(scrolls: false) }
-                        buttons
                     }
-                    if let drawer { drawer.transition(.opacity) }
+                    if let drawer { drawerCard(drawer).transition(.opacity) }
                 } else {
                     HStack(alignment: .center, spacing: 12) {
                         HStack(alignment: .center, spacing: 12) {
                             lead(size: 36)
-                            Text(title).font(.brandHeading(20, relativeTo: .title2)).foregroundStyle(Theme.inkStrong).lineLimit(1)
+                            heading(20)
                         }
                         .movesWithDay()
                         Spacer(minLength: 8)
                         buttons
                     }
-                    if let drawer { drawer.padding(.horizontal, -6).transition(.opacity) }
+                    if let drawer { drawerCard(drawer).transition(.opacity) }
                     if let titleAccessory {
                         FlowLayout(spacing: 6) { titleAccessory }
                             .padding(.top, -4)
                             .movesWithDay()
                     }
                     if let subtitle = subtitle?.nonEmpty {
-                        Text(subtitle).font(.brandText(13, weight: .medium)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                        Text(subtitle).font(.brandText(13, weight: .medium)).foregroundStyle(Theme.inkStrong).lineLimit(2)
                             .padding(.top, -4)
                             .movesWithDay()
                     }
-                    if !actionsOnRow, Actions.self != EmptyView.self { actionRow(scrolls: true).padding(.horizontal, -16) }
+                    if !actionsOnRow, Actions.self != EmptyView.self { actionRow(wraps: true) }
                 }
             }
             .padding(.horizontal, wide ? 24 : 16)
             .padding(.vertical, wide ? 16 : 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(openWash)
 
             if actionsOnRow, Actions.self != EmptyView.self {
-                Rectangle().fill(Theme.borderSoft).frame(height: 1)
-                actionRow(scrolls: true)
-                    .padding(.vertical, 10)
-                    .background(Theme.surface)
+                actionRow(wraps: true)
+                    .padding(.horizontal, wide ? 24 : 16)
+                    .padding(.bottom, 12)
             }
 
             if !stats.isEmpty {
@@ -207,68 +209,82 @@ struct ModuleHeader<Actions: View, Footer: View>: View {
         }
     }
 
-    private var openWash: LinearGradient {
-        // linear-gradient(105deg, accent 13% → accent 4% at 45% → surface at 80%)
-        LinearGradient(
-            stops: [
-                .init(color: accent.opacity(0.13), location: 0),
-                .init(color: accent.opacity(0.04), location: 0.45),
-                .init(color: accent.opacity(0), location: 0.8),
-            ],
-            startPoint: UnitPoint(x: 0, y: 0.37),
-            endPoint: UnitPoint(x: 1, y: 0.63)
-        )
-    }
-
     @ViewBuilder
     private func lead(size: CGFloat) -> some View {
         if let media {
             media
                 .frame(width: size, height: size)
                 .clipShape(Circle())
-                .overlay(Circle().strokeBorder(Theme.surface, lineWidth: wide ? 4 : 2))
+                .overlay(Circle().strokeBorder(Theme.surface, lineWidth: Theme.borderWidth))
         } else {
-            IconBadge(icon: icon, accent: accent, size: size, iconSize: size >= 56 ? 24 : 18)
+            badge(size: size)
                 .shadow(color: Theme.navy.opacity(0.08), radius: 1, y: 1)
         }
     }
 
-    @ViewBuilder
-    private func actionRow(scrolls: Bool) -> some View {
-        if scrolls {
-            ScrollView(.horizontal, showsIndicators: false) {
+    /// A white well keeps pale and bright module accents readable on the hero.
+    private func badge(size: CGFloat) -> some View {
+        let iconSize: CGFloat = size >= 56 ? 24 : 18
+        return Glyph(icon, size: iconSize)
+            .foregroundStyle(accent == Theme.blue ? AnyShapeStyle(Theme.blueFixed) : AnyShapeStyle(Theme.mix(accent, 40, with: Theme.inkOnBright)))
+            .frame(width: size, height: size)
+            .background(Color.white, in: Circle())
+    }
+
+    private func actionRow(wraps: Bool) -> some View {
+        Group {
+            if wraps {
+                FlowLayout(spacing: 8) { actions() }
+            } else {
                 HStack(spacing: 8) { actions() }
-                    .padding(.horizontal, 16)
+                    .fixedSize(horizontal: true, vertical: false)
             }
-            .environment(\.headerButtons, true)
-            .movesWithDay()
+        }
+        .environment(\.headerButtons, true)
+        .environment(\.onModuleHero, true)
+        .movesWithDay()
+    }
+
+    @ViewBuilder
+    private func wideHeader(@ViewBuilder lead: () -> some View) -> some View {
+        if actionsOnRow || Actions.self == EmptyView.self {
+            wideTitleRow(lead: lead)
         } else {
-            HStack(spacing: 8) { actions() }
-                .environment(\.headerButtons, true)
-                .movesWithDay()
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    lead().frame(minWidth: 180, alignment: .leading)
+                    Spacer(minLength: 0)
+                    actionRow(wraps: false)
+                    buttons
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    wideTitleRow(lead: lead)
+                    actionRow(wraps: true)
+                }
+            }
+        }
+    }
+
+    private func wideTitleRow(@ViewBuilder lead: () -> some View) -> some View {
+        HStack(spacing: 12) {
+            lead()
+            Spacer(minLength: 0)
+            buttons
         }
     }
 
     private var buttons: some View {
         HStack(spacing: 8) {
             if let tool { tool }
-            toggleButton
+            if canCollapse { toggleButton }
         }
     }
 
     private var toggleButton: some View {
-        Button {
+        IconCircleButton(systemImage: collapsed ? "chevron-down" : "chevron-up",
+                         label: collapsed ? L("Show summary") : L("Hide summary")) {
             setCollapsed(!collapsed)
-        } label: {
-            Glyph("chevron-up", size: 16)
-                .rotationEffect(.degrees(collapsed ? 180 : 0))
-                .foregroundStyle(Theme.inkSoft)
-                .frame(width: 36, height: 36)
-                .background(Theme.surface, in: Circle())
-                .overlay(Circle().strokeBorder(Theme.borderSoft, lineWidth: 1))
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(collapsed ? L("Show summary") : L("Hide summary"))
     }
 
     // MARK: Numbers
@@ -289,29 +305,26 @@ struct ModuleHeader<Actions: View, Footer: View>: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .background(Theme.borderSoft)
+        .background { Theme.borderSoft }
     }
 
     // MARK: Folded
 
     private var folded: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                Button {
-                    setCollapsed(false)
-                } label: {
-                    HStack(spacing: 12) {
-                        lead(size: wide ? 40 : 36)
-                        Text(title).font(.brandHeading(20, relativeTo: .title2)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                    }
+            if wide {
+                wideHeader { foldedTitle }
+            } else {
+                HStack(spacing: 12) {
+                    foldedTitle
+                    Spacer(minLength: 8)
+                    buttons
                 }
-                .buttonStyle(.plain)
-                .movesWithDay()
-                Spacer(minLength: 8)
-                if wide { actionRow(scrolls: false) }
-                buttons
             }
-            if let drawer { drawer.padding(.horizontal, wide ? 0 : -6).transition(.opacity) }
+            if let drawer { drawerCard(drawer).transition(.opacity) }
+            if let titleAccessory {
+                FlowLayout(spacing: 6) { titleAccessory }
+            }
             if !stats.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) { ForEach(stats) { StatChip(stat: $0) } }
@@ -320,14 +333,45 @@ struct ModuleHeader<Actions: View, Footer: View>: View {
                 .movesWithDay()
                 .padding(.horizontal, -16)
             }
-            if !wide, Actions.self != EmptyView.self { actionRow(scrolls: true).padding(.horizontal, -16) }
+            if (!wide || actionsOnRow), Actions.self != EmptyView.self {
+                actionRow(wraps: true)
+            }
         }
         .padding(.horizontal, wide ? 20 : 16)
         .padding(.vertical, 10)
-        .background(
-            LinearGradient(stops: [.init(color: accent.opacity(0.10), location: 0), .init(color: accent.opacity(0), location: 0.35)],
-                           startPoint: UnitPoint(x: 0, y: 0.37), endPoint: UnitPoint(x: 1, y: 0.63))
-        )
+    }
+
+    private var foldedTitle: some View {
+        HStack(spacing: 12) {
+            if media != nil { lead(size: wide ? 40 : 36) }
+            Button {
+                setCollapsed(false)
+            } label: {
+                HStack(spacing: 12) {
+                    if media == nil { lead(size: wide ? 40 : 36) }
+                    heading(20)
+                }
+            }
+            .buttonStyle(.plain)
+        }
+        .movesWithDay()
+    }
+}
+
+extension View {
+    /// The blue hero frame also supports persistent, compact toolbars such as the chat bar.
+    func moduleHeroSurface() -> some View {
+        background {
+            Rectangle().fill(Theme.heroFill)
+                .overlay(alignment: .bottomTrailing) {
+                    Glyph("paw-print", size: 84)
+                        .foregroundStyle(Theme.heroOutline.opacity(0.16))
+                        .rotationEffect(.degrees(-14))
+                        .offset(x: 2, y: 22)
+                        .accessibilityHidden(true)
+                }
+        }
+        .cardSurface(fill: AnyShapeStyle(Color.clear), accent: Theme.heroOutline)
     }
 }
 
@@ -362,13 +406,16 @@ private struct StatCell: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: wide ? 8 : 6) {
                 if !dense {
-                    IconBadge(icon: stat.icon, accent: stat.accent, size: wide ? 28 : 20, iconSize: wide ? 14 : 12, ink: .strong)
+                    Glyph(stat.icon, size: wide ? 14 : 12)
+                        .foregroundStyle(.white)
+                        .frame(width: wide ? 28 : 20, height: wide ? 28 : 20)
+                        .background(Theme.vivid(stat.accent), in: Circle())
                 }
                 Text(stat.label.uppercased())
                     .font(.brandText(wide ? 10.5 : 9.6, weight: .heavy))
                     .tracking(wide ? 1.05 : 0.4)
                     .foregroundStyle(Theme.inkSoft)
-                    .lineLimit(wide ? 2 : 1)
+                    .lineLimit(wide ? 3 : 2)
                     .padding(.top, wide ? 6 : 2)
             }
             .opacity(stat.muted ? 0.55 : 1)
@@ -392,7 +439,7 @@ private struct StatCell: View {
         .padding(.horizontal, wide ? 16 : 12)
         .padding(.vertical, wide ? 14 : 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(stat.active ? AnyShapeStyle(Theme.wash(Theme.surfaceMuted, 70)) : AnyShapeStyle(Theme.surface))
+        .background { Rectangle().fill(stat.active ? AnyShapeStyle(Theme.wash(Theme.surfaceMuted, 70)) : AnyShapeStyle(Theme.surface)) }
         .overlay(alignment: .bottom) {
             Rectangle().fill(stat.accent).frame(height: 3).opacity(stat.active ? 1 : 0)
         }
@@ -414,15 +461,36 @@ private struct StatChip: View {
 
     private var chip: some View {
         HStack(spacing: 6) {
-            Circle().fill(stat.accent).frame(width: 8, height: 8)
-            Text(stat.label).font(.brandText(12, weight: .bold)).foregroundStyle(Theme.inkSoft).lineLimit(1)
-            Text(stat.value).font(.brandHeading(14)).foregroundStyle(stat.attention ? Theme.coral : Theme.inkStrong).lineLimit(1)
+            ChipDot(dotColor)
+            Text(stat.label).font(.brandText(12, weight: .bold)).foregroundStyle(ink).lineLimit(1)
+            Text(stat.value).font(.brandHeading(14)).foregroundStyle(valueInk).lineLimit(1)
+                .padding(.horizontal, stat.attention ? 7 : 0)
+                .background { if stat.attention { Capsule().fill(Theme.coral) } }
         }
         .opacity(stat.muted ? 0.6 : 1)
         .padding(.horizontal, 12)
-        .frame(height: 32)
-        .background(stat.active ? AnyShapeStyle(Theme.wash(Theme.blue, 10)) : AnyShapeStyle(Theme.surface), in: Capsule())
-        .overlay(Capsule().strokeBorder(stat.active ? Theme.blue : Theme.borderSoft, lineWidth: 1))
+        .frame(minHeight: 32)
+        .chipSurface(stat.active ? AnyShapeStyle(Color.white) : AnyShapeStyle(Theme.heroChipFill),
+                     edge: stat.active ? Theme.heroOutline : Theme.heroOutline.opacity(0.55))
+        .accessibilityAddTraits(stat.active ? .isSelected : [])
+    }
+
+    private var dotColor: Color {
+        if stat.accent == Theme.blue { return Theme.heroOutline }
+        return stat.accent
+    }
+
+    private var ink: Color { stat.active ? Theme.inkOnBright : Theme.inkStrong }
+    private var valueInk: Color { stat.attention ? .white : ink }
+}
+
+private struct ModuleHeroKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// Applied only to controls that sit on the blue hero.
+    var onModuleHero: Bool {
+        get { self[ModuleHeroKey.self] }
+        set { self[ModuleHeroKey.self] = newValue }
     }
 }
 

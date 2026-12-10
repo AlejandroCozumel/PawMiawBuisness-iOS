@@ -36,7 +36,7 @@ private struct SchedAgendaPage: View {
     @EnvironmentObject private var workspace: Workspace
     @Environment(\.horizontalSizeClass) private var sizeClass
 
-    @AppStorage("pawmiaw.negocios.agenda.view") private var storedView = "day"
+    @State private var storedView = "day"
     @AppStorage("pawmiaw.negocios.agenda.by") private var by = "staff"
     @AppStorage("pawmiaw.negocios.agenda.cancelled") private var showCancelled = false
     /// A view the asking screen chose (web: the URL's), not remembered as the person's own.
@@ -48,6 +48,9 @@ private struct SchedAgendaPage: View {
     /// The first of the seven days on screen, as they were read: past midnight weeks count from
     /// another day, and the grid never shows days it didn't read.
     @State private var shownFirst: String?
+    @StateObject private var marks = DayMarks()
+    @State private var weekOpen = false
+    @State private var shownWeek: String?
     @State private var person = ""
 
     @State private var appointments: [SchedAppointment] = []
@@ -217,6 +220,7 @@ private struct SchedAgendaPage: View {
             }
         }
         .onAppear { applyFilter() }
+        .onChange(of: weekOpen) { _, open in if open { shownWeek = nil } }
         .reloadsOnScope { await reloadAll() }
         .task(id: rangeKey) { await loadRange() }
         // A week left on today follows it past midnight.
@@ -263,15 +267,33 @@ private struct SchedAgendaPage: View {
 
     // MARK: Header and numbers
 
+    private var headerWeek: HeaderWeek? {
+        guard view != "list" else { return nil }
+        return HeaderWeek(
+            day: askedDay,
+            today: today,
+            marks: marks,
+            open: $weekOpen,
+            shownWeek: $shownWeek,
+            dots: [.visits],
+            turnsDay: view == "week",
+            wholeWeek: view == "week",
+            choose: chooseDay
+        )
+    }
+
     private var header: some View {
         let dateText = view == "list"
             ? L("Every visit, upcoming and past.")
             : view == "week" ? SchedDay.weekLabel(rangeDays.first ?? day, rangeDays.last ?? day) : SchedDay.longLabel(day)
         let place = workspace.multiLocation ? workspace.selectedLocation?.name : nil
+        let week = headerWeek
         return ModuleHeader(
             icon: "calendar-days",
             title: L("Schedule"),
             subtitle: [dateText, place].compactMap { $0?.nonEmpty }.joined(separator: " · "),
+            tool: week?.button,
+            drawer: week?.strip,
             stats: headerStats,
             storageKey: "schedule"
         ) {
@@ -341,9 +363,11 @@ private struct SchedAgendaPage: View {
                 .init("list", L("List"), icon: "list"),
             ], selection: Binding(get: { view }, set: { switchView($0) }), label: L("View"))
             if view != "list" {
-                WeekCard(day: askedDay, today: today, dots: [.visits], turnsDay: view == "week", wholeWeek: view == "week") { chooseDay($0) }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
+                        if !weekOpen && askedDay != today && view == "day" {
+                            PMButton(L("Today"), systemImage: "calendar-days", variant: .outline, size: .compact) { chooseDay(today) }
+                        }
                         if canAssignAnyone && people.count > 1 {
                             Menu {
                                 Button(L("Everyone")) { person = "" }

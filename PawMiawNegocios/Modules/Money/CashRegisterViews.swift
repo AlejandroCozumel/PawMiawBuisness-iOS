@@ -54,7 +54,7 @@ private struct CashFigureBox: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(strong ? Theme.blue : Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(strong ? Theme.blue : Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 }
 
@@ -270,23 +270,14 @@ struct CashOpenShiftSheet: View {
             save()
         } content: {
             MoneyField(label: L("Starting cash"), cents: $amount, key: "amount", form: form,
-                       hint: suggested.map { LF("The last close left %@ in the drawer. Count it and change it if it isn’t there.", cashMoney($0)) } ?? L("Count what is in the drawer now; the close is checked against it."), caps: true)
+                       hint: suggested.map { LF("The last close left %@ in the drawer. Count it and change it if it isn’t there.", cashMoney($0)) } ?? L("Count what is in the drawer now; the close is checked against it."))
                 .id(seed)
             if let suggested, let amount, amount != suggested {
-                // The web's mango box: the difference, then why (optional).
-                NoticeCard(tone: .warning, icon: "triangle-alert") {
-                    Text(amount < suggested
-                         ? LF("%@ less than the last close left.", cashMoney(suggested - amount))
-                         : LF("%@ more than the last close left.", cashMoney(amount - suggested)))
-                        .font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                    TextField(L("Why (optional): taken to the bank, change brought in…"), text: $note)
-                        .font(Theme.text(14))
-                        .padding(.horizontal, 14)
-                        .frame(height: 36)
-                        .background(Theme.surface, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1))
-                        .padding(.top, 4)
-                }
+                // The web's mango notice: the difference, then why (optional).
+                FormNotice(tone: .warn, message: amount < suggested
+                           ? LF("%@ less than the last close left.", cashMoney(suggested - amount))
+                           : LF("%@ more than the last close left.", cashMoney(amount - suggested)))
+                PMTextField(L("Note"), text: $note, prompt: L("Why (optional): taken to the bank, change brought in…"), optional: true, icon: "notebook-pen")
             }
         }
         .presentationDetents([.medium, .large])
@@ -330,18 +321,13 @@ struct CashMoveSheet: View {
         ProviderModal(title: out ? L("Take cash out") : L("Put cash in"), subtitle: out ? L("A supplier paid in cash, or cash taken to the bank.") : L("Change brought to the drawer, for example."), systemImage: "wallet", accent: .aqua, isDirty: amount != nil || !reason.isEmpty, form: form, primaryTitle: LF("Record %@", cashMoney(amount ?? 0)), isWorking: working, primaryIcon: out ? "arrow-up-from-line" : "arrow-down-to-line") {
             save()
         } content: {
-            MoneyField(label: L("Amount"), cents: $amount, key: "amount", form: form, caps: true)
-            PMTextField(L("Why (required)"), text: $reason, key: "reason", form: form, prompt: out ? L("Paid the water delivery") : L("Change from the bank"), caps: true)
+            FormGrid {
+                MoneyField(label: L("Amount"), cents: $amount, key: "amount", form: form)
+                PMTextField(L("Why (required)"), text: $reason, key: "reason", form: form, prompt: out ? L("Paid the water delivery") : L("Change from the bank"), icon: "notebook-pen")
+            }
             // What the drawer should hold once this is recorded.
             if let value = amount, value > 0, !(out && value > max(0, session.expectedCash)) {
-                HStack(spacing: 12) {
-                    Text(L("Cash expected after this")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                    Spacer(minLength: 8)
-                    Text(cashMoney(session.expectedCash + (out ? -value : value))).font(.brandHeading(16)).monospacedDigit().foregroundStyle(Theme.inkStrong)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+                FormFacts([FormFact(L("Cash expected after this"), value: cashMoney(session.expectedCash + (out ? -value : value)), icon: "wallet")])
             }
         }
         .presentationDetents([.medium, .large])
@@ -432,19 +418,22 @@ struct CashCloseShiftSheet: View {
         ) {
             if reviewing { submit() } else { review() }
         } content: {
-            if reviewing { reviewStep } else { countStep }
+            FormFlow {
+                if reviewing { reviewStep } else { countStep }
+            }
         }
     }
 
-    @ViewBuilder private var countStep: some View {
+    private var countStep: some View {
+        VStack(alignment: .leading, spacing: 12) {
         if let helper {
-            FormField(label: L("Cash counted"), key: "counted", hint: L("From the bills and coins below."), form: form, caps: true) {
+            FormField(label: L("Cash counted"), key: "counted", hint: L("From the bills and coins below."), form: form, icon: "banknote") {
                 Text(cashMoney(helper.total)).font(Theme.text(20, weight: .bold)).monospacedDigit().foregroundStyle(Theme.inkStrong)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fieldChrome()
             }
         } else {
-            MoneyField(label: L("Cash counted"), cents: $typed, key: "counted", form: form, hint: L("What the drawer should hold shows in the next step, after the count."), caps: true)
+            MoneyField(label: L("Cash counted"), cents: $typed, key: "counted", form: form, hint: L("What the drawer should hold shows in the next step, after the count."), icon: "banknote")
         }
         if let pieces {
             VStack(alignment: .leading, spacing: 0) {
@@ -467,23 +456,16 @@ struct CashCloseShiftSheet: View {
                         ForEach([true, false], id: \.self) { bills in
                             VStack(alignment: .leading, spacing: 6) {
                                 Text((bills ? L("Banknotes") : L("Coins")).uppercased()).font(.brandText(10.6, weight: .heavy)).tracking(1.27).foregroundStyle(Theme.inkSoft)
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 152), spacing: 8)], spacing: 8) {
+                                FormGrid(minimum: 140) {
                                     ForEach(pieces.filter { $0.isBill == bills }) { piece in
-                                        HStack(spacing: 8) {
-                                            Text(CashDenominations.face(piece.value)).font(Theme.text(14, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.inkStrong).lineLimit(1).fixedSize().frame(minWidth: 56, alignment: .leading)
-                                            Text("×").font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                                        // A tile per piece: its face as the name, how many as the value.
+                                        FormField(label: CashDenominations.face(piece.value), suffix: "×") {
                                             TextField("0", text: Binding(get: { counts[piece.id] ?? "" }, set: { counts[piece.id] = $0.filter(\.isNumber) }))
-                                                .keyboardType(.numberPad).multilineTextAlignment(.trailing)
-                                                .font(Theme.text(14)).monospacedDigit()
-                                                .padding(.horizontal, 8)
-                                                .frame(height: 32)
-                                                .background(Theme.inputFill, in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
-                                                .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                                                .keyboardType(.numberPad)
+                                                .monospacedDigit()
                                                 .accessibilityLabel(LF("How many of %@", CashDenominations.face(piece.value)))
+                                                .fieldChrome()
                                         }
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 6)
-                                        .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
                                     }
                                 }
                             }
@@ -504,10 +486,11 @@ struct CashCloseShiftSheet: View {
                 }
             }
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
         }
         // The label says "(optional)" itself, as the web's does.
-        MoneyField(label: L("Card terminal total (optional)"), cents: $terminal, hint: L("What the terminal’s own report says for this shift. It is noted with the close, never blocks it."), caps: true)
+        MoneyField(label: L("Card terminal total (optional)"), cents: $terminal, hint: L("What the terminal’s own report says for this shift. It is noted with the close, never blocks it."), icon: "credit-card")
+        }
     }
 
     @ViewBuilder private var reviewStep: some View {
@@ -533,37 +516,25 @@ struct CashCloseShiftSheet: View {
                 .padding(12)
             }
             .background(Theme.wash(tone.color, 10), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(tone.color, 60, with: Theme.borderSoft), lineWidth: 1.5))
-            VStack(alignment: .leading, spacing: 8) {
-                FieldLabel(L("This shift"), caps: true)
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(tone.color, 60, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
+            FormBlock(question: .when, title: L("This shift"), systemImage: "clock-3") {
                 CashShiftFigures(session: session, showExpected: false, showCash: true)
                 Text(cardLine).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
             }
-            // The web's checkbox row.
-            Button { withAnimation(.easeOut(duration: 0.2)) { keepAll.toggle() } } label: {
-                HStack(alignment: .top, spacing: 12) {
-                    Tick(on: keepAll).padding(.top, 1)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L("Leave all of it in the drawer for the next shift")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                        Text(L("The next shift starts with it. Untick if some goes to the safe or the bank.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-                    }
-                    Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 12) {
+                ToggleRow(title: L("Leave all of it in the drawer for the next shift"), subtitle: L("The next shift starts with it. Turn it off if some goes to the safe or the bank."),
+                          isOn: Binding(get: { keepAll }, set: { on in withAnimation(.easeOut(duration: 0.2)) { keepAll = on } }), icon: "wallet")
+                if !keepAll {
+                    MoneyField(label: L("Left in the drawer"), cents: $left, key: "left", form: form)
                 }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(keepAll ? .isSelected : [])
-            if !keepAll {
-                MoneyField(label: L("Left in the drawer"), cents: $left, key: "left", form: form, caps: true)
-            }
-            if difference != 0 {
-                CashReasonField(kind: .cashDifference, text: $note, key: "note", form: form, hint: LF("The count is off by %@: the owner sees why.", cashMoney(abs(difference))))
-            } else {
-                PMTextField(L("Note"), text: $note, key: "note", form: form, prompt: L("Anything that explains a difference"), multiline: true, caps: true)
-            }
-            if threshold > 0, abs(difference) > threshold {
-                Text(LF("The difference is over %@: say what happened. The owner is told.", cashMoney(threshold))).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.destructive)
+                if difference != 0 {
+                    CashReasonField(kind: .cashDifference, text: $note, key: "note", form: form, hint: LF("The count is off by %@: the owner sees why.", cashMoney(abs(difference))))
+                } else {
+                    PMTextField(L("Note"), text: $note, key: "note", form: form, prompt: L("Anything that explains a difference"), multiline: true, icon: "notebook-pen")
+                }
+                if threshold > 0, abs(difference) > threshold {
+                    FormNotice(tone: .danger, message: LF("The difference is over %@: say what happened. The owner is told.", cashMoney(threshold)))
+                }
             }
         }
     }
@@ -758,19 +729,13 @@ struct CashRegisterTab: View {
             }
         }
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     @ViewBuilder private var addRegister: some View {
         if adding {
             HStack(spacing: 8) {
-                TextField(L("Name, e.g. Caja estética"), text: $newName)
-                    .font(Theme.bodyFont)
-                    .padding(.horizontal, 16)
-                    .frame(height: 48)
-                    .background(Theme.inputFill, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1))
-                    .accessibilityLabel(L("Register name"))
+                PMTextField(L("Register name"), text: $newName, prompt: L("Name, e.g. Caja estética"), icon: "wallet")
                 PMButton(L("Add"), isWorking: addingWorking) { add() }.disabled(newName.nonEmpty == nil)
                 PMButton(L("Cancel"), variant: .outline) { adding = false; newName = "" }
             }

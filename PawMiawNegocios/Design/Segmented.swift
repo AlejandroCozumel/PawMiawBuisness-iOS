@@ -61,8 +61,7 @@ struct Segmented<Value: Hashable>: View {
         }
         .padding(4)
         .frame(maxWidth: stretches ? .infinity : nil)
-        .background(Theme.surfaceMuted, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .chipSurface(Theme.surfaceMuted, edge: Theme.borderSoft)
         .fixedSize(horizontal: !stretches, vertical: true)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
@@ -105,7 +104,7 @@ private struct SegmentLabel<Value: Hashable>: View {
                     .monospacedDigit()
                     .padding(.horizontal, 6)
                     .foregroundStyle(chosen && option.tone != nil ? Color.white : Theme.inkStrong)
-                    .background(countFill, in: Capsule())
+                    .chipSurface(countFill)
             }
             if let badge = option.badge, badge > 0 {
                 Text(badge > 99 ? "99+" : "\(badge)")
@@ -114,14 +113,14 @@ private struct SegmentLabel<Value: Hashable>: View {
                     .foregroundStyle(option.attention ? Color.white : Theme.inkStrong)
                     .padding(.horizontal, 6)
                     .frame(minWidth: 20, minHeight: 20)
-                    .background(option.attention ? AnyShapeStyle(Theme.destructive) : AnyShapeStyle(Theme.wash(Theme.mango, 40)), in: Capsule())
+                    .chipSurface(option.attention ? AnyShapeStyle(Theme.destructive) : AnyShapeStyle(Theme.wash(Theme.mango, 40)))
             }
         }
         .font(.brandText(14, weight: .bold))
         .padding(.leading, option.tone != nil && option.icon != nil && wide ? 8 : gutter)
         .padding(.trailing, gutter)
         .frame(maxWidth: stretches ? .infinity : nil)
-        .frame(height: 32)
+        .frame(minHeight: 32)
         .foregroundStyle(ink)
         .background {
             if chosen {
@@ -198,8 +197,7 @@ struct ToneTabs<Value: Hashable>: View {
                 }
             }
             .padding(4)
-            .background(Theme.surface, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 2))
+            .chipSurface(Theme.surface, edge: Theme.borderSoft)
             .padding(1)
         }
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
@@ -239,7 +237,7 @@ struct ToneTabs<Value: Hashable>: View {
                     .foregroundStyle(Theme.inkOnBright)
                     .padding(.horizontal, 6)
                     .frame(minWidth: 20, minHeight: 20)
-                    .background(Theme.pink, in: Capsule())
+                    .chipSurface(Theme.pink)
             }
         }
         .font(.brandText(14, weight: .bold))
@@ -285,7 +283,7 @@ struct PillField: View {
         .padding(.horizontal, 16)
         .frame(height: height)
         .background(Theme.surface, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
         .fixedSize(horizontal: true, vertical: false)
     }
 }

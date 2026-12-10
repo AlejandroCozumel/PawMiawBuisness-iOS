@@ -59,42 +59,44 @@ struct RecordsSignSheet: View {
             onPrimary: sign
         ) {
             ContextPills(client: record.clientText, linked: record.onPawMiaw, pets: [record.petText])
-            HStack(spacing: 12) {
-                PetAvatar(name: record.petName, species: record.petSpecies, photoURL: record.petPhotoUrl, size: 48)
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        recordsTypeChip(record.kind)
-                        Text(RecordsText.day(record.eventAt)).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft)
+            FormFlow {
+                HStack(spacing: 12) {
+                    PetAvatar(name: record.petName, species: record.petSpecies, photoURL: record.petPhotoUrl, size: 48)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            recordsTypeChip(record.kind)
+                            Text(RecordsText.day(record.eventAt)).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft)
+                        }
+                        Text(record.titleText).font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
                     }
-                    Text(record.titleText).font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
-            }
-            .padding(12)
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                .padding(12)
+                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
 
-            ModalSection(title: record.onPawMiaw ? L("What the family will see") : L("What goes into the chart")) {
-                let summary = RecordsPayload.summaryLine(record)
-                if summary.isEmpty {
-                    Text(L("This record has no summary or notes yet.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                } else {
-                    Text(summary)
-                        .font(Theme.text(14))
-                        .foregroundStyle(Theme.inkStrong)
-                        .lineLimit(4)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.wash(Theme.aqua, 12), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+                FormBlock(question: .health, title: record.onPawMiaw ? L("What the family will see") : L("What goes into the chart")) {
+                    let summary = RecordsPayload.summaryLine(record)
+                    if summary.isEmpty {
+                        Text(L("This record has no summary or notes yet.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                    } else {
+                        Text(summary)
+                            .font(Theme.text(14))
+                            .foregroundStyle(Theme.inkStrong)
+                            .lineLimit(4)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Theme.wash(Theme.aqua, 12), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+                    }
                 }
-            }
 
-            VStack(alignment: .leading, spacing: 8) {
-                bullet("eye", record.onPawMiaw
-                       ? LF("%@ sees it in their PawMiaw app as soon as it is signed.", record.clientText)
-                       : LF("%@ isn’t on PawMiaw — it becomes part of the chart you can share.", record.clientText))
-                bullet("lock", L("The staff-only note stays with your team."))
-                bullet("badge-check", L("Later changes are marked as a correction."))
+                VStack(alignment: .leading, spacing: 8) {
+                    bullet("eye", record.onPawMiaw
+                           ? LF("%@ sees it in their PawMiaw app as soon as it is signed.", record.clientText)
+                           : LF("%@ isn’t on PawMiaw — it becomes part of the chart you can share.", record.clientText))
+                    bullet("lock", L("The staff-only note stays with your team."))
+                    bullet("badge-check", L("Later changes are marked as a correction."))
+                }
             }
         }
         .presentationDetents([.medium, .large])
@@ -156,22 +158,23 @@ struct RecordsWaiveSheet: View {
             primaryIcon: "file-x-2",
             onPrimary: submit
         ) {
-            Text(L("Only when there is truly nothing to write. Otherwise, write it on the visit: it closes on its own."))
-                .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-            // The web's "Why" heading over round chips (ChoiceChips), then the box for "Other".
-            ModalSection(title: L("Why")) {
-                PillPicker(options: reasonOptions, selection: $reason)
-                    .accessibilityLabel(L("Why"))
+            FormFlow {
+                FormNotice(message: L("Only when there is truly nothing to write. Otherwise, write it on the visit: it closes on its own."))
+                // The web's "Why" over its choices, then the box for "Other".
+                FormBlock(question: .what, title: L("Why")) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        FormChoices(options: reasonOptions.map { OptionCard($0.value, title: $0.title, icon: nil) },
+                                    selection: Binding<String?>(get: { reason.nonEmpty }, set: { reason = $0 ?? "" }),
+                                    invalid: form.error("reason") != nil)
+                            .accessibilityLabel(L("Why"))
+                        if let problem = form.error("reason") {
+                            Text(problem).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral)
+                        }
+                    }
                     .id("reason")
-                if reason == "other" {
-                    TextField(L("What happened"), text: $note, axis: .vertical)
-                        .lineLimit(3...8)
-                        .fieldChrome(invalid: form.error("note") != nil, multiline: true)
-                        .onChange(of: note) { _, _ in form.clear("note") }
-                        .id("note")
-                }
-                if let problem = form.error("reason") ?? form.error("note") {
-                    Text(problem).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral)
+                    if reason == "other" {
+                        PMTextField(L("What happened"), text: $note, key: "note", form: form, prompt: L("What happened"), multiline: true, icon: "notebook-pen")
+                    }
                 }
             }
         }
@@ -271,12 +274,13 @@ struct RecordsRangeSheet: View {
 
     var body: some View {
         ProviderModal(title: title, systemImage: "calendar-range", accent: .aqua, primaryTitle: L("Show"), onPrimary: apply) {
-            ChoiceCards(options: options, selection: $choice)
-            if choice == "custom" {
-                ModalSection(title: L("Or choose the days"), systemImage: "calendar-range") {
-                    DayField(label: L("From"), day: $start)
-                    DayField(label: L("Until"), day: $end, min: start)
-                    Text(length == 1 ? L("1 day") : LF("%d days", length)).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft)
+            FormFlow {
+                FormChoices(options: options.map { OptionCard($0.value, title: $0.title, icon: nil, hue: FormQuestion.when.hue) }, selection: $choice, minimum: 150)
+                if choice == "custom" {
+                    FormBlock(question: .when, title: L("Or choose the days"), systemImage: "calendar-range") {
+                        DateRangeField(start: $start, end: $end, startLabel: L("From"), endLabel: L("Until"),
+                                       lengthLabel: { days in days + 1 == 1 ? L("1 day") : LF("%d days", days + 1) }, minLength: 0)
+                    }
                 }
             }
         }
@@ -291,12 +295,6 @@ struct RecordsRangeSheet: View {
             }
         }
         .onChange(of: start) { _, value in if end < value { end = value } }
-    }
-
-    /// Days from the first to the last, both counted.
-    private var length: Int {
-        guard let first = DateText.parse(start), let last = DateText.parse(max(start, end)) else { return 1 }
-        return Int((last.timeIntervalSince(first) / 86_400).rounded()) + 1
     }
 
     private var options: [(value: String, title: String, subtitle: String?)] {

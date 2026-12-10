@@ -68,7 +68,7 @@ enum CashCatalogCSV {
                 "taxRate": item.taxTreatment == "standard" ? (item.taxRateBps.map { String(format: "%g", Double($0) / 100) } ?? "") : "",
                 "description": item.description ?? "",
                 "active": item.active ? yes : no,
-                "productKind": product ? (item.productKind.flatMap { productKindWords[$0] }.map(word) ?? "") : "",
+                "productKind": product ? (item.productKind.flatMap { productKindWords[$0] }.map { word($0) } ?? "") : "",
                 "prescription": product ? (item.requiresPrescription ? yes : no) : "",
                 "trackStock": product ? (item.trackInventory && !pack ? yes : no) : "",
                 "onHand": stock.map { "\($0.quantityOnHand)" } ?? "",
@@ -242,7 +242,7 @@ enum CashCatalogCSV {
     static func read(_ text: String, items: [CashCatalogItem], categories: [CashCategory], canEditInventory: Bool) -> Reading {
         let table = parse(text)
         var reading = Reading(fingerprint: fingerprint(text.trimmingCharacters(in: .whitespacesAndNewlines)))
-        guard let header = table.first?.map(fold) else { reading.problem = L("That file has no rows to import."); return reading }
+        guard let header = table.first?.map({ fold($0) }) else { reading.problem = L("That file has no rows to import."); return reading }
         var at: [String: Int] = [:]
         for column in columns {
             if let index = header.firstIndex(where: { $0 == fold(headers[column]!.en) || $0 == fold(headers[column]!.es) || $0 == fold(column) }) { at[column] = index }
@@ -394,12 +394,14 @@ struct CashCatalogImportSheet: View {
                       // Added: the footer is only "Done", as the web's.
                       showsCancel: outcome == nil,
                       onPrimary: stepIndex == 1 ? { add() } : outcome != nil ? { dismiss() } : nil) {
-            if let outcome {
-                done(outcome)
-            } else if let reading {
-                check(reading)
-            } else {
-                choose
+            FormFlow {
+                if let outcome {
+                    done(outcome)
+                } else if let reading {
+                    check(reading)
+                } else {
+                    choose
+                }
             }
         }
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.commaSeparatedText, .plainText, .text, UTType(filenameExtension: "csv") ?? .data]) { result in
@@ -416,7 +418,8 @@ struct CashCatalogImportSheet: View {
         return LP(toAdd.count, "Add %d item", "Add %d items")
     }
 
-    @ViewBuilder private var choose: some View {
+    private var choose: some View {
+        VStack(alignment: .leading, spacing: 12) {
         // Web: the dashed drop box that opens the file picker.
         Button { choosing = true } label: {
             VStack(spacing: 8) {
@@ -431,13 +434,12 @@ struct CashCatalogImportSheet: View {
             .padding(.vertical, 36)
             .frame(maxWidth: .infinity)
             .background(Theme.mix(Theme.surfaceMuted, 40, with: Theme.surface), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderStrong, style: StrokeStyle(lineWidth: 2, dash: [6, 5])))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderStrong, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [6, 5])))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        if let fileError { NoticeCard(tone: .problem, title: fileError) }
-        VStack(alignment: .leading, spacing: 8) {
-            Text(L("How the file is read")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
+        if let fileError { FormNotice(tone: .danger, message: fileError) }
+        FormNotice(title: L("How the file is read")) {
             ForEach([
                 L("One row per item, with the columns Kind, Name and Price. Category, SKU, tax and stock are optional."),
                 L("A row whose SKU or name is already in the catalog is skipped: nothing you have is changed."),
@@ -446,38 +448,27 @@ struct CashCatalogImportSheet: View {
             ], id: \.self) { line in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text("•")
-                    Text(line)
+                    Text(line).fixedSize(horizontal: false, vertical: true)
                 }
-                .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
             }
-            Button {
+            PMButton(L("Download the template"), systemImage: "download", variant: .link) {
                 if let url = try? CashCSV.write(CashCatalogCSV.template(), name: CashCatalogCSV.spanish ? "plantilla-catalogo.csv" : "catalog-template.csv") { template = CashSharedFile(url: url) }
-            } label: {
-                HStack(spacing: 6) {
-                    Glyph("download", size: 16)
-                    Text(L("Download the template"))
-                }
-                .font(Theme.text(14, weight: .bold))
-                .foregroundStyle(Theme.blue)
-                .frame(minHeight: 44)
             }
-            .buttonStyle(.plain)
+        } action: {}
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1.5))
     }
 
-    @ViewBuilder private func check(_ reading: CashCatalogCSV.Reading) -> some View {
+    private func check(_ reading: CashCatalogCSV.Reading) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
         let counts = (all: rows.count, add: rows.filter { $0.status == .add }.count, skip: rows.filter { $0.status == .skip }.count, error: rows.filter { $0.status == .error }.count)
         FlowLayout(spacing: 6) {
             Chip(text: fileName, tone: .muted, icon: "file-spreadsheet")
             if !reading.newCategories.isEmpty { Chip(text: LP(reading.newCategories.count, "%d new category", "%d new categories"), tone: .muted, icon: "tags") }
         }
         if counts.error > 0 {
-            NoticeCard(tone: .warning, title: LP(counts.error, "%d row has a problem and is left out. Fix it in the file and import it again: what was already added is skipped.", "%d rows have problems and are left out. Fix them in the file and import it again: what was already added is skipped."))
+            FormNotice(tone: .warn, message: LP(counts.error, "%d row has a problem and is left out. Fix it in the file and import it again: what was already added is skipped.", "%d rows have problems and are left out. Fix them in the file and import it again: what was already added is skipped."))
         }
-        if toAdd.isEmpty { NoticeCard(tone: .info, title: L("There is nothing to add from this file.")) }
+        if toAdd.isEmpty { FormNotice(tone: .info, message: L("There is nothing to add from this file.")) }
         ScrollView(.horizontal, showsIndicators: false) {
             Segmented(options: [
                 .init("all", L("All"), count: counts.all), .init("add", L("To add"), count: counts.add),
@@ -517,21 +508,24 @@ struct CashCatalogImportSheet: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1.5))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
         Text(LF("%d to add · %d skipped · %d with problems", counts.add, counts.skip, counts.error)).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).padding(.horizontal, 4)
+        }
     }
 
-    @ViewBuilder private func done(_ outcome: (added: Int, failed: [(line: Int, name: String, message: String)], lostCategories: [String])) -> some View {
+    private func done(_ outcome: (added: Int, failed: [(line: Int, name: String, message: String)], lostCategories: [String])) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
         let skipped = rows.filter { $0.status == .skip }.count
         let problems = rows.filter { $0.status == .error }.count
-        NoticeCard(tone: outcome.added > 0 ? .success : .warning, title: LP(outcome.added, "%d item was added to the catalog.", "%d items were added to the catalog."),
+        FormNotice(tone: outcome.added > 0 ? .good : .warn, title: LP(outcome.added, "%d item was added to the catalog.", "%d items were added to the catalog."),
                    message: skipped + problems > 0 ? LF("%d skipped · %d with problems", skipped, problems) : nil)
         if !outcome.lostCategories.isEmpty {
-            NoticeCard(tone: .warning, title: LF("These categories could not be created, so their items were added without one: %@.", outcome.lostCategories.joined(separator: ", ")))
+            FormNotice(tone: .warn, message: LF("These categories could not be created, so their items were added without one: %@.", outcome.lostCategories.joined(separator: ", ")), icon: "tags")
         }
         if !outcome.failed.isEmpty {
-            NoticeCard(tone: .problem, title: LP(outcome.failed.count, "%d row could not be added. Import the same file again to retry it: what was added is skipped.", "%d rows could not be added. Import the same file again to retry them: what was added is skipped."),
+            FormNotice(tone: .danger, title: LP(outcome.failed.count, "%d row could not be added. Import the same file again to retry it: what was added is skipped.", "%d rows could not be added. Import the same file again to retry them: what was added is skipped."),
                        message: (outcome.failed.prefix(8).map { "\(LF("Row %d", $0.line)) · \($0.name)\($0.message.isEmpty ? "" : " — \($0.message)")" } + (outcome.failed.count > 8 ? [LF("…and %d more", outcome.failed.count - 8)] : [])).joined(separator: "\n"))
+        }
         }
     }
 

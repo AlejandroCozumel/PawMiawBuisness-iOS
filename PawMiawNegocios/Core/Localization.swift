@@ -13,9 +13,10 @@
 //
 
 import Foundation
+import Synchronization
 import SwiftUI
 
-enum AppLanguage: String, CaseIterable, Identifiable, Codable {
+nonisolated enum AppLanguage: String, CaseIterable, Identifiable, Codable {
     case spanish = "es"
     case english = "en"
 
@@ -39,7 +40,13 @@ enum AppLanguage: String, CaseIterable, Identifiable, Codable {
 final class LocalizationManager: ObservableObject {
     static let shared = LocalizationManager()
 
-    @Published private(set) var currentLanguage: AppLanguage
+    @Published private(set) var currentLanguage: AppLanguage {
+        didSet { Self.languageNow.withLock { $0 = currentLanguage } }
+    }
+    /// The language in use, kept beside `currentLanguage` for code off the main actor.
+    nonisolated private static let languageNow = Mutex<AppLanguage>(.spanish)
+    /// The current language, readable from any thread (e.g. a default argument).
+    nonisolated static var language: AppLanguage { languageNow.withLock { $0 } }
     /// The language's tables by name ("Schedule", "Localizable").
     private var tables: [String: [String: String]] = [:]
     /// Every table but the shared one, merged: the last resort for a key.
@@ -53,6 +60,7 @@ final class LocalizationManager: ObservableObject {
             // Spanish unless the device asks for English first.
             currentLanguage = Locale.preferredLanguages.first?.lowercased().hasPrefix("en") == true ? .english : .spanish
         }
+        Self.languageNow.withLock { $0 = currentLanguage }
         loadTables()
     }
 

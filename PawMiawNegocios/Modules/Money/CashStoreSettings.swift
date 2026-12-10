@@ -61,7 +61,7 @@ struct CashStoreSettingsTab: View {
                     .padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                 }
                 if draft != nil {
                     // Two columns on a wide screen: money and the receipt on the left, the rules around visits on the right.
@@ -92,14 +92,7 @@ struct CashStoreSettingsTab: View {
     @ViewBuilder private var leftPanels: some View {
         panel(L("Prices and tax"), L("The currency everything is charged in and the tax on what you sell."), icon: "badge-percent", accent: Theme.mango) {
             if settings.currencyLocked == true {
-                FormField(label: L("Currency")) {
-                    HStack(spacing: 6) {
-                        Glyph("lock", size: 14).foregroundStyle(Theme.inkSoft)
-                        Text(settings.currency).font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fieldChrome()
-                }
+                FormFacts([FormFact(L("Currency"), value: settings.currency, icon: "lock")])
             } else {
                 MenuField(label: L("Currency"), options: Array(NSOrderedSet(array: [currency] + Self.currencies)).compactMap { $0 as? String }.map { (value: $0, title: $0) },
                           selection: $currency, key: "currency", form: form)
@@ -174,18 +167,8 @@ struct CashStoreSettingsTab: View {
 
     /// A short number with its words after it (web: the hours and the deposit %).
     private func inlineNumber(_ text: Binding<String>, key: String, label: String, after: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                TextField("", text: Binding(get: { text.wrappedValue }, set: { text.wrappedValue = $0.filter(\.isNumber); form.clear(key) }))
-                    .keyboardType(.numberPad)
-                    .fieldChrome(invalid: form.error(key) != nil)
-                    .frame(width: 96)
-                    .accessibilityLabel(label)
-                Text(after).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-            }
-            if let error = form.error(key) { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
-        }
-        .id(key)
+        PMTextField(label, text: Binding(get: { text.wrappedValue }, set: { text.wrappedValue = $0.filter(\.isNumber) }), key: key, form: form,
+                    hint: after, keyboard: .numberPad, number: .plain)
     }
 
     /// Why the currency no longer changes, and who can help if it is wrong (web `CurrencyLockNote`).
@@ -205,7 +188,7 @@ struct CashStoreSettingsTab: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     /// Saving shows up when there is something to save, with a way back (web: the store settings' save bar).

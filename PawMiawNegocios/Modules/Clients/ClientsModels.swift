@@ -13,12 +13,12 @@ import Foundation
 
 // MARK: - People and pets
 
-struct ClientsActor: Codable, Hashable {
+nonisolated struct ClientsActor: Codable, Hashable {
     let id: String?
     let name: String?
 }
 
-struct ClientsClosingStamp: Codable, Hashable {
+nonisolated struct ClientsClosingStamp: Codable, Hashable {
     let at: String?
     let byName: String?
     let reason: String?
@@ -62,7 +62,7 @@ struct ClientsPet: Codable, Identifiable, Hashable {
     var isLinked: Bool { petId?.nonEmpty != nil }
 }
 
-struct ClientsClientActivity: Codable, Hashable {
+nonisolated struct ClientsClientActivity: Codable, Hashable {
     let lastVisitAt: String?
     let nextVisitAt: String?
     /// Null without money level 1.
@@ -70,7 +70,7 @@ struct ClientsClientActivity: Codable, Hashable {
     let currency: String?
 }
 
-struct ClientsClient: Codable, Identifiable, Hashable {
+nonisolated struct ClientsClient: Codable, Identifiable, Hashable {
     let id: String
     let householdId: String?
     let selfLinkDeclined: Bool?
@@ -110,7 +110,7 @@ struct ClientsDirectorySummary: Codable {
     let archived: Int?
 }
 
-struct ClientsRowClient: Codable, Hashable {
+nonisolated struct ClientsRowClient: Codable, Hashable {
     let id: String
     let name: String?
     let phone: String?
@@ -118,7 +118,7 @@ struct ClientsRowClient: Codable, Hashable {
     let onPawMiaw: Bool?
 }
 
-struct ClientsPetActivity: Codable, Hashable {
+nonisolated struct ClientsPetActivity: Codable, Hashable {
     let lastVisitAt: String?
     let nextVisitAt: String?
     let nextDueAt: String?
@@ -127,7 +127,7 @@ struct ClientsPetActivity: Codable, Hashable {
 }
 
 /// A pet with its owner on the row: the Patients view and the directory's pets.
-struct ClientsPatientRow: Codable, Identifiable, Hashable {
+nonisolated struct ClientsPatientRow: Codable, Identifiable, Hashable {
     let id: String
     let petName: String
     let petSpecies: String?
@@ -163,7 +163,7 @@ struct ClientsMember: Codable, Identifiable, Hashable {
 
 // MARK: - The client page's other parts
 
-struct ClientsAppointment: Codable, Identifiable, Hashable {
+nonisolated struct ClientsAppointment: Codable, Identifiable, Hashable {
     let id: String
     let providerClientId: String?
     let providerClientPetId: String?
@@ -189,12 +189,12 @@ struct ClientsInvoice: Codable, Identifiable, Hashable {
     let petName: String?
 }
 
-struct ClientsInvoicePage: Decodable {
+nonisolated struct ClientsInvoicePage: Decodable {
     let items: [ClientsInvoice]
     let total: Int?
 }
 
-struct ClientsAccount: Codable {
+nonisolated struct ClientsAccount: Codable {
     let credit: Int?
     let currency: String?
     let owed: Int?
@@ -248,7 +248,7 @@ struct ClientsEmergencyContact: Codable, Hashable {
     var isEmpty: Bool { name?.nonEmpty == nil && phone?.nonEmpty == nil }
 }
 
-struct ClientsHome: Codable {
+nonisolated struct ClientsHome: Codable {
     let addresses: [ClientsAddress]?
     let emergencyContact: ClientsEmergencyContact?
     let familyEmergencyContact: ClientsEmergencyContact?
@@ -576,7 +576,7 @@ struct ClientsInvitationPet: Codable, Hashable {
     let consentDecision: String?
 }
 
-struct ClientsInvitationClient: Codable, Hashable {
+nonisolated struct ClientsInvitationClient: Codable, Hashable {
     let id: String
     let ownerName: String?
     let ownerEmail: String?
@@ -601,14 +601,14 @@ struct ClientsPendingDecision: Codable, Hashable {
     let householdPetName: String?
 }
 
-struct ClientsPendingAcceptance: Codable, Hashable {
+nonisolated struct ClientsPendingAcceptance: Codable, Hashable {
     let account: ClientsPendingAccount?
     let household: ClientsPendingHousehold?
     let requestedAt: String?
     let decisions: [ClientsPendingDecision]?
 }
 
-struct ClientsInvitation: Codable, Identifiable, Hashable {
+nonisolated struct ClientsInvitation: Codable, Identifiable, Hashable {
     let id: String
     let providerClientId: String
     let householdId: String?

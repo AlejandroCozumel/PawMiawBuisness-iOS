@@ -71,21 +71,25 @@ struct CountryField: View {
     var key: String? = nil
     var hint: String? = nil
     var form: FormState? = nil
+    /// The tile's mark (a Lucide name).
+    var icon: String? = nil
     let onPick: (String) -> Void
 
     @State private var picking = false
 
     var body: some View {
-        FormField(label: label, key: key, hint: hint, form: form) {
+        FormField(label: label, key: key, hint: hint, form: form, icon: icon, picks: true) {
             Button { picking = true } label: {
-                HStack {
-                    Text(CountryPicker.name(code) ?? L("Choose")).foregroundStyle(code.isEmpty ? Theme.inkSoft : Theme.inkStrong)
-                    Spacer()
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.inkSoft)
+                HStack(spacing: 8) {
+                    if !code.isEmpty { Text(PhoneText.flag(code)) }
+                    Text(CountryPicker.name(code) ?? L("Choose")).foregroundStyle(code.isEmpty ? Theme.inkSoft : Theme.inkStrong).lineLimit(1)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
                 .fieldChrome(invalid: key.flatMap { form?.error($0) } != nil)
             }
             .buttonStyle(.plain)
+            .opensOnTileTap { picking = true }
         }
         .sheet(isPresented: $picking) {
             CountryPicker(selection: code) { picked in

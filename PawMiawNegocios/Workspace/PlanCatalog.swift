@@ -6,8 +6,10 @@
 //  what each includes, and their prices — the web's table
 //  (pawmiaw-web src/lib/provider-plan-catalog.ts, its words in
 //  provider-plans-copy.ts; PawMiawIos docs/plans.md). Every plan has the
-//  whole workspace: the server only limits locations and users, and it is
-//  the one that enforces them.
+//  whole workspace: the paid plans differ in locations and users, and the
+//  Free plan (`free`: 1 user, 1 location, 1 GB of files, no Olfato AI, no
+//  card and no end date) is not sold here (`freePlan`). The server enforces
+//  every limit.
 //
 //  PLACEHOLDER PRICES. The amounts below are the web catalog's list prices in
 //  USD, copied by hand. The real App Store prices (localized, from StoreKit)
@@ -68,22 +70,22 @@ enum PlanCatalog {
     /// PLACEHOLDER PRICES (web provider-plan-catalog.ts): replaced by the App Store's.
     static let plans: [PlanCatalogEntry] = [
         PlanCatalogEntry(
-            plan: "basic", key: "starter", monthly: 19, annual: 190, seats: 1, locations: 1, selfServeMaxLocations: 1,
-            summary: "1 location · 1 user",
-            badge: "Solo care",
-            description: "For one person working on their own: clients, pets, appointments, notes and invoices in one place.",
-            highlights: ["One person, one location", "The whole workspace, no team to set up", "Move up to Business when your team grows"]
+            plan: "basic", key: "starter", monthly: 19, annual: 190, seats: 3, locations: 1, selfServeMaxLocations: 1,
+            summary: "1 location · 3 users",
+            badge: "Small team",
+            description: "For up to 3 people at one place: clients, pets, appointments, notes and invoices together.",
+            highlights: ["Up to 3 people, one location", "The whole workspace for a small team", "Move up to Business when your team grows"]
         ),
         PlanCatalogEntry(
-            plan: "pro", key: "business", monthly: 99, annual: 990, seats: 10, locations: 1, selfServeMaxLocations: 3,
-            summary: "1 location · 10 users · extra locations",
+            plan: "pro", key: "business", monthly: 99, annual: 990, seats: 10, locations: 2, selfServeMaxLocations: 4,
+            summary: "2 locations · 10 users · extra locations",
             badge: "Care team",
             description: "For care teams — groomers, walkers, sitters, daycare and boarding — sharing one workspace.",
-            highlights: ["Roles and permissions for each person", "Extra locations, up to 3 in total", "Extra users in packs of 5"]
+            highlights: ["Roles and permissions for each person", "Extra locations, up to 4 in total", "Extra users in packs of 5"]
         ),
         PlanCatalogEntry(
-            plan: "enterprise", key: "clinic", monthly: 249, annual: 2490, seats: 30, locations: 3, selfServeMaxLocations: 10,
-            summary: "3 locations · 30 users",
+            plan: "enterprise", key: "clinic", monthly: 249, annual: 2490, seats: 30, locations: 4, selfServeMaxLocations: 10,
+            summary: "4 locations · 30 users",
             badge: "Veterinary",
             description: "For veterinary clinics with several vets or branches, and room to grow.",
             highlights: ["Chart, hospital and prescriptions across branches", "Extra locations, up to 10 in total", "Extra users in packs of 10"]
@@ -92,6 +94,11 @@ enum PlanCatalog {
 
     /// The card that stands out.
     static let featuredKey = "business"
+
+    /// The Free plan (`free`): no price, no card, no end date. Chosen with
+    /// `POST /provider-subscriptions/free` (the paused screen's "Continue on Free"); the
+    /// web's plans page shows it as a card, the app's plans screen not yet (PlansScreen).
+    static let freePlan = (plan: "free", seats: 1, locations: 1, storageGB: 1, summary: "1 user · 1 location · 1 GB")
 
     /// Enterprise is a quote, never a purchase.
     static let enterprise = (

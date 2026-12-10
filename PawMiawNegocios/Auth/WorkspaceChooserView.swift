@@ -14,7 +14,7 @@ struct WorkspaceChooserView: View {
     var body: some View {
         NavigationStack {
             PageScroll(refresh: { await workspace.load() }) {
-                Text(L("Which business are you working in?")).font(Theme.titleFont).foregroundStyle(Theme.inkStrong)
+                ModuleHeader(icon: "building-2", title: L("Which business are you working in?"))
                 ForEach(workspace.workspaces) { item in
                     Button {
                         Task { await workspace.choose(item) }
@@ -82,8 +82,12 @@ private struct WorkspaceInvitation: Decodable, Identifiable {
 
 struct WorkspaceInvitationsScreen: View {
     var body: some View {
-        PageScroll { WorkspaceInvitations(showEmpty: true) }
-            .providerPage(L("Business invitations"), root: true)
+        let section = ProviderSection.workspaceInvitations
+        PageScroll {
+            ModuleHeader(icon: section.headerIcon, title: section.title, accent: section.headerAccent)
+            WorkspaceInvitations(showEmpty: true, showsHeading: false)
+        }
+        .providerPage(section.title, root: true)
     }
 }
 
@@ -96,6 +100,7 @@ private struct WorkspaceInvitations: View {
 
     var showNewBusiness = false
     var showEmpty = false
+    var showsHeading = true
     var create: (() -> Void)?
 
     var body: some View {
@@ -103,7 +108,8 @@ private struct WorkspaceInvitations: View {
             if let error {
                 ErrorState(message: error) { await load() }
             } else if let invitations, !invitations.isEmpty {
-                PageSection(L("Business invitations")) {
+                VStack(alignment: .leading, spacing: 12) {
+                    if showsHeading { SectionHeading(title: L("Business invitations")) }
                     ForEach(invitations) { invitation in
                         Card {
                             ListRow(title: invitation.workspaceName,
@@ -175,6 +181,12 @@ private struct WorkspaceInvitations: View {
             let joined: ProviderWorkspace = try await API.post("/provider-workspace-invitations/\(invitation.id)/accept", body: [:])
             await workspace.openJoinedBusiness(joined)
         } catch {
+            // The business has no free seat: the plan sheet, for its owner to resolve (not this person's plan).
+            if var full = PlanLimitRefusal(error), full.code == "seat_limit_reached" {
+                full.notYours = true
+                PlanLimit.show(full)
+                return
+            }
             Toast.error(errorText(error))
             if let refusal = error as? APIError, refusal.status == 404 { await load() }
         }

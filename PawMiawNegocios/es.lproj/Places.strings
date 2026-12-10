@@ -18,6 +18,8 @@
 "Archived@rooms" = "Archivados";
 "Archived@room-one" = "Archivado";
 "No rooms in use" = "No hay espacios en uso";
+"No rooms match this filter." = "Ningún espacio coincide con este filtro.";
+"Show all rooms" = "Ver todos los espacios";
 "Every room is archived. Make one active again, or add a new one." = "Todos los espacios están archivados. Reactiva uno o agrega uno nuevo.";
 "%d room" = "%d espacio";
 "%d rooms" = "%d espacios";
@@ -489,3 +491,8 @@
 "Kind" = "Tipo";
 "Details" = "Detalles";
 "All@locations" = "Todas";
+
+/* The Free plan and the plans' new limits (2026-12-10). */
+"The Free plan has one location. Move to Business to add another." = "El plan Gratis incluye una sede. Cámbiate a Business para agregar otra.";
+"The Free plan has one location." = "El plan Gratis incluye una sede.";
+"Starter is for up to 3 people at one place." = "Starter es para hasta 3 personas en un solo lugar.";

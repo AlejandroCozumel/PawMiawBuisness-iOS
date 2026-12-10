@@ -708,7 +708,7 @@ struct CashLedgerPage: Codable {
     let hasMore: Bool
 }
 
-struct CashDayClose: Codable {
+nonisolated struct CashDayClose: Codable {
     struct Method: Codable, Hashable { let method: String; let payments: Int; let refunds: Int; let net: Int; let count: Int }
     struct Credit: Codable { let spent: Int; let returned: Int; let count: Int }
     struct Source: Codable, Hashable { let source: String; let net: Int; let count: Int }
@@ -760,7 +760,7 @@ struct CashException: Codable, Identifiable, Hashable {
     let visitOn: String?
 }
 
-struct CashExceptions: Codable {
+nonisolated struct CashExceptions: Codable {
     let day: String
     let timeZone: String?
     let currency: String

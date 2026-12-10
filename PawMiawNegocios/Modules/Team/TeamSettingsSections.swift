@@ -113,7 +113,7 @@ struct TeamServicesSection: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 32)
                     .frame(maxWidth: .infinity)
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4])))
                 } else { ProgressView().frame(maxWidth: .infinity, minHeight: 80) }
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12, alignment: .top)], spacing: 12) {
@@ -176,7 +176,7 @@ struct TeamServicesSection: View {
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: 80, alignment: .topLeading)
             .background(on ? AnyShapeStyle(Theme.wash(hue, 18)) : AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(on ? Theme.blue : (invalid ? Theme.destructive : Theme.borderSoft), lineWidth: 2))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(on ? Theme.blue : (invalid ? Theme.destructive : Theme.borderSoft), lineWidth: Theme.borderWidth))
         }
         .buttonStyle(.plain)
         .disabled(!canEdit || saving)
@@ -213,7 +213,7 @@ struct TeamServicesSection: View {
             .padding(.top, 4)
         }
         .padding(12)
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(none ? (checked ? Theme.destructive : Theme.mango) : Theme.borderSoft, lineWidth: 2))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(none ? (checked ? Theme.destructive : Theme.mango) : Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     private func serviceRow(_ service: TeamSettingsService, value: TeamOfferedDraft) -> some View {
@@ -238,19 +238,21 @@ struct TeamServicesSection: View {
             .disabled(!canEdit || saving)
             if ticked {
                 Menu {
-                    Picker("", selection: Binding(get: { minutes }, set: { change(service, offered: true, minutes: $0) })) {
-                        ForEach(Self.durations, id: \.self) { Text(Self.minutesLabel($0)).tag($0) }
+                    ForEach(Self.durations, id: \.self) { option in
+                        Button { change(service, offered: true, minutes: option) } label: {
+                            if option == minutes { GlyphLabel(Self.minutesLabel(option), icon: "check") } else { Text(Self.minutesLabel(option)) }
+                        }
                     }
                 } label: {
+                    // The kit's field chrome, as a select.
                     HStack(spacing: 4) {
-                        Text(Self.minutesLabel(minutes)).font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
+                        Text(Self.minutesLabel(minutes)).lineLimit(1)
                         Spacer(minLength: 4)
                         Glyph("chevron-down", size: 16).foregroundStyle(Theme.inkSoft)
                     }
-                    .padding(.horizontal, 12)
-                    .frame(width: 128, height: 36)
-                    .background(Theme.inputFill, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                    .contentShape(Rectangle())
+                    .fieldChrome()
+                    .frame(width: 140)
                 }
                 .disabled(!canEdit || saving)
                 .accessibilityLabel(LF("How long %@ takes", service.label))
@@ -258,7 +260,7 @@ struct TeamServicesSection: View {
         }
         .padding(6)
         .background(ticked ? AnyShapeStyle(Theme.wash(Hue.sky.color, 18)) : AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(ticked ? Theme.blue.opacity(0.3) : Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(ticked ? Theme.blue.opacity(0.3) : Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     static func minutesLabel(_ minutes: Int) -> String {
@@ -344,7 +346,7 @@ struct TeamOnlineServicesPanel: View {
                     }
                     .padding(.horizontal, 16).padding(.vertical, 24)
                     .frame(maxWidth: .infinity)
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4])))
                 } else { ProgressView().frame(maxWidth: .infinity, minHeight: 64) }
             } else if services.isEmpty {
                 Text(L("Tick the services you offer above; each one can then be booked online.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
@@ -579,33 +581,29 @@ private struct TeamMoneySheet: View {
             primaryIcon: "save",
             onPrimary: { save() }
         ) {
-            if canEditRegion {
-                CountryField(code: countryCode, key: "country", hint: L("Changing it does not change your currency or tax: check them below."), form: form) { countryCode = $0 }
-                VStack(alignment: .leading, spacing: 8) {
-                    MenuField(label: L("Language for clients"), options: [("es", "Español"), ("en", "English")], selection: $clientLanguage)
-                    Text(L("Used when a client has not chosen one.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-                }
-            }
-            if store.currencyLocked {
-                FormField(label: L("Currency")) {
-                    HStack(spacing: 6) {
-                        Glyph("lock", size: 14).foregroundStyle(Theme.inkSoft)
-                        Text(store.currency)
+            FormFlow {
+                if canEditRegion {
+                    FormBlock(question: .where, title: L("Region"), systemImage: "globe") {
+                        CountryField(code: countryCode, key: "country", hint: L("Changing it does not change your currency or tax: check them below."), form: form) { countryCode = $0 }
+                        MenuField(label: L("Language for clients"), options: [("es", "Español"), ("en", "English")], selection: $clientLanguage,
+                                  icon: "languages", hint: L("Used when a client has not chosen one."))
                     }
-                    .font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).frame(maxWidth: .infinity, alignment: .leading).fieldChrome()
                 }
-                NoticeCard(tone: .info, title: L("Set with the first bill"), message: LF("Everything the business charges is in %@: prices, bills, stays, sales and reports. Now that money has been recorded in it, it no longer changes.", store.currency) + " " + L("If it is the wrong currency, write to") + " contact@pawmiaw.com " + L("and we will help you move it."))
-            } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    MenuField(label: L("Currency"), options: Array(Set([store.currency] + TeamRegion.currencies)).sorted().map { ($0, $0) }, selection: $currency)
-                    Text(L("The whole business uses it. Changing it relabels Catalog prices without converting them; the first bill fixes it.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                FormBlock(question: .price, title: L("Money"), systemImage: "coins") {
+                    if store.currencyLocked {
+                        FormFacts([FormFact(L("Currency"), value: store.currency, icon: "lock")])
+                        FormNotice(title: L("Set with the first bill"), message: LF("Everything the business charges is in %@: prices, bills, stays, sales and reports. Now that money has been recorded in it, it no longer changes.", store.currency) + " " + L("If it is the wrong currency, write to") + " contact@pawmiaw.com " + L("and we will help you move it."))
+                    } else {
+                        MenuField(label: L("Currency"), options: Array(Set([store.currency] + TeamRegion.currencies)).sorted().map { ($0, $0) }, selection: $currency,
+                                  icon: "coins", hint: L("The whole business uses it. Changing it relabels Catalog prices without converting them; the first bill fixes it."))
+                    }
+                    PMTextField(L("Standard tax rate (%)"), text: $rate, key: "rate", form: form, hint: L("e.g. 16 for IVA in Mexico."), keyboard: .decimalPad, icon: "percent")
+                    ToggleRow(title: L("Prices include tax"), subtitle: included ? L("The price on a tag is what the client pays.") : L("Tax is added on top of the price."), isOn: $included, icon: "receipt-text")
+                    ToggleRow(title: L("Cash difference alert"), subtitle: L("A register close off by more than this needs a note, and the owners are told by email and in the app."), isOn: $alertOn, icon: "bell-ring")
+                    if alertOn {
+                        MoneyField(label: LF("Alert above (%@)", (store.currencyLocked ? store.currency : currency).uppercased()), cents: $alertCents, key: "alert", form: form, currency: (store.currencyLocked ? store.currency : currency).uppercased())
+                    }
                 }
-            }
-            PMTextField(L("Standard tax rate (%)"), text: $rate, key: "rate", form: form, hint: L("e.g. 16 for IVA in Mexico."), keyboard: .decimalPad)
-            ToggleRow(title: L("Prices include tax"), subtitle: included ? L("The price on a tag is what the client pays.") : L("Tax is added on top of the price."), isOn: $included)
-            ToggleRow(title: L("Cash difference alert"), subtitle: L("A register close off by more than this needs a note, and the owners are told by email and in the app."), isOn: $alertOn)
-            if alertOn {
-                MoneyField(label: LF("Alert above (%@)", (store.currencyLocked ? store.currency : currency).uppercased()), cents: $alertCents, key: "alert", form: form, currency: (store.currencyLocked ? store.currency : currency).uppercased())
             }
         }
         .onAppear {
@@ -705,7 +703,7 @@ struct TeamLegalSection: View {
                     }
                     .padding(.horizontal, 16).padding(.vertical, 32)
                     .frame(maxWidth: .infinity)
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4])))
                 } else { ProgressView().frame(maxWidth: .infinity, minHeight: 80) }
             } else {
                 FormScroll(form: form) {
@@ -726,7 +724,7 @@ struct TeamLegalSection: View {
                         .padding(16)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                     }
                     .disabled(saving)
                 }

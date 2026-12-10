@@ -218,6 +218,7 @@
 "After hours" = "Fuera de horario";
 "The family says it is home" = "La familia dice que ya está en casa";
 "Hospitalized" = "En el hospital";
+"Hospital admission" = "Ingreso al hospital";
 "Check in@visit" = "Registrar llegada";
 "Start@visit" = "Empezar";
 "Finish@visit" = "Terminar";
@@ -868,5 +869,29 @@
 
 /* Patient access (docs/patient-access.md in PawMiawIos) */
 "Who sees your patients’ history?" = "¿Quién ve el historial de tus pacientes?";
+"Choose whether vets and support staff see every patient’s history or only the ones in their care. Recommended: all patients." = "Elige si veterinarios y personal de apoyo ven el historial de todos los pacientes o solo el de los que tienen a su cargo. Recomendado: todos los pacientes.";
+"1 stay request waiting for your answer" = "1 solicitud de estancia espera tu respuesta";
+"%d stay requests waiting for your answer" = "%d solicitudes de estancia esperan tu respuesta";
+"1 visit booked online to confirm" = "1 visita reservada en línea por confirmar";
+"%d visits booked online to confirm" = "%d visitas reservadas en línea por confirmar";
+"%d change of time to answer" = "%d cambio de hora por responder";
+"%d changes of time to answer" = "%d cambios de hora por responder";
+"1 family accepted the dates you proposed" = "1 familia aceptó las fechas que propusiste";
+"%d families accepted the dates you proposed" = "%d familias aceptaron las fechas que propusiste";
 "Choose whether vets and support staff see every patient’s history or only the ones in their care. We recommend all. Until you choose, everyone sees what they see today, plus what is in their care." = "Elige si veterinarios y personal de apoyo ven el historial de todos los pacientes o solo el de los que tienen a su cargo. Recomendamos todos. Mientras no elijas, cada quien ve lo mismo que hoy y lo que tenga a su cargo.";
 "e.g. Groomer or walker" = "p. ej. Estilista o paseador";
+"Here since an earlier day" = "Aquí desde un día anterior";
+"Nothing assigned to you right now." = "No hay nada asignado a ti en este momento.";
+"Nothing assigned to you is in this stage right now." = "No hay nada asignado a ti en esta etapa en este momento.";
+"Nothing is in this stage right now." = "No hay nada en esta etapa en este momento.";
+"See everyone" = "Ver a todos";
+"Needs attention now" = "Requiere atención ahora";
+"Across your business" = "En el resto del negocio";
+"Switch to Everyone to see all of today’s schedule." = "Cambia a Todos para ver toda la agenda de hoy.";
+
+"They’ve arrived" = "Ya llegaron";
+
+/* Form kit sections */
+"Region" = "Región";
+"Money" = "Moneda e impuestos";
+"Details" = "Datos";

@@ -110,7 +110,7 @@ struct StockPrescriptionSheet: View {
             onPrimary: primary
         ) {
             if step != .who, let who = chosenPet { context(who) }
-            if let saveError { NoticeCard(tone: .problem, title: saveError, icon: "triangle-alert") }
+            if let saveError { FormNotice(tone: .danger, title: saveError) }
             switch step {
             case .who: whoStep
             case .medicines: medicinesStep
@@ -260,7 +260,7 @@ struct StockPrescriptionSheet: View {
         .padding(.trailing, 12)
         .frame(minHeight: 32)
         .background(Theme.surfaceMuted, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     @ViewBuilder
@@ -277,7 +277,7 @@ struct StockPrescriptionSheet: View {
             petRequired: true,
             form: form
         )
-        NoticeCard(tone: .info, message: L("A prescription is written for a client’s pet. A walk-in customer isn’t on the list: add them as a client, with their pet, first."), icon: "info")
+        FormNotice(message: L("A prescription is written for a client’s pet. A walk-in customer isn’t on the list: add them as a client, with their pet, first."))
     }
 
     private func medicineLabel(_ index: Int) -> String {
@@ -299,7 +299,7 @@ struct StockPrescriptionSheet: View {
     @ViewBuilder
     private var medicinesStep: some View {
         if items.isEmpty {
-            NoticeCard(tone: .info, title: L("No medicines on this prescription."), message: L("Add at least one medicine."), icon: "pill")
+            FormNotice(title: L("No medicines on this prescription."), message: L("Add at least one medicine."), icon: "pill")
         }
         ForEach(Array(items.enumerated()), id: \.element.key) { index, item in
             medicineRow(item, index: index)
@@ -346,7 +346,7 @@ struct StockPrescriptionSheet: View {
             }
             .padding(.top, 8)
         } else if !items.isEmpty {
-            NoticeCard(tone: .info, message: L("Choose a medicine to edit it, or add another."), icon: "pencil")
+            FormNotice(message: L("Choose a medicine to edit it, or add another."), icon: "pencil")
         }
     }
 
@@ -393,7 +393,7 @@ struct StockPrescriptionSheet: View {
         }
         .padding(12)
         .background(on ? AnyShapeStyle(Theme.wash(Theme.aqua, 14)) : AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(on ? Theme.blue : Theme.borderSoft, lineWidth: 2))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(on ? Theme.blue : Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     private var canAdd: Bool { items.count < StockRxRules.maxItems && !anyControlled }
@@ -437,36 +437,38 @@ struct StockPrescriptionSheet: View {
 
     @ViewBuilder
     private var detailsStep: some View {
-        ModalSection(title: L("For the whole prescription")) {
-            PMTextField(L("Diagnosis"), text: $diagnosis, hint: L("It prints on the prescription."), optional: true)
-                .onChange(of: diagnosis) { _, _ in touch() }
-            StockRxNumberField(label: L("Valid for"), text: $validDays, key: "validDays", form: form, prompt: "",
-                               hint: schedule.map { LF("Blank: %d days for %@ (at most %d).", validity.defaultDays, StockRxWords.schedule($0) ?? "", validity.maxDays) } ?? L("Blank: 180 days (controlled medicines less)."),
-                               optional: true, suffix: L("days"))
-                .onChange(of: validDays) { _, _ in touch() }
-            PMTextField(L("Notes"), text: $notes, hint: LF("%d of 1000 characters", notes.count), optional: true, multiline: true)
-                .onChange(of: notes) { _, _ in touch() }
-        }
-        ModalSection(title: L("Refills"), subtitle: L("How many more times each medicine can be filled. They are changed on each medicine.")) {
-            ListCard(style: .box) {
-                ForEach(Array(items.enumerated()), id: \.element.key) { index, item in
-                    if index > 0 { RowDivider() }
-                    let refills = Int(StockItemDraft.number(item.refills) ?? 0)
-                    HStack(spacing: 16) {
-                        Text(item.medicineName.nonEmpty ?? LF("Medicine %d", index + 1)).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                        Spacer(minLength: 8)
-                        Text(refills > 0 ? (refills == 1 ? L("1 refill") : LF("%d refills", refills)) : L("No refills")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                        PMButton(L("Change"), variant: .link, size: .modal) { step = .medicines; editing = item.key }
+        FormFlow {
+            FormBlock(question: .what, title: L("For the whole prescription")) {
+                PMTextField(L("Diagnosis"), text: $diagnosis, hint: L("It prints on the prescription."), optional: true, icon: "stethoscope")
+                    .onChange(of: diagnosis) { _, _ in touch() }
+                StockRxNumberField(label: L("Valid for"), text: $validDays, key: "validDays", form: form, prompt: "",
+                                   hint: schedule.map { LF("Blank: %d days for %@ (at most %d).", validity.defaultDays, StockRxWords.schedule($0) ?? "", validity.maxDays) } ?? L("Blank: 180 days (controlled medicines less)."),
+                                   optional: true, suffix: L("days"), icon: "calendar-days")
+                    .onChange(of: validDays) { _, _ in touch() }
+                PMTextField(L("Notes"), text: $notes, hint: LF("%d of 1000 characters", notes.count), optional: true, multiline: true, icon: "notebook-pen")
+                    .onChange(of: notes) { _, _ in touch() }
+            }
+            FormBlock(question: .health, title: L("Refills"), hint: L("How many more times each medicine can be filled. They are changed on each medicine."), systemImage: "rotate-ccw") {
+                ListCard(style: .box) {
+                    ForEach(Array(items.enumerated()), id: \.element.key) { index, item in
+                        if index > 0 { RowDivider() }
+                        let refills = Int(StockItemDraft.number(item.refills) ?? 0)
+                        HStack(spacing: 16) {
+                            Text(item.medicineName.nonEmpty ?? LF("Medicine %d", index + 1)).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
+                            Spacer(minLength: 8)
+                            Text(refills > 0 ? (refills == 1 ? L("1 refill") : LF("%d refills", refills)) : L("No refills")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                            PMButton(L("Change"), variant: .link, size: .modal) { step = .medicines; editing = item.key }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 2)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 2)
                 }
             }
-        }
-        if visitId != nil && canDispenseAtVisit {
-            ModalSection(title: L("At this visit")) {
-                ToggleRow(title: L("Hand it out at this visit (adds it to the bill)"), subtitle: L("Its Catalog medicines are added to this visit’s bill when you sign."), isOn: $dispenseNow)
-                    .onChange(of: dispenseNow) { _, _ in touch() }
+            if visitId != nil && canDispenseAtVisit {
+                FormBlock(question: .price, title: L("At this visit"), systemImage: "receipt-text") {
+                    ToggleRow(title: L("Hand it out at this visit (adds it to the bill)"), subtitle: L("Its Catalog medicines are added to this visit’s bill when you sign."), isOn: $dispenseNow, icon: "receipt-text")
+                        .onChange(of: dispenseNow) { _, _ in touch() }
+                }
             }
         }
     }
@@ -523,8 +525,7 @@ struct StockPrescriptionSheet: View {
         let blockers = blockers
         let credential = credentials?.items.first { $0.prescribesHere == true }
         if !blockers.isEmpty {
-            NoticeCard(tone: .problem, icon: "circle-alert") {
-                Text(canSign ? L("Before signing, complete this:") : L("Before a vet signs it, this is missing:")).bold()
+            FormNotice(tone: .danger, title: canSign ? L("Before signing, complete this:") : L("Before a vet signs it, this is missing:"), icon: "circle-alert") {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(blockers) { blocker in
                         HStack(alignment: .center, spacing: 12) {
@@ -536,17 +537,16 @@ struct StockPrescriptionSheet: View {
                         }
                     }
                 }
-                .padding(.top, 6)
-                Text(L("A draft saves without them.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).padding(.top, 6)
-            }
+                Text(L("A draft saves without them.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+            } action: {}
         } else if canSign {
-            NoticeCard(tone: .lime, title: L("Everything a signature needs is here."), icon: "badge-check")
+            FormNotice(tone: .good, title: L("Everything a signature needs is here."), icon: "badge-check")
         }
         ForEach(warnings, id: \.id) { warning in
-            NoticeCard(tone: warning.danger ? .problem : .warning, title: warning.text, message: warning.detail, icon: "triangle-alert")
+            FormNotice(tone: warning.danger ? .danger : .warn, title: warning.text, message: warning.detail)
         }
         if country?.uppercased() == "US" && anyControlled {
-            NoticeCard(tone: .warning, message: L("Controlled substances can’t be prescribed electronically without EPCS-certified software. Print it and sign it by hand; it can’t be sent as a link."), icon: "triangle-alert")
+            FormNotice(tone: .warn, message: L("Controlled substances can’t be prescribed electronically without EPCS-certified software. Print it and sign it by hand; it can’t be sent as a link."))
         }
         VStack(alignment: .leading, spacing: 8) {
             if !canSign {

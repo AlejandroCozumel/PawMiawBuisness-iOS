@@ -184,58 +184,52 @@ struct RecordsVersionSheet: View {
 
     @ViewBuilder
     private func content(_ doc: RecordsVersionDocument) -> some View {
-        NoticeCard(
-            tone: .info,
-            title: doc.current == true
+        FormFlow {
+            FormNotice(message: doc.current == true
                 ? L("This is the version everyone reads.")
-                : LF("An earlier version, as it was signed. Everyone reads version %d.", latest)
-        )
+                : LF("An earlier version, as it was signed. Everyone reads version %d.", latest))
 
-        VStack(alignment: .leading, spacing: 0) {
-            RecordsLabelledRow(label: L("Title"), value: doc.title?.nonEmpty ?? doc.kind.label)
-            RowDivider()
-            RecordsLabelledRow(label: L("Type"), value: doc.kind.label)
-            RowDivider()
-            RecordsLabelledRow(label: L("Date"), value: RecordsText.longDate(doc.eventAt))
-            if doc.followUpAt?.nonEmpty != nil {
-                RowDivider()
-                RecordsLabelledRow(label: doc.kind.hasNextDose ? L("Next dose") : L("Follow-up date"), value: RecordsText.longDate(doc.followUpAt))
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 2)
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+            FormFacts([
+                FormFact(L("Title"), value: doc.title?.nonEmpty ?? doc.kind.label, icon: "pen-line"),
+                FormFact(L("Type"), value: doc.kind.label, icon: "clipboard-list"),
+                FormFact(L("Date"), value: RecordsText.longDate(doc.eventAt), icon: "calendar-days"),
+                doc.followUpAt?.nonEmpty != nil
+                    ? FormFact(doc.kind.hasNextDose ? L("Next dose") : L("Follow-up date"), value: RecordsText.longDate(doc.followUpAt), icon: "calendar-clock")
+                    : nil,
+            ])
 
-        if let summary = doc.summary?.nonEmpty {
-            RecordsNoteBlock(title: L("For the family"), audience: L("As signed"), systemImage: "eye", tone: Theme.aqua, text: summary)
-        }
-        if let details = doc.details?.nonEmpty {
-            RecordsNoteBlock(title: L("Clinical notes"), audience: L("As signed"), systemImage: "stethoscope", tone: Theme.blue, text: details)
-        }
-
-        let rows = RecordsPayload.rows(payload: doc.payload, kind: doc.kind)
-        if !rows.isEmpty {
-            ModalSection(title: L("Record details"), subtitle: doc.kind.label, systemImage: "file-text") {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                        if index > 0 { RowDivider() }
-                        RecordsLabelledRow(label: row.label, value: row.value)
+            if doc.summary?.nonEmpty != nil || doc.details?.nonEmpty != nil {
+                VStack(alignment: .leading, spacing: 12) {
+                    if let summary = doc.summary?.nonEmpty {
+                        RecordsNoteBlock(title: L("For the family"), audience: L("As signed"), systemImage: "eye", tone: Theme.aqua, text: summary)
+                    }
+                    if let details = doc.details?.nonEmpty {
+                        RecordsNoteBlock(title: L("Clinical notes"), audience: L("As signed"), systemImage: "stethoscope", tone: Theme.blue, text: details)
                     }
                 }
             }
-        }
 
-        if let name = doc.signedByName?.nonEmpty {
-            RecordsSignature(name: name, day: RecordsText.fullDay(doc.signedAt) + " · " + LF("version %d", doc.version))
-        }
-        if let url = doc.verifyUrl.flatMap(URL.init(string:)) {
-            Link(destination: url) {
-                HStack(spacing: 6) {
-                    Glyph("shield-check", size: 16)
-                    Text(L("Verify the signature"))
+            let rows = RecordsPayload.rows(payload: doc.payload, kind: doc.kind)
+            if !rows.isEmpty {
+                FormBlock(question: .health, title: L("Record details"), hint: doc.kind.label, systemImage: "file-text") {
+                    FormFacts(rows.map { FormFact($0.label, value: $0.value) })
                 }
             }
-            .buttonStyle(.pm(.outline, size: .compact))
+
+            VStack(alignment: .leading, spacing: 12) {
+                if let name = doc.signedByName?.nonEmpty {
+                    RecordsSignature(name: name, day: RecordsText.fullDay(doc.signedAt) + " · " + LF("version %d", doc.version))
+                }
+                if let url = doc.verifyUrl.flatMap(URL.init(string:)) {
+                    Link(destination: url) {
+                        HStack(spacing: 6) {
+                            Glyph("shield-check", size: 16)
+                            Text(L("Verify the signature"))
+                        }
+                    }
+                    .buttonStyle(.pm(.outline, size: .compact))
+                }
+            }
         }
     }
 }

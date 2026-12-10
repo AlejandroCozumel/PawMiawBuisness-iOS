@@ -11,9 +11,7 @@
 import SwiftUI
 
 /// The frame of a card whose rows run edge to edge (rows draw their own dividers).
-/// `.card`: the standard card (web `rounded-card border bg-surface shadow-card overflow-hidden`).
-/// `.panel`: web pharmacy-bits `ListPanel` (a 2 pt edge, no shadow).
-/// `.box`: a bordered box of rows inside a sheet (16 corners, 2 pt edge: the lots, a review).
+/// Page lists share the standard card frame. A box sits inside another surface such as a sheet.
 enum ListCardStyle { case card, panel, box }
 
 /// A card whose rows run edge to edge: `ListCard { rows }`, or `.listCard()` on a stack.
@@ -44,13 +42,11 @@ private struct ListCardFrame: ViewModifier {
     let style: ListCardStyle
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: style == .box ? Theme.boxRadius : Theme.cardRadius, style: .continuous)
-        let framed = content
+        content
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(style == .box ? AnyShapeStyle(Color.clear) : AnyShapeStyle(Theme.surface), in: shape)
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(Theme.borderSoft, lineWidth: style == .card ? 1 : 2))
-        if style == .card { framed.cardShadow() } else { framed }
+            .cardSurface(fill: AnyShapeStyle(style == .box ? Color.clear : Theme.surface),
+                         accent: style == .box ? Theme.borderSoft : nil,
+                         box: style == .box, elevated: style != .box)
     }
 }
 
@@ -175,7 +171,7 @@ struct DayBand: View {
         .padding(.horizontal, 16)
         .padding(.vertical, style == .agenda ? 8 : 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(fill)
+        .background(fill, in: Rectangle())
         .overlay(alignment: .bottom) { if style != .bills { RowDivider() } }
     }
 

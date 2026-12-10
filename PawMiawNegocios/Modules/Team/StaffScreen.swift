@@ -21,6 +21,7 @@ struct StaffScreen: View {
     @State private var members: [TeamMember] = []
     @State private var invitations: [TeamInvitation] = []
     @State private var roles: [TeamRolePermissions]?
+    @State private var rolesError: String?
     @State private var membersLoaded = false
     @State private var invitationsLoaded = false
     @State private var error: String?
@@ -32,6 +33,7 @@ struct StaffScreen: View {
     @State private var inviting = false
     @State private var cancelTarget: TeamOpenInvitation?
     @State private var busyId: String?
+    @State private var quickAction: QuickConfirmation?
     @State private var shownRole = "admin"
     @State private var pushed: ProviderRoute?
 
@@ -53,6 +55,7 @@ struct StaffScreen: View {
         .providerPage(L("Staff"), root: true)
         .reloadsOnScope { await load() }
         .navigationDestination(item: $pushed) { RouteView(route: $0) }
+        .quickConfirmation($quickAction)
         .sheet(isPresented: $inviting) {
             TeamInviteSheet(
                 workspaceName: workspace.current?.name ?? "PawMiaw",
@@ -90,10 +93,7 @@ struct StaffScreen: View {
         membersLoaded = true
         if let list: [TeamInvitation] = try? await API.get("/provider-workspaces/\(clinicId)/invitations") { invitations = list }
         invitationsLoaded = true
-        if roles == nil {
-            let answer: TeamRolesResponse? = try? await API.get("/provider-workspace-roles")
-            roles = answer?.roles
-        }
+        if roles == nil { await loadRoles() }
     }
 
     // MARK: Numbers
@@ -216,19 +216,23 @@ struct StaffScreen: View {
     }
 
     private var filters: some View {
-        let shownRoles = TeamRole.all.filter { (roleCounts[$0] ?? 0) > 0 || roleFilter == $0 }
+        let counts = view == .invitations
+            ? Dictionary(grouping: open, by: { $0.invitation.role ?? "" }).mapValues(\.count)
+            : roleCounts
+        let showsCounts = needle.isEmpty && !visitsOnly && !suspendedOnly
+        let shownRoles = TeamRole.all.filter { (counts[$0] ?? 0) > 0 || roleFilter == $0 }
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(shownRoles, id: \.self) { role in
-                    FilterChip(title: TeamRole.label(role), count: view == .people ? roleCounts[role] ?? 0 : nil, isSelected: roleFilter == role, tone: TeamRole.hue(role).color, icon: TeamRole.icon(role)) {
+                    FilterChip(title: TeamRole.label(role), count: showsCounts ? counts[role] : nil, isSelected: roleFilter == role, tone: TeamRole.hue(role).color, icon: TeamRole.icon(role)) {
                         roleFilter = roleFilter == role ? nil : role
                     }
                 }
                 if view == .people {
                     Rectangle().fill(Theme.borderSoft).frame(width: 1, height: 24).padding(.horizontal, 4)
-                    FilterChip(title: L("Take visits"), count: takingVisits.count, isSelected: visitsOnly, tone: Hue.mint.color, icon: "calendar-check") { visitsOnly.toggle() }
+                    FilterChip(title: L("Take visits"), count: showsCounts && roleFilter == nil ? takingVisits.count : nil, isSelected: visitsOnly, tone: Hue.mint.color, icon: "calendar-check") { visitsOnly.toggle() }
                     if !suspended.isEmpty || suspendedOnly {
-                        FilterChip(title: L("Suspended"), count: suspended.count, isSelected: suspendedOnly, tone: ProviderState.closed.color, icon: "circle-pause") { suspendedOnly.toggle() }
+                        FilterChip(title: L("Suspended"), count: showsCounts && roleFilter == nil ? suspended.count : nil, isSelected: suspendedOnly, tone: ProviderState.closed.color, icon: "circle-pause") { suspendedOnly.toggle() }
                     }
                 }
             }
@@ -261,15 +265,15 @@ struct StaffScreen: View {
             .overlay(alignment: .top) { RowDivider() }
     }
 
-    private func loadFailed(_ title: String) -> some View {
-        VStack(spacing: 4) {
-            Text(title).font(.brandHeading(20, relativeTo: .title3)).foregroundStyle(Theme.inkStrong).multilineTextAlignment(.center)
-            Text(L("Check your connection and try again.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).multilineTextAlignment(.center)
-            PMButton(L("Try again"), systemImage: "refresh-cw", variant: .outline, size: .compact) { Task { await load() } }
-                .padding(.top, 12)
+    private func loadRoles() async {
+        do {
+            let answer: TeamRolesResponse = try await API.get("/provider-workspace-roles")
+            roles = answer.roles
+            rolesError = nil
+        } catch is CancellationError {
+        } catch {
+            rolesError = errorText(error)
         }
-        .padding(.horizontal, 24).padding(.vertical, 48)
-        .frame(maxWidth: .infinity)
     }
 
     // MARK: People
@@ -278,8 +282,9 @@ struct StaffScreen: View {
     private var peopleList: some View {
         if !membersLoaded {
             ProgressView().frame(maxWidth: .infinity, minHeight: 200)
-        } else if error != nil, members.isEmpty {
-            loadFailed(L("The team couldn’t load."))
+        } else if let error, members.isEmpty {
+            ErrorState(message: error, title: L("The team couldn’t load.")) { await load() }
+                .padding(16)
         } else if shownMembers.isEmpty {
             EmptyState(
                 systemImage: filtered ? "search" : "users-round",
@@ -374,7 +379,7 @@ struct StaffScreen: View {
                 .font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkStrong)
                 .padding(.horizontal, 10).frame(height: 24)
                 .background(Theme.wash(tone, 18), in: Capsule())
-                .overlay(Capsule().strokeBorder(Theme.mix(tone, 55, with: Theme.borderSoft), lineWidth: 1))
+                .overlay(Capsule().strokeBorder(Theme.mix(tone, 55, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
                 Text(item.expired ? LF("Ran out %@", when) : LF("Ends %@", when))
                     .font(Theme.text(14, weight: item.expired ? .semibold : .regular))
                     .foregroundStyle(item.expired ? Theme.destructive : Theme.inkSoft)
@@ -411,6 +416,12 @@ struct StaffScreen: View {
     }
 
     private func sendAgain(_ item: TeamOpenInvitation) {
+        quickAction = QuickConfirmation(title: L("Send again"), message: item.invitation.email, icon: "send") {
+            resendInvitation(item)
+        }
+    }
+
+    private func resendInvitation(_ item: TeamOpenInvitation) {
         guard let clinicId = workspace.current?.clinicId else { return }
         busyId = item.invitation.id
         Task {
@@ -436,7 +447,7 @@ struct StaffScreen: View {
 
     @ViewBuilder
     private var rolesPanel: some View {
-        if roles == nil && !membersLoaded {
+        if roles == nil && rolesError == nil {
             ProgressView().frame(maxWidth: .infinity, minHeight: 200)
         } else if let roles {
             let has = Dictionary(uniqueKeysWithValues: roles.map { ($0.role, Set($0.permissions)) })
@@ -504,19 +515,8 @@ struct StaffScreen: View {
                 }
             }
         } else {
-            VStack(spacing: 4) {
-                Text(L("The roles couldn’t load.")).font(.brandHeading(20, relativeTo: .title3)).foregroundStyle(Theme.inkStrong)
-                Text(L("Check your connection and try again.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                PMButton(L("Try again"), systemImage: "refresh-cw", variant: .outline, size: .compact) {
-                    Task {
-                        let answer: TeamRolesResponse? = try? await API.get("/provider-workspace-roles")
-                        roles = answer?.roles
-                    }
-                }
-                .padding(.top, 12)
-            }
-            .padding(.horizontal, 24).padding(.vertical, 48)
-            .frame(maxWidth: .infinity)
+            ErrorState(message: rolesError ?? "", title: L("The roles couldn’t load.")) { await loadRoles() }
+                .padding(16)
         }
     }
 
@@ -542,7 +542,7 @@ struct StaffScreen: View {
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     /// Yes in the app's green, no as a quiet dash — never by colour alone.

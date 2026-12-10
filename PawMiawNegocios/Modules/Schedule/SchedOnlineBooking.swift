@@ -135,91 +135,42 @@ enum SchedOnlineText {
 /// (web `OnlineRequestFacts`: a sheet section of pet chips, fact boxes, the note, the hold).
 struct SchedRequestFacts: View {
     let target: SchedAnswerTarget
-    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(target.reschedule ? L("What they ask") : L("What they booked")).font(.brandHeading(16.8, relativeTo: .headline)).foregroundStyle(Theme.inkStrong)
+        FormBlock(question: .what, title: target.reschedule ? L("What they ask") : L("What they booked"), systemImage: "paw-print") {
             FlowLayout(spacing: 8) {
                 ForEach(target.pets, id: \.appointmentId) { pet in
-                    HStack(spacing: 8) {
-                        PetAvatar(name: pet.name, species: pet.species, photoURL: pet.photoUrl, size: 32)
-                        Text(pet.name).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                    }
-                    .padding(.vertical, 4).padding(.leading, 4).padding(.trailing, 12)
-                    .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1))
+                    PetChip(name: pet.name, species: pet.species, photoURL: pet.photoUrl)
                 }
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: sizeClass == .regular ? 2 : 1), spacing: 12) {
-                if target.reschedule {
-                    // An ask: the visit's time now, then the time asked for (and who would see them then).
-                    SchedFactBox(icon: "calendar-clock", label: L("Now")) {
-                        Text(SchedOnlineText.when(target.startsAt, target.endsAt))
-                        Text(target.serviceLabel).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-                    }
-                    SchedFactBox(icon: "calendar-check", label: L("Asks for")) {
-                        Text(target.proposal.map { SchedOnlineText.when($0.startsAt, $0.endsAt) } ?? "—")
-                    }
-                } else {
-                    SchedFactBox(icon: "calendar-clock", label: L("When")) {
-                        Text(SchedOnlineText.when(target.startsAt, target.endsAt))
-                        Text(target.serviceLabel).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-                    }
-                }
-                SchedFactBox(icon: "phone", label: L("Family")) {
-                    Text(target.clientName)
-                    if let phone = target.clientPhone, let url = schedPhoneURL(phone) {
-                        Link(phone, destination: url).font(Theme.text(12)).foregroundStyle(Theme.blue)
-                    }
-                }
-                SchedFactBox(icon: "user-round", label: L("With")) {
-                    let who = target.reschedule ? target.proposal?.assigned?.name : target.memberName
-                    let room = target.reschedule ? target.proposal?.room : target.room
-                    Text(who ?? L("Whoever is free"))
-                    if let room { Text(room).font(Theme.text(12)).foregroundStyle(Theme.inkSoft) }
-                }
-                if target.atHome {
-                    SchedFactBox(icon: "house", label: L("Where")) { Text(L("At the family’s home")) }
-                }
+            FormFacts(facts)
+            if let phone = target.clientPhone, let url = schedPhoneURL(phone) {
+                Link(destination: url) { HStack(spacing: 6) { Glyph("phone", size: 14); Text(phone) } }
+                    .font(Theme.text(13, weight: .bold)).foregroundStyle(Theme.blue)
             }
             if let notes = target.notes?.nonEmpty {
-                Text("“\(notes)”").font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
-                    .padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+                FormNotice(message: "“\(notes)”", icon: "message-square-text")
             }
             if let release = SchedOnlineText.releaseIn(target.releasesAt) {
-                HStack(alignment: .top, spacing: 8) {
-                    Glyph("clock-3", size: 16).padding(.top, 2)
-                    Text(target.reschedule
-                         ? LF("The new time is held for them and the visit stays where it is. With no answer the ask expires %@, and the family is told.", release)
-                         : LF("The time is held for them. With no answer it is released %@, and the family is told.", release))
-                }
-                .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                FormNotice(message: target.reschedule
+                           ? LF("The new time is held for them and the visit stays where it is. With no answer the ask expires %@, and the family is told.", release)
+                           : LF("The time is held for them. With no answer it is released %@, and the family is told.", release),
+                           icon: "clock-3")
             }
         }
     }
-}
 
-/// One fact of a request (web `Fact`): a bordered box, the icon, an uppercase label, the value.
-struct SchedFactBox<Content: View>: View {
-    let icon: String
-    let label: String
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Glyph(icon, size: 16).foregroundStyle(Theme.inkSoft).padding(.top, 2)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(label.uppercased()).font(Theme.text(12, weight: .bold)).tracking(1.44).foregroundStyle(Theme.inkSoft)
-                VStack(alignment: .leading, spacing: 0) { content() }
-                    .font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+    private var facts: [FormFact?] {
+        let who = target.reschedule ? target.proposal?.assigned?.name : target.memberName
+        let room = target.reschedule ? target.proposal?.room : target.room
+        let when = "\(SchedOnlineText.when(target.startsAt, target.endsAt))\n\(target.serviceLabel)"
+        return [
+            target.reschedule ? FormFact(L("Now"), value: when, icon: "calendar-clock", hue: .butter) : FormFact(L("When"), value: when, icon: "calendar-clock", hue: .butter),
+            target.reschedule ? FormFact(L("Asks for"), value: target.proposal.map { SchedOnlineText.when($0.startsAt, $0.endsAt) } ?? "—", icon: "calendar-check", hue: .butter) : nil,
+            FormFact(L("Family"), value: target.clientName, icon: "phone", hue: .sky),
+            FormFact(L("With"), value: [who ?? L("Whoever is free"), room].compactMap { $0 }.joined(separator: "\n"), icon: "user-round", hue: .teal),
+            target.atHome ? FormFact(L("Where"), value: L("At the family’s home"), icon: "house", hue: .mint) : nil,
+        ]
     }
 }
 
@@ -257,9 +208,9 @@ struct SchedRequestAnswer: View {
         if !workspace.can(.appointmentsCreate) {
             Text(L("Someone who books visits can answer it.")).font(Theme.smallFont).foregroundStyle(Theme.inkSoft)
         } else {
-            // The web's answer panel: the answers as one switch, on a pale blue card.
+            // The web's answer panel: the answers as one switch, in the "Answer" block.
             FormScroll(form: form) {
-                VStack(alignment: .leading, spacing: 16) {
+                FormBlock(question: .save, title: L("Answer")) {
                     Segmented(options: options, selection: $mode, label: L("Answer"))
                     switch mode {
                     case .confirm where target.reschedule:
@@ -278,12 +229,10 @@ struct SchedRequestAnswer: View {
                             .id(pickerVersion)
                         PMButton(L("Change time and confirm"), systemImage: "calendar-clock", fullWidth: true, isWorking: working) { change() }
                     case .decline:
-                        FlowLayout(spacing: 8) {
-                            ForEach(quickReasons, id: \.self) { quick in
-                                FilterChip(title: quick, isSelected: reason == quick) { reason = quick }
-                            }
-                        }
-                        PMTextField(L("Why (optional, the family reads it)"), text: $reason, key: "reason", form: form, multiline: true)
+                        FormChoices(options: quickReasons.map { OptionCard($0, title: $0, icon: nil, hue: .periwinkle) },
+                                    selection: Binding(get: { quickReasons.contains(reason) ? reason : nil }, set: { if let quick = $0 { reason = quick } }),
+                                    stacked: true)
+                        PMTextField(L("Why (optional, the family reads it)"), text: $reason, key: "reason", form: form, multiline: true, icon: "notebook-pen")
                         Text(target.reschedule
                              ? L("The visit keeps its time, the time they asked for is freed, and the family is told.")
                              : L("The time is freed and the family is told, with a way to book another time."))
@@ -293,10 +242,6 @@ struct SchedRequestAnswer: View {
                         }
                     }
                 }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.wash(Theme.blue, 5), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
             }
             .onAppear { if memberId == nil { memberId = target.memberId } }
         }
@@ -409,22 +354,19 @@ struct SchedFreeTimePicker: View {
     private var today: String { SchedDay.today }
 
     var body: some View {
-        FormField(label: L("Free times"), key: "startsAt", form: form) {
+        FormField(label: L("Free times"), key: "startsAt", form: form, icon: "clock-3", below: true) {
             VStack(alignment: .leading, spacing: 12) {
                 // No dots: the request may be another location's.
                 WeekCard(day: day, today: today, first: today, framed: false) { choose($0) }
                     .padding(.horizontal, -6)
                 if canChooseMember && !people.isEmpty {
-                    MenuField(label: L("With"), options: [(nil, L("Whoever is free"))] + people.map { (Optional($0.id), $0.label) }, selection: Binding(get: { memberId }, set: { memberId = $0; value = nil }))
+                    MenuField(label: L("With"), options: [(nil, L("Whoever is free"))] + people.map { (Optional($0.id), $0.label) }, selection: Binding(get: { memberId }, set: { memberId = $0; value = nil }), icon: "user-round", hue: .teal)
                 }
                 Text(LF("Free times · %@", DateText.longDay(SchedDay.date(fromKey: day))).uppercased())
                     .font(Theme.text(12, weight: .bold)).tracking(1.44).foregroundStyle(Theme.inkSoft)
                 slotsView
                     .glidesBetweenDays(shown: loadedDay ?? day, asked: day)
             }
-            .padding(12)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(form.error("startsAt") != nil ? Theme.coral : Theme.borderSoft, lineWidth: 1))
         }
         .task(id: day) { await loadDay() }
         .task {
@@ -458,13 +400,14 @@ struct SchedFreeTimePicker: View {
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
             } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], alignment: .leading, spacing: 8) {
-                    ForEach(result.list, id: \.start) { slot in
-                        FilterChip(title: SchedDay.timeLabel(slot.minute), isSelected: value == slot.start) {
-                            value = slot.start
-                            form.clear("startsAt")
-                        }
-                    }
+                // The form's time grid (web `TimeSelect`'s list) in place: the parts of the day, the chosen one filled.
+                let clock = { (minute: Int) in String(format: "%02d:%02d", minute / 60, minute % 60) }
+                TimePicker(value: result.list.first { $0.start == value }.map { clock($0.minute) } ?? "",
+                           options: result.list.map { clock($0.minute) },
+                           label: { SchedDay.timeLabel(TimeField.minutes($0) ?? 0) },
+                           inline: true) { picked in
+                    value = result.list.first { clock($0.minute) == picked }?.start
+                    form.clear("startsAt")
                 }
             }
         }
@@ -560,7 +503,7 @@ struct SchedRequestCard: View {
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.mix(ProviderState.waiting.color, 70, with: Theme.borderSoft), style: StrokeStyle(lineWidth: 2, dash: [6, 4])))
+            .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.mix(ProviderState.waiting.color, 70, with: Theme.borderSoft), style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [6, 4])))
             .cardShadow()
         }
         .buttonStyle(.plain)
@@ -594,7 +537,7 @@ struct SchedRequestPanel: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.mix(ProviderState.waiting.color, 70, with: Theme.borderSoft), style: StrokeStyle(lineWidth: 2, dash: [6, 4])))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.mix(ProviderState.waiting.color, 70, with: Theme.borderSoft), style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [6, 4])))
     }
 }
 
@@ -609,18 +552,22 @@ struct SchedRequestSheet: View {
         let target = SchedAnswerTarget(request: request)
         let when = target.reschedule ? SchedOnlineText.change(target.startsAt, target.proposal?.startsAt) : SchedOnlineText.when(target.startsAt, target.endsAt)
         ProviderModal(title: "\(target.serviceLabel) · \(target.pets.map(\.name).joined(separator: ", "))", subtitle: "\(target.clientName) · \(when)", systemImage: "globe", accent: .aqua, cancelTitle: L("Close")) {
-            HStack(spacing: 8) {
-                if target.reschedule { SchedRescheduleMark() } else { SchedPendingMark() }
-                SchedOnlineMark()
-            }
-            SchedRequestFacts(target: target)
-            if let onOpenVisit {
-                PMButton(L("Open the visit"), systemImage: "square-arrow-out-up-right", variant: .outline, size: .compact) {
-                    dismiss()
-                    onOpenVisit(target.appointmentId)
+            FormFlow {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 8) {
+                        if target.reschedule { SchedRescheduleMark() } else { SchedPendingMark() }
+                        SchedOnlineMark()
+                    }
+                    SchedRequestFacts(target: target)
+                    if let onOpenVisit {
+                        PMButton(L("Open the visit"), systemImage: "square-arrow-out-up-right", variant: .outline, size: .compact) {
+                            dismiss()
+                            onOpenVisit(target.appointmentId)
+                        }
+                    }
                 }
+                SchedRequestAnswer(target: target) { dismiss() }
             }
-            SchedRequestAnswer(target: target) { dismiss() }
         }
         .presentationDetents([.large])
     }

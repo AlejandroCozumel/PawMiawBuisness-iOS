@@ -1493,7 +1493,9 @@
 "Whose history your vets and support staff see." = "De qué pacientes ven el historial tus veterinarios y tu personal de apoyo.";
 "Could not load this setting." = "No se pudo cargar este ajuste.";
 "All patients" = "Todos los pacientes";
+"Vets and support staff see any patient’s history in the business, at every location." = "Veterinarios y personal de apoyo ven el historial de cualquier paciente del negocio, en todas las sedes.";
 "Vets and support staff see any patient’s history in the business, at every location. Recommended." = "Veterinarios y personal de apoyo ven el historial de cualquier paciente del negocio, en todas las sedes. Recomendado.";
+"Recommended" = "Recomendado";
 "Only assigned patients" = "Solo pacientes asignados";
 "They see their clients’ pets and the ones in their care: visits, stays, hospital, and follow-ups from their visits." = "Ven a las mascotas de sus clientes y las que tienen a su cargo: citas, estancias, hospital y seguimientos de sus citas.";
 "How long they keep seeing the history after care ends" = "Cuánto tiempo siguen viendo el historial al terminar la atención";
@@ -1514,3 +1516,8 @@
 "Patients they see" = "Pacientes que ve";
 "Sees only the history of their patients" = "Ve solo el historial de sus pacientes";
 "Sees every patient’s history" = "Ve el historial de todos los pacientes";
+
+"Message" = "Mensaje";
+
+/* The Free plan in Settings' plan line (2026-12-10). */
+"No charges" = "Sin cobros";

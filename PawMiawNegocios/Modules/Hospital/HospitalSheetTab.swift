@@ -39,35 +39,56 @@ struct HospSheetTab: View {
     private var zone: TimeZone { detail.zone }
     private var orders: [String: HospOrder] { Dictionary(detail.allOrders.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }) }
     private var rows: [HospSheetRow] { (detail.sheet?.rows ?? []).filter { orders[$0.orderId] != nil } }
-    private var day: String { detail.sheet?.day ?? detail.sheet?.today ?? "" }
-    private var isToday: Bool { day == detail.sheet?.today }
+    private var stayDays: [String] { detail.sheet?.days ?? [] }
+    private var today: String { detail.sheet?.today ?? DateText.dayKey(Date(), zone: zone) }
+    private var defaultDay: String { model.defaultDay(for: detail) }
+    private var askedDay: String { model.askedDay(for: detail) }
+    private var day: String { detail.sheet?.day ?? defaultDay }
+    private var isToday: Bool { day == today }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(Array((detail.sheet?.days ?? []).enumerated()), id: \.element) { index, entry in
-                        let on = entry == day
-                        Button {
-                            model.day = entry == detail.sheet?.today ? nil : entry
-                        } label: {
-                            VStack(spacing: 2) {
-                                Text((entry == detail.sheet?.today ? L("Today") : LF("Day %d", index + 1)).uppercased())
-                                    .font(.brandText(9.9, weight: .heavy)).tracking(0.99)
-                                    .foregroundStyle(on ? Theme.onBlue.opacity(0.9) : Theme.inkSoft)
-                                Text(HospFmt.day(entry, style: .compact, zone: zone)).font(Theme.text(14, weight: .bold)).foregroundStyle(on ? Theme.onBlue : Theme.inkStrong)
-                            }
-                            .padding(.horizontal, 10).padding(.vertical, 6)
-                            .frame(minWidth: 72)
-                            .background(on ? Theme.blue : Theme.surface, in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(on ? Theme.blue : Theme.borderSoft, lineWidth: 2))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.vertical, 2)
+        dayContent
+            .glidesBetweenDays(shown: day, asked: askedDay)
+            .sheet(item: $ticking) { HospTickSheet(model: model, detail: detail, order: $0.order, slot: $0.slot) }
+            .sheet(item: $viewing) { HospTickViewSheet(model: model, detail: detail, order: $0.order, entry: $0.entry, canCare: canCare, canManage: canManage) }
+    }
+
+    private var dayBar: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 12) {
+                dayHeading
+                Spacer(minLength: 0)
+                printButton
             }
-            PMButton(L("Day’s sheet PDF"), systemImage: "printer", variant: .outline, size: .compact, action: onPrint)
+            VStack(alignment: .leading, spacing: 10) {
+                dayHeading
+                printButton
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var dayHeading: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            if let index = stayDays.firstIndex(of: day) {
+                Text(LF("Day %d", index + 1).uppercased())
+                    .font(.brandText(10.4, weight: .heavy)).tracking(1.04)
+                    .foregroundStyle(Theme.blue)
+            }
+            Text(isToday ? "\(L("Today")) · \(HospFmt.day(day, style: .compact, zone: zone))" : HospFmt.day(day, style: .short, zone: zone))
+                .font(.brandHeading(17, relativeTo: .headline))
+                .foregroundStyle(Theme.inkStrong)
+                .fixedSize(horizontal: true, vertical: false)
+        }
+    }
+
+    private var printButton: some View {
+        PMButton(L("Day’s sheet PDF"), systemImage: "printer", variant: .outline, size: .compact, action: onPrint)
+    }
+
+    private var dayContent: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            dayBar
 
             if rows.isEmpty {
                 // Waiting or in: the plan is still to write. Once it ended, there was simply none.
@@ -125,8 +146,7 @@ struct HospSheetTab: View {
                 }
             }
         }
-        .sheet(item: $ticking) { HospTickSheet(model: model, detail: detail, order: $0.order, slot: $0.slot) }
-        .sheet(item: $viewing) { HospTickViewSheet(model: model, detail: detail, order: $0.order, entry: $0.entry, canCare: canCare, canManage: canManage) }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func orderRow(_ order: HospOrder, _ row: HospSheetRow) -> some View {
@@ -172,7 +192,7 @@ struct HospSheetTab: View {
                         .foregroundStyle(Theme.inkSoft)
                         .padding(.horizontal, 12)
                         .frame(minHeight: 48)
-                        .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 2, dash: [5, 4])))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4])))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -230,60 +250,66 @@ private struct HospTickSheet: View {
             primaryIcon: "syringe",
             onPrimary: save
         ) {
-            Text([HospFmt.orderLine(order).nonEmpty, HospFmt.schedule(order, detail.zone).nonEmpty, order.instructions?.nonEmpty].compactMap { $0 }.joined(separator: "\n"))
-                .font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
-                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.wash(Theme.aqua, 16), in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
-            PillPicker(options: [("given", L("Given")), ("not_given", L("Not given"))], choice: $status)
-                .accessibilityLabel(L("Given or not"))
-            if !given {
-                // Web: the "Why *" part, its choice under the title.
-                ModalSection(title: L("Why"), required: true) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        PillPicker(options: HospWords.reasons.map { ($0, HospWords.notGiven($0)) }, choice: Binding(get: { reason }, set: { reason = $0; form.clear("reason") }))
-                            .accessibilityLabel(L("Why"))
-                        if let error = form.error("reason") { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+            FormFlow {
+                FormNotice(message: [HospFmt.orderLine(order).nonEmpty, HospFmt.schedule(order, detail.zone).nonEmpty, order.instructions?.nonEmpty].compactMap { $0 }.joined(separator: "\n"),
+                           icon: "syringe")
+                FormChoices(options: [OptionCard("given", title: L("Given"), icon: nil, hue: .teal), OptionCard("not_given", title: L("Not given"), icon: nil, hue: .grey)],
+                            selection: $status, minimum: 140)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(L("Given or not"))
+                if !given {
+                    // Web: the "Why *" part, its choice under the title.
+                    FormBlock(question: .health, title: L("Why"), required: true) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            FormChoices(options: HospWords.reasons.map { OptionCard($0, title: HospWords.notGiven($0), icon: nil, hue: .teal) },
+                                        selection: Binding(get: { reason }, set: { reason = $0; form.clear("reason") }), invalid: form.error("reason") != nil, minimum: 140)
+                                .accessibilityElement(children: .contain)
+                                .accessibilityLabel(L("Why"))
+                            if let error = form.error("reason") { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+                        }
+                        .id("reason")
                     }
-                    .id("reason")
                 }
-            }
-            DateTimeField(label: given ? L("Given at") : L("When"), date: $givenAt, zone: detail.zone, max: Date(), key: "givenAt", form: form)
-            if given {
-                HStack(alignment: .top, spacing: 12) {
-                    PMTextField(L("Dose"), text: $dose, key: "dose", form: form, keyboard: .decimalPad, number: .plain)
-                    PMTextField(L("Unit"), text: $unit, prompt: "mg, ml, tab")
-                }
-            }
-            PMTextField(L("Initials"), text: $initials, prompt: L("Yours by default"), capitalization: .characters)
-                .onChange(of: initials) { _, value in
-                    let next = String(value.uppercased().prefix(6))
-                    if next != value { initials = next }
-                }
-            PMTextField(L("Note"), text: $notes, prompt: given ? L("e.g. Took it with food") : L("e.g. Vomited an hour before; try again at the next dose"), multiline: true)
-            if let item = order.catalogItem, order.chargeable == true, given {
-                HospHint(text: LF("Goes on the bill (%d × %@) and leaves the shelf.", order.chargeQuantity ?? 1, item.name ?? ""))
-            }
-            // Web: a box that opens on "Add vitals ⌄", the fields under a hairline.
-            VStack(spacing: 0) {
-                Button { withAnimation(.easeOut(duration: 0.18)) { withVitals.toggle() } } label: {
-                    HStack {
-                        Text(L("Add vitals")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                        Spacer()
-                        Glyph("chevron-down", size: 16).foregroundStyle(Theme.inkSoft).rotationEffect(.degrees(withVitals ? 180 : 0))
+                DateTimeField(label: given ? L("Given at") : L("When"), date: $givenAt, zone: detail.zone, max: Date(), key: "givenAt", form: form, icon: "clock-3")
+                FormGrid {
+                    if given {
+                        PMTextField(L("Dose"), text: $dose, key: "dose", form: form, keyboard: .decimalPad, number: .plain, icon: "pill")
+                        PMTextField(L("Unit"), text: $unit, prompt: "mg, ml, tab", icon: "ruler")
                     }
-                    .padding(.horizontal, 16).padding(.vertical, 12)
-                    .contentShape(Rectangle())
+                    PMTextField(L("Initials"), text: $initials, prompt: L("Yours by default"), capitalization: .characters, icon: "pen-line")
+                        .onChange(of: initials) { _, value in
+                            let next = String(value.uppercased().prefix(6))
+                            if next != value { initials = next }
+                        }
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(withVitals ? .isSelected : [])
-                if withVitals {
-                    RowDivider()
-                    HospVitalsFields(draft: $vitals, invalid: invalidVital)
-                        .onChange(of: vitals) { _, _ in invalidVital = nil }
-                        .padding(16)
+                VStack(alignment: .leading, spacing: 12) {
+                    PMTextField(L("Note"), text: $notes, prompt: given ? L("e.g. Took it with food") : L("e.g. Vomited an hour before; try again at the next dose"), multiline: true, icon: "notebook-pen")
+                    if let item = order.catalogItem, order.chargeable == true, given {
+                        HospHint(text: LF("Goes on the bill (%d × %@) and leaves the shelf.", order.chargeQuantity ?? 1, item.name ?? ""))
+                    }
                 }
+                // Web: a box that opens on "Add vitals ⌄", the fields under a hairline.
+                VStack(spacing: 0) {
+                    Button { withAnimation(.easeOut(duration: 0.18)) { withVitals.toggle() } } label: {
+                        HStack {
+                            Text(L("Add vitals")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
+                            Spacer()
+                            Glyph("chevron-down", size: 16).foregroundStyle(Theme.inkSoft).rotationEffect(.degrees(withVitals ? 180 : 0))
+                        }
+                        .padding(.horizontal, 16).padding(.vertical, 12)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(withVitals ? .isSelected : [])
+                    if withVitals {
+                        RowDivider()
+                        HospVitalsFields(draft: $vitals, invalid: invalidVital)
+                            .onChange(of: vitals) { _, _ in invalidVital = nil }
+                            .padding(16)
+                    }
+                }
+                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
             }
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
         }
         .onAppear {
             dose = order.doseAmount.map { HospFmt.number($0) } ?? ""
@@ -359,12 +385,16 @@ private struct HospTickViewSheet: View {
             // Web: Close, and "Strike out" written in red beside it.
             secondaryActions: canStrike ? [ModalAction(L("Strike out"), icon: "undo-2", tint: Theme.destructive) { striking = true }] : []
         ) {
-            FactRow(label: L("Status"), value: entry.status == "given" ? L("Given") : "\(L("Not given")) · \(HospWords.notGiven(entry.notGivenReason))")
-            FactRow(label: L("At"), value: HospFmt.dateTime(entry.givenAt, detail.zone))
-            FactRow(label: L("Dose"), value: HospFmt.dose(entry.doseAmount, entry.doseUnit).nonEmpty ?? "—")
-            FactRow(label: L("By"), value: [entry.givenByName, entry.initials.map { "(\($0))" }].compactMap { $0?.nonEmpty }.joined(separator: " ").nonEmpty ?? "—")
-            if let notes = entry.notes?.nonEmpty { FactRow(label: L("Note"), value: notes) }
-            if !canManage { HospHint(text: L("Only the person who ticked it, or a vet, can strike it out.")) }
+            FormFlow {
+                FormFacts([
+                    FormFact(L("Status"), value: entry.status == "given" ? L("Given") : "\(L("Not given")) · \(HospWords.notGiven(entry.notGivenReason))", icon: "syringe"),
+                    FormFact(L("At"), value: HospFmt.dateTime(entry.givenAt, detail.zone), icon: "clock-3"),
+                    FormFact(L("Dose"), value: HospFmt.dose(entry.doseAmount, entry.doseUnit).nonEmpty ?? "—", icon: "pill"),
+                    FormFact(L("By"), value: [entry.givenByName, entry.initials.map { "(\($0))" }].compactMap { $0?.nonEmpty }.joined(separator: " ").nonEmpty ?? "—", icon: "user-round"),
+                    FormFact(L("Note"), value: entry.notes?.nonEmpty, icon: "notebook-pen"),
+                ])
+                if !canManage { HospHint(text: L("Only the person who ticked it, or a vet, can strike it out.")) }
+            }
         }
         .presentationDetents([.medium, .large])
         .sheet(isPresented: $striking) {
@@ -402,7 +432,7 @@ private struct HospExtraCell: View {
             .padding(.horizontal, 8)
             .frame(minWidth: 68, minHeight: 48)
             .background(Theme.wash(Theme.blue, 16), in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.blue, style: StrokeStyle(lineWidth: 2, dash: [4, 3])))
+            .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.blue, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [4, 3])))
         }
         .buttonStyle(.plain)
     }

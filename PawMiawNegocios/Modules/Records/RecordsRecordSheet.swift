@@ -106,7 +106,6 @@ struct RecordsRecordSheet: View {
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var importing = false
     /// The picked file being dragged into a new place.
-    @State private var draggingFile: UUID?
 
     init(record: RecordsRecord?, members: [RecordsMember], access: RecordsAccess, onSaved: ((RecordsRecord) -> Void)? = nil) {
         self.init(record: record, context: RecordsSheetContext(), members: members, access: access, onSaved: onSaved)
@@ -254,10 +253,6 @@ struct RecordsRecordSheet: View {
             client = loaded
             if petId.isEmpty, loaded.activePets.count == 1 { petId = loaded.activePets[0].id }
         }
-        .onChange(of: photoItems) { _, items in
-            guard !items.isEmpty else { return }
-            Task { await addPhotos(items) }
-        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf, .jpeg, .png, .heic, .gif, .webP], allowsMultipleSelection: true) { result in
             switch result {
             case .success(let urls): addFiles(urls)
@@ -290,8 +285,8 @@ struct RecordsRecordSheet: View {
     /// a vet who sees only their own clients searches only those. Each pet shows its chip.
     private var selectionStep: some View {
         ClientPetPicker(
-            client: Binding(get: { client.map(RecordsClientBridge.picked) }, set: { picked in
-                client = picked.map(RecordsClientBridge.records)
+            client: Binding(get: { client.map { RecordsClientBridge.picked($0) } }, set: { picked in
+                client = picked.map { RecordsClientBridge.records($0) }
                 clientId = picked?.id ?? ""
             }),
             petIds: Binding(get: { petId.isEmpty ? [] : [petId] }, set: { petId = $0.first ?? "" }),
@@ -308,11 +303,13 @@ struct RecordsRecordSheet: View {
     // MARK: Kind
 
     private var typeStep: some View {
-        ModalSection(title: L("Choose record type"), subtitle: L("Pick the kind of provider-side medical history entry you want to save."), systemImage: "clipboard-list") {
-            // The web's option cards: each kind with its icon, on the sheet's aqua.
-            OptionCards(options: RecordsKind.allCases.map {
-                OptionCard($0, title: $0.formLabel, description: $0.summaryText, icon: $0.systemImage, accent: Theme.aqua)
-            }, selection: Binding(get: { kind }, set: { choose($0) }))
+        FormFlow {
+            FormBlock(question: .what, title: L("Choose record type"), hint: L("Pick the kind of provider-side medical history entry you want to save.")) {
+                // The web's option cards: each kind with its icon.
+                OptionCards(options: RecordsKind.allCases.map {
+                    OptionCard($0, title: $0.formLabel, description: $0.summaryText, icon: $0.systemImage, hue: FormQuestion.what.hue)
+                }, selection: Binding(get: { kind }, set: { choose($0) }))
+            }
         }
     }
 
@@ -350,32 +347,35 @@ struct RecordsRecordSheet: View {
     }
 
     private var detailsStep: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            PMTextField(L("Title"), text: titleBinding, key: "title", form: form, prompt: LF("e.g. %@", kind.titlePlaceholder), required: true)
+        FormFlow {
+            PMTextField(L("Title"), text: titleBinding, key: "title", form: form, prompt: LF("e.g. %@", kind.titlePlaceholder), required: true, icon: "pen-line")
 
             let fields = kind.fields.filter { $0.isShown(values) }
             if !fields.isEmpty {
-                ModalSection(title: LF("%@ details", RecordsText.isSpanish ? kind.formLabel.lowercased() : kind.formLabel), systemImage: kind.systemImage) {
-                    ForEach(fields) { field in fieldView(field) }
+                FormBlock(question: .health, title: LF("%@ details", RecordsText.isSpanish ? kind.formLabel.lowercased() : kind.formLabel), systemImage: kind.systemImage) {
+                    FormGrid {
+                        ForEach(fields) { field in fieldView(field) }
+                    }
                 }
             }
 
-            OptionalDateField(
-                label: kind.eventDateLabel, date: $eventDate, placeholder: L("Choose a day"),
-                max: Date(), key: "eventDate", form: form, optional: false, required: true
-            )
-
-            assigneeField
+            FormGrid {
+                OptionalDateField(
+                    label: kind.eventDateLabel, date: $eventDate, placeholder: L("Choose a day"),
+                    max: Date(), key: "eventDate", form: form, optional: false, required: true, icon: "calendar-days"
+                )
+                assigneeField
+            }
 
             PMTextField(kind == .vetVisit ? L("Owner summary") : L("Summary"), text: $summary, key: "summary", form: form,
                         prompt: kind == .vetVisit ? L("Short recap the owner can understand quickly") : L("Quick clinical summary"),
-                        multiline: true)
+                        multiline: true, icon: "align-left")
 
             VStack(alignment: .leading, spacing: 8) {
                 OptionalDateField(
                     label: kind.hasNextDose ? L("Next dose") : L("Follow-up date"), date: $followUpDate,
                     placeholder: kind.hasNextDose ? L("Add the next dose") : L("Add follow-up"),
-                    min: DateText.calendar.startOfDay(for: Date()), key: "followUpDate", form: form, optional: false
+                    min: DateText.calendar.startOfDay(for: Date()), key: "followUpDate", form: form, optional: false, icon: "calendar-clock"
                 )
                 if kind.hasNextDose {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -392,16 +392,16 @@ struct RecordsRecordSheet: View {
 
             PMTextField(L("Details"), text: $details, key: "details", form: form,
                         prompt: kind == .vetVisit ? L("Owner-facing visit details, what happened today, and anything useful to remember.") : L("Clinical notes, observations, medication details, or anything the team should remember."),
-                        multiline: true)
+                        multiline: true, icon: "align-left")
 
-            ModalSection(title: L("Attachments"), subtitle: L("Images and PDFs that belong to this record, up to 10 MB each with a maximum of 6 files."), systemImage: "paperclip", tint: Theme.borderSoft) {
+            FormBlock(question: .notes, title: L("Attachments"), hint: L("Images and PDFs that belong to this record, up to 10 MB each with a maximum of 6 files."), systemImage: "paperclip") {
                 attachments
             }
 
-            ModalSection(title: L("Internal"), subtitle: L("Staff-only context. This note stays separate from the owner-facing record."), systemImage: "lock", tint: Theme.pink) {
+            FormBlock(question: .notes, title: L("Internal"), hint: L("Staff-only context. This note stays separate from the owner-facing record."), systemImage: "lock") {
                 PMTextField(L("Internal note"), text: $internalNote, key: "internalNote", form: form,
                             prompt: L("Private clinical context, follow-up rationale, or anything the team should keep internal."),
-                            multiline: true)
+                            multiline: true, icon: "lock")
             }
         }
     }
@@ -412,25 +412,22 @@ struct RecordsRecordSheet: View {
         let key = "field.\(field.key)"
         switch field.input {
         case .text:
-            PMTextField(L(field.label), text: value(field.key), key: key, form: form, prompt: L(field.placeholder), hint: field.helper.map { L($0) }, required: required)
+            PMTextField(L(field.label), text: value(field.key), key: key, form: form, prompt: L(field.placeholder), hint: field.helper.map { L($0) }, required: required, icon: "pen-line")
         case .number:
-            PMTextField(L(field.label), text: value(field.key), key: key, form: form, prompt: L(field.placeholder), hint: field.helper.map { L($0) }, keyboard: .decimalPad, required: required)
+            PMTextField(L(field.label), text: value(field.key), key: key, form: form, prompt: L(field.placeholder), hint: field.helper.map { L($0) }, keyboard: .decimalPad, required: required, icon: "pen-line")
         case .date:
-            OptionalDateField(label: L(field.label), date: dayValue(field.key), placeholder: L(field.placeholder), key: key, form: form, hint: field.helper.map { L($0) }, optional: false, required: required)
+            OptionalDateField(label: L(field.label), date: dayValue(field.key), placeholder: L(field.placeholder), key: key, form: form, hint: field.helper.map { L($0) }, optional: false, required: required, icon: "calendar-days")
         case .select:
-            VStack(alignment: .leading, spacing: 6) {
-                MenuField(
-                    label: L(field.label),
-                    options: Self.menuOptions(field),
-                    selection: value(field.key),
-                    key: key,
-                    form: form,
-                    required: required
-                )
-                if let helper = field.helper {
-                    Text(L(helper)).font(Theme.text(13)).foregroundStyle(Theme.inkSoft)
-                }
-            }
+            MenuField(
+                label: L(field.label),
+                options: Self.menuOptions(field),
+                selection: value(field.key),
+                key: key,
+                form: form,
+                required: required,
+                icon: "list-checks",
+                hint: field.helper.map { L($0) }
+            )
         }
     }
 
@@ -459,7 +456,7 @@ struct RecordsRecordSheet: View {
                 .foregroundStyle(Theme.inkStrong)
                 .padding(.horizontal, 12)
                 .frame(height: 32)
-                .overlay(Capsule().stroke(Theme.borderSoft, lineWidth: 1))
+                .overlay(Capsule().stroke(Theme.borderSoft, lineWidth: Theme.borderWidth))
         }
         .buttonStyle(.plain)
     }
@@ -473,10 +470,11 @@ struct RecordsRecordSheet: View {
                 selection: Binding(get: { assignee }, set: { assignee = $0; form.clear("assignee") }),
                 key: "assignee",
                 form: form,
-                required: true
+                required: true,
+                icon: "user-round"
             )
         } else {
-            FormField(label: L("Assignee"), key: "assignee", form: form, required: true) {
+            FormField(label: L("Assignee"), key: "assignee", form: form, required: true, icon: "user-round", below: true) {
                 Text(currentMember?.label ?? L("You"))
                     .font(Theme.text(15, weight: .semibold))
                     .foregroundStyle(Theme.inkStrong)
@@ -494,75 +492,66 @@ struct RecordsRecordSheet: View {
     private var usedSlots: Int { savedFiles.filter { !removedSaved.contains($0.id) }.count + newFiles.count }
 
     private var attachments: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if !savedFiles.isEmpty || !newFiles.isEmpty {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 10)], alignment: .leading, spacing: 10) {
-                    ForEach(savedFiles) { saved in
-                        let removed = removedSaved.contains(saved.id)
-                        fileTile(name: saved.fileName, caption: removed ? L("Removed on save") : L("Saved"), dimmed: removed,
-                                 icon: removed ? "arrow.uturn.backward" : "xmark",
-                                 iconLabel: removed ? LF("Keep %@", saved.fileName) : LF("Remove %@@file", saved.fileName)) {
-                            if saved.isImage { RecordsAuthImage(url: saved.url) } else { docFace(saved.fileName) }
-                        } action: {
-                            if removed { removedSaved.remove(saved.id) } else { removedSaved.insert(saved.id) }
-                        }
-                    }
-                    ForEach(Array(newFiles.enumerated()), id: \.element.id) { index, file in
-                        let place = newFiles.count > 1 ? index + 1 : nil
-                        fileTile(name: file.name, caption: nil, dimmed: false, place: place, icon: "xmark", iconLabel: LF("Remove %@@file", file.name)) {
-                            if let preview = file.preview {
-                                Image(uiImage: preview).resizable().scaledToFill()
-                            } else {
-                                docFace(file.name)
-                            }
-                        } action: {
-                            newFiles.removeAll { $0.id == file.id }
-                        }
-                        // Long-press and drag into another place: they upload in this order (the web's picker).
-                        .onDrag {
-                            draggingFile = file.id
-                            return NSItemProvider(object: file.id.uuidString as NSString)
-                        }
-                        .onDrop(of: [.text], delegate: RecordsFileReorder(target: file.id, files: $newFiles, dragging: $draggingFile))
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(LF("Move %@", file.name))
-                        .accessibilityValue(place.map { LF("Place %d of %d", $0, newFiles.count) } ?? "")
-                        .accessibilityAction(named: L("Move earlier")) { move(file.id, by: -1) }
-                        .accessibilityAction(named: L("Move later")) { move(file.id, by: 1) }
-                        .accessibilityAction(named: LF("Remove %@@file", file.name)) { newFiles.removeAll { $0.id == file.id } }
-                    }
-                }
-                .animation(.easeInOut(duration: 0.2), value: newFiles.map(\.id))
-                // A drop that lands between tiles still ends the drag.
-                .onDrop(of: [.text], isTargeted: nil) { _ in
-                    let wasDragging = draggingFile != nil
-                    draggingFile = nil
-                    return wasDragging
-                }
-            }
-            let room = Self.maxFiles - usedSlots
-            let limits = "\(L("Images and PDFs")) · \(LF("up to %@ each", "10 MB"))"
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(newFiles.count > 1 ? L("Drag to change the order.") : limits)
-                Spacer(minLength: 4)
-                Text(room <= 0 ? LF("Full: %d of %d", Self.maxFiles, Self.maxFiles) : LF("%d of %d", usedSlots, Self.maxFiles))
-                    .fontWeight(.bold)
-                    .monospacedDigit()
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
-                    .background(room <= 0 ? AnyShapeStyle(Theme.wash(Theme.mango, 30)) : AnyShapeStyle(Theme.surfaceMuted), in: Capsule())
-            }
-            .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-            if room > 0 {
-                HStack(spacing: 8) {
-                    PhotosPicker(selection: $photoItems, maxSelectionCount: room, matching: .images) {
-                        HStack(spacing: 6) { Glyph("images", size: 16); Text(L("Choose photos")) }
-                    }
-                    .buttonStyle(.pm(.outline, size: .compact))
-                    PMButton(L("Choose files"), systemImage: "file-plus", variant: .outline, size: .compact) { importing = true }
-                }
-                .disabled(saving)
-            }
+        let removedCount = savedFiles.filter { removedSaved.contains($0.id) }.count
+        let limits = "\(L("Images and PDFs")) · \(LF("up to %@ each", "10 MB"))"
+        return VStack(alignment: .leading, spacing: 10) {
+            // The form kit's gallery: saved files (× marks one to go, ↶ keeps it), then the new ones in
+            // their upload order (a long-press drag moves one), then the add tile and "Choose files".
+            FormPhotos(label: L("Files"), items: attachmentItems, max: Self.maxFiles + removedCount, disabled: saving,
+                       onPick: { items in Task { await addPhotos(items) } },
+                       onRemove: { id in removeAttachment(id) },
+                       onMove: { from, to in moveAttachment(from, to) },
+                       face: { item in attachmentFace(item.id) },
+                       extra: {
+                           if Self.maxFiles - usedSlots > 0 {
+                               PMButton(L("Choose files"), systemImage: "file-plus", variant: .outline, size: .compact) { importing = true }
+                                   .disabled(saving)
+                           }
+                       })
+            Text(newFiles.count > 1 ? L("Drag to change the order.") : limits)
+                .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+        }
+    }
+
+    /// Saved files ("s:…") and new ones ("n:…") as the gallery's items.
+    private var attachmentItems: [FormPhotoItem] {
+        let saved = savedFiles.map { file in
+            let removed = removedSaved.contains(file.id)
+            return FormPhotoItem(id: "s:\(file.id)", dimmed: removed, caption: removed ? L("Removed on save") : file.fileName,
+                                 removeIcon: removed ? "undo-2" : "x",
+                                 removeLabel: removed ? LF("Keep %@", file.fileName) : LF("Remove %@@file", file.fileName))
+        }
+        let fresh = newFiles.enumerated().map { index, file in
+            FormPhotoItem(id: "n:\(file.id.uuidString)", image: file.preview, caption: file.name, place: newFiles.count > 1 ? index + 1 : nil,
+                          removeLabel: LF("Remove %@@file", file.name))
+        }
+        return saved + fresh
+    }
+
+    @ViewBuilder
+    private func attachmentFace(_ id: String) -> some View {
+        if id.hasPrefix("s:"), let saved = savedFiles.first(where: { "s:\($0.id)" == id }) {
+            if saved.isImage { RecordsAuthImage(url: saved.url) } else { docFace(saved.fileName) }
+        } else if let file = newFiles.first(where: { "n:\($0.id.uuidString)" == id }) {
+            if let preview = file.preview { Image(uiImage: preview).resizable().scaledToFill() } else { docFace(file.name) }
+        }
+    }
+
+    private func removeAttachment(_ id: String) {
+        if id.hasPrefix("s:") {
+            let saved = String(id.dropFirst(2))
+            if removedSaved.contains(saved) { removedSaved.remove(saved) } else { removedSaved.insert(saved) }
+        } else {
+            newFiles.removeAll { "n:\($0.id.uuidString)" == id }
+        }
+    }
+
+    /// A new file dragged onto another new one takes its place.
+    private func moveAttachment(_ from: String, _ to: String) {
+        guard let source = newFiles.firstIndex(where: { "n:\($0.id.uuidString)" == from }),
+              let target = newFiles.firstIndex(where: { "n:\($0.id.uuidString)" == to }) else { return }
+        withAnimation(.easeInOut(duration: 0.2)) {
+            newFiles.move(fromOffsets: IndexSet(integer: source), toOffset: target > source ? target + 1 : target)
         }
     }
 
@@ -578,51 +567,6 @@ struct RecordsRecordSheet: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.wash(Theme.pink, 16))
-    }
-
-    private func fileTile<Face: View>(name: String, caption: String?, dimmed: Bool, place: Int? = nil, icon: String, iconLabel: String, @ViewBuilder face: () -> Face, action: @escaping () -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Color.clear
-                .aspectRatio(1, contentMode: .fit)
-                .overlay { face() }
-                .clipShape(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
-                .opacity(dimmed ? 0.4 : 1)
-                .overlay(alignment: .bottomLeading) {
-                    // Its place in the upload order, when there is more than one.
-                    if let place {
-                        Text("\(place)")
-                            .font(.brandText(11, weight: .heavy))
-                            .foregroundStyle(Theme.surface)
-                            .frame(width: 22, height: 22)
-                            .background(Theme.inkStrong, in: Circle())
-                            .padding(5)
-                            .accessibilityHidden(true)
-                    }
-                }
-                .overlay(alignment: .topTrailing) {
-                    Button(action: action) {
-                        Glyph(icon, size: 14)
-                            .foregroundStyle(Theme.inkStrong)
-                            .frame(width: 26, height: 26)
-                            .background(Theme.surface, in: Circle())
-                            .overlay(Circle().stroke(Theme.borderSoft, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    .padding(5)
-                    .accessibilityLabel(iconLabel)
-                }
-            Text(name).font(Theme.text(11, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1).truncationMode(.middle)
-            if let caption { Text(caption).font(Theme.text(11)).foregroundStyle(Theme.inkSoft) }
-        }
-    }
-
-    /// One place earlier or later (VoiceOver's way to reorder).
-    private func move(_ id: UUID, by offset: Int) {
-        guard let from = newFiles.firstIndex(where: { $0.id == id }) else { return }
-        let to = from + offset
-        guard newFiles.indices.contains(to) else { return }
-        newFiles.swapAt(from, to)
     }
 
     private func addPhotos(_ items: [PhotosPickerItem]) async {
@@ -844,32 +788,6 @@ struct RecordsRecordSheet: View {
             onSaved?(saved)
             dismiss()
         }
-    }
-}
-
-/// Moves the dragged picked file into the place of the one it is over, as it passes (the web's
-/// `rectSortingStrategy`); the drop only ends the drag.
-private struct RecordsFileReorder: DropDelegate {
-    let target: UUID
-    @Binding var files: [RecordsPickedFile]
-    @Binding var dragging: UUID?
-
-    func validateDrop(info: DropInfo) -> Bool { dragging != nil }
-
-    func dropEntered(info: DropInfo) {
-        guard let dragging, dragging != target,
-              let from = files.firstIndex(where: { $0.id == dragging }),
-              let to = files.firstIndex(where: { $0.id == target }) else { return }
-        withAnimation(.easeInOut(duration: 0.2)) {
-            files.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
-        }
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
-
-    func performDrop(info: DropInfo) -> Bool {
-        dragging = nil
-        return true
     }
 }
 

@@ -24,8 +24,10 @@ struct StoreCheckoutScreen: View {
 private struct CashCheckoutPage: View {
     let prefill: StorePrefill
     @EnvironmentObject private var workspace: Workspace
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dismiss) private var dismiss
     @StateObject private var device = CashDeviceRegister()
+    @StateObject private var cartBar = CashCartBarState()
     @State private var settings: CashStoreSettings?
     @State private var settingsError: String?
     @State private var registerShown = false
@@ -58,13 +60,13 @@ private struct CashCheckoutPage: View {
                                 .accessibilityLabel(L("Register at this device"))
                             }
                             Button { registerShown = true } label: {
-                                Chip(text: register.openSessionId != nil ? LF("%@ open", register.name) : LF("%@ closed", register.name), tone: (register.openSessionId != nil) ? .custom(ProviderState.done.color) : .muted, icon: (register.openSessionId != nil) ? "lock-open" : "lock", percent: 16, ink: (register.openSessionId != nil) ? Theme.inkStrong : Theme.inkSoft, border: 60, size: .header)
+                                CashRegisterStatusChip(register: register, stale: device.stale)
                             }
                             .buttonStyle(.plain)
                         }
                     }
                     if let settings {
-                        CashCounter(settings: settings, device: device, openRegister: { registerShown = true }, prefill: prefill, onCharged: {
+                        CashCounter(settings: settings, device: device, cartBar: cartBar, openRegister: { registerShown = true }, prefill: prefill, onCharged: {
                             announceDataChanged()
                             dismiss()
                         })
@@ -72,6 +74,11 @@ private struct CashCheckoutPage: View {
                         ErrorState(message: settingsError) { await load() }
                     } else {
                         LoadingState()
+                    }
+                }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if sizeClass != .regular, cartBar.isVisible {
+                        CashStickyCartBar(state: cartBar)
                     }
                 }
                 .modifier(CashKeepsRegister(device: device))
@@ -150,31 +157,16 @@ struct CashAmbiguousCodeSheet: View {
 
     var body: some View {
         ProviderModal(title: L("Which product is it?"), subtitle: LF("The code %@ is on %d products. Choose the one being sold.", found.code, found.products.count), systemImage: "scan-barcode", accent: .mango) {
-            VStack(spacing: 8) {
-                ForEach(found.products) { product in
-                    Button {
-                        dismiss()
-                        onChoose(product)
-                    } label: {
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(product.name).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                                if let sku = product.sku?.nonEmpty { Text(sku).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1) }
-                            }
-                            Spacer(minLength: 8)
-                            Text(product.unitAmount > 0 ? cashMoney(product.unitAmount, product.currency) : L("No price"))
-                                .font(.brandHeading(16)).monospacedDigit().foregroundStyle(Theme.inkStrong)
-                        }
-                        .padding(12)
-                        .frame(minHeight: 56)
-                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1.5))
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            Text(L("Give each product its own barcode in the Catalog so a scan finds one.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+            // One of several: a tap sells that one.
+            FormChoices(options: found.products.map { product in
+                OptionCard(product.id, title: product.name, description: product.sku?.nonEmpty, icon: "package", hue: .peach,
+                           footer: product.unitAmount > 0 ? cashMoney(product.unitAmount, product.currency) : L("No price"))
+            }, selection: Binding<String?>(get: { nil }, set: { id in
+                guard let product = found.products.first(where: { $0.id == id }) else { return }
+                dismiss()
+                onChoose(product)
+            }), stacked: true)
+            FormNotice(message: L("Give each product its own barcode in the Catalog so a scan finds one."))
         }
         .presentationDetents([.medium, .large])
     }

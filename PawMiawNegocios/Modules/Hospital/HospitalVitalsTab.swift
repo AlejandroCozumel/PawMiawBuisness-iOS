@@ -193,10 +193,12 @@ private struct HospAddVitalsSheet: View {
             primaryIcon: "save",
             onPrimary: save
         ) {
-            HospVitalsFields(draft: $draft, invalid: invalid)
-                .onChange(of: draft) { _, _ in invalid = nil }
-            DateTimeField(label: L("Taken at"), date: $recordedAt, zone: detail.zone, max: Date(), key: "recordedAt", form: form)
-            PMTextField(L("Note"), text: $notes, multiline: true)
+            FormFlow {
+                HospVitalsFields(draft: $draft, invalid: invalid)
+                    .onChange(of: draft) { _, _ in invalid = nil }
+                DateTimeField(label: L("Taken at"), date: $recordedAt, zone: detail.zone, max: Date(), key: "recordedAt", form: form, icon: "clock-3")
+                PMTextField(L("Note"), text: $notes, multiline: true, icon: "notebook-pen")
+            }
         }
     }
 

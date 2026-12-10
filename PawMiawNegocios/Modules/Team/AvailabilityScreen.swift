@@ -99,18 +99,10 @@ private struct TeamAvailabilityPage: View {
                 }
             } else if let hours, let rules {
                 page(hours: hours, rules: rules)
-            } else if loadError != nil {
+            } else if let loadError {
                 PageScroll {
                     header(stats: [])
-                    VStack(spacing: 4) {
-                        Text(L("The hours couldn’t load.")).font(.brandHeading(20, relativeTo: .title3)).foregroundStyle(Theme.inkStrong)
-                        Text(L("Check your connection and try again.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                        PMButton(L("Try again"), systemImage: "refresh-cw", variant: .outline, size: .compact) { Task { await load() } }.padding(.top, 12)
-                    }
-                    .padding(.horizontal, 24).padding(.vertical, 48)
-                    .frame(maxWidth: .infinity)
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                    ErrorState(message: loadError, title: L("The hours couldn’t load.")) { await load() }
                 }
             } else {
                 PageScroll {
@@ -411,7 +403,7 @@ private struct TeamAvailabilityPage: View {
                         .font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
                         .padding(.horizontal, 12).frame(height: 36)
                         .background(Theme.surface, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1))
+                        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                     }
                     .disabled(copying)
                 }
@@ -450,14 +442,9 @@ private struct TeamAvailabilityPage: View {
             Group {
                 MenuField(label: L("Usual visit length"), options: TeamHours.withSaved(TeamHours.durationOptions, rules.duration).map { ($0, TeamHours.duration($0)) }, selection: Binding(get: { rules.duration }, set: { v in set { $0.duration = v } }))
                 Text(L("New visits start at this length; each one can still be changed.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(L("Time between visits")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                    Text(L("Kept free after each visit to clean up. Double bookings and free times online count it.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                    FlowLayout(spacing: 6) {
-                        ForEach(TeamHours.bufferOptions, id: \.self) { minutes in
-                            FilterChip(title: minutes == 0 ? L("None") : TeamHours.duration(minutes), isSelected: rules.buffer == minutes) { set { $0.buffer = minutes } }
-                        }
-                    }
+                FormField(label: L("Time between visits"), hint: L("Kept free after each visit to clean up. Double bookings and free times online count it.")) {
+                    FormChoices(options: TeamHours.bufferOptions.map { OptionCard($0, title: $0 == 0 ? L("None") : TeamHours.duration($0), icon: nil, hue: .butter) },
+                                selection: Binding(get: { rules.buffer }, set: { v in set { $0.buffer = v } }), minimum: 96)
                 }
                 ToggleRow(
                     title: L("Families can ask for visits online"),
@@ -485,7 +472,7 @@ private struct TeamAvailabilityPage: View {
                 }
                 .padding(12)
                 .background(rules.allowOnline ? AnyShapeStyle(Color.clear) : AnyShapeStyle(Theme.wash(Theme.surfaceMuted, 45)), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                 ToggleRow(title: L("Ask families to confirm new visits"), subtitle: L("A new visit emails the family a link to confirm or ask for another time. It can be switched off on each visit."), isOn: Binding(get: { rules.confirmByDefault }, set: { v in set { $0.confirmByDefault = v } }))
                 ToggleRow(title: L("Check opening hours when booking"), subtitle: rules.afterHours ? L("Off: the hours are only a guide; staff can book any time without a question.") : L("On: a visit outside the hours asks staff to confirm, and is marked as booked out of hours."), isOn: Binding(get: { !rules.afterHours }, set: { v in set { $0.afterHours = !v } }))
                 if workspace.offers(.emergency) {
@@ -506,7 +493,7 @@ private struct TeamAvailabilityPage: View {
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Theme.wash(Theme.surfaceMuted, 45), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                 }
             }
             .disabled(saving)
@@ -646,7 +633,7 @@ struct TeamWeekPreviewCard: View {
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Theme.wash(Theme.mango, 12), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.mango, 55, with: Theme.borderSoft), lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.mango, 55, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
             }
             VStack(spacing: 0) {
                 ForEach(Array(days.enumerated()), id: \.offset) { index, day in
@@ -674,7 +661,7 @@ struct TeamWeekPreviewCard: View {
                     .padding(.vertical, 10)
                 }
             }
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
             .opacity(online ? 1 : 0.8)
             HStack(alignment: .top, spacing: 8) {
                 Glyph("globe", size: 16).padding(.top, 2)

@@ -212,7 +212,9 @@ struct RecordsScreen: View {
 
     /// One line of filters, one height (36): what state, when, which type, whose.
     private var filters: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        let showsSummaryCounts = query.nonEmpty == nil && model.pet == nil && model.who == nil &&
+            model.type == nil && (model.due != nil || (model.from == nil && model.to == nil))
+        return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 if let pet = model.pet {
                     // The toolbar's "only this pet" chip (web `PetFilterChip`), with "Abrir expediente" beside it.
@@ -231,7 +233,7 @@ struct RecordsScreen: View {
                 }
                 if model.view == .records {
                     FilterChip(title: L("All@records"), isSelected: model.signChoice == .all) { model.setSign(.all) }
-                    FilterChip(title: L("To sign"), count: positive(model.drafts), isSelected: model.signChoice == .draft,
+                    FilterChip(title: L("To sign"), count: showsSummaryCounts ? positive(model.drafts) : nil, isSelected: model.signChoice == .draft,
                                tone: ProviderState.waiting.color, dot: ProviderState.waiting.color) {
                         model.setSign(model.signChoice == .draft ? .all : .draft)
                     }
@@ -254,11 +256,11 @@ struct RecordsScreen: View {
                         model.setFollowUpState(model.followUpState == "all" ? nil : "all")
                     }
                     separator
-                    FilterChip(title: L("Overdue"), count: positive(model.overdue), isSelected: model.due == .overdue,
+                    FilterChip(title: L("Overdue"), count: showsSummaryCounts && model.followUpState == nil ? positive(model.overdue) : nil, isSelected: model.due == .overdue,
                                tone: ProviderState.problem.color, icon: "alarm-clock") {
                         model.setDue(model.due == .overdue ? nil : .overdue)
                     }
-                    FilterChip(title: L("This week"), count: positive(model.week), isSelected: model.due == .week,
+                    FilterChip(title: L("This week"), count: showsSummaryCounts && model.followUpState == nil ? positive(model.week) : nil, isSelected: model.due == .week,
                                tone: ProviderState.waiting.color, icon: "calendar-clock") {
                         model.setDue(model.due == .week ? nil : .week)
                     }

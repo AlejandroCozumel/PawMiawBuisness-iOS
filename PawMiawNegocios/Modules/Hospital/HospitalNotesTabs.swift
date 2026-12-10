@@ -35,16 +35,20 @@ struct HospUpdatesTab: View {
             if canCare && open {
                 Card(spacing: 12) {
                     HospCardGroup(title: L("New update"), icon: "message-square-text")
-                    PillPicker(
-                        options: (onApp ? [("owner", L("To the family"))] : []) + [("internal", L("Team only"))],
-                        choice: Binding(get: { visibility ?? (onApp ? "owner" : "internal") }, set: { visibility = $0 })
+                    FormChoices(
+                        options: (onApp ? [OptionCard("owner", title: L("To the family"), icon: "users", hue: .sky)] : [])
+                            + [OptionCard("internal", title: L("Team only"), icon: "eye-off", hue: .grey)],
+                        selection: Binding(get: { visibility ?? (onApp ? "owner" : "internal") }, set: { visibility = $0 }),
+                        minimum: 140
                     )
                     if !onApp { HospHint(text: L("The family isn’t on PawMiaw: updates stay with the team. Call them.")) }
                     PMTextField(L("Message"), text: $message, key: "message", form: form,
                                 prompt: toFamily ? LF("e.g. %@ ate a little and is resting. Fluids continue tonight.", detail.patient?.name ?? L("the patient")) : L("e.g. Watch the IV line; restless after 22:00"),
                                 multiline: true)
-                    FormField(label: L("Condition (optional)")) {
-                        PillPicker(options: HospWords.conditions.map { ($0, HospWords.condition($0)) }, choice: $condition, allowsNone: true)
+                    FormField(label: L("Condition (optional)"), icon: "heart-pulse", hue: .teal, below: true) {
+                        // A second tap on the chosen one clears it.
+                        FormChoices(options: HospWords.conditions.map { OptionCard($0, title: HospWords.condition($0), icon: nil, accent: HospTone.condition($0)) },
+                                    selection: hospClearing($condition), minimum: 120)
                     }
                     PhotoField(label: L("Photo"), draft: $photo, allowsRemove: false)
                     PMButton(toFamily ? L("Send to the family") : L("Save note"), systemImage: "send", fullWidth: true, isWorking: sending) { send() }
@@ -80,9 +84,9 @@ struct HospUpdatesTab: View {
                 .background(teamOnly ? AnyShapeStyle(Theme.surface) : AnyShapeStyle(Theme.wash(Theme.aqua, 8)), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
                 .overlay {
                     if teamOnly {
-                        RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+                        RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4]))
                     } else {
-                        RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1)
+                        RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth)
                     }
                 }
             }
@@ -280,7 +284,7 @@ struct HospBillTab: View {
                             .font(Theme.text(12))
                             .padding(.horizontal, 12).padding(.vertical, 8)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                            .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [4, 3])))
                     }
                     if let earlier = bill.earlierBills, !earlier.isEmpty {
                         RowDivider()

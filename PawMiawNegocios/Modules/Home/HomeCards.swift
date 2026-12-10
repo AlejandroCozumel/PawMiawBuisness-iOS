@@ -36,79 +36,90 @@ struct HomeChecklistCard: View {
     var body: some View {
         let left = visible.filter { $0.done != true }.count
         let percent = checklist.percent ?? 0
-        Card(padding: 0, spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                // Folded it is one quiet line, so the day's work stays at the top of Home.
-                Button {
-                    withAnimation(.easeOut(duration: 0.25)) { open.toggle() }
-                    UserDefaults.standard.set(open ? "open" : "closed", forKey: Self.openKey)
-                } label: {
-                    HStack(alignment: .center, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(LF("Your workspace is %d%% ready", percent))
-                                .font(.brandHeading(open ? 20 : 14, relativeTo: .title3))
-                                .foregroundStyle(Theme.inkStrong)
-                            Text(left == 1 ? L("1 thing left to make it work well.") : LF("%d things left to make it work well.", left))
-                                .font(Theme.text(open ? 14 : 12)).foregroundStyle(Theme.inkSoft)
-                        }
-                        Spacer(minLength: 0)
-                        Glyph("chevron-down", size: 16)
+        let foldedBinding = Binding<Bool>(
+            get: { !open },
+            set: { nextFolded in
+                open = !nextFolded
+                UserDefaults.standard.set(open ? "open" : "closed", forKey: Self.openKey)
+            }
+        )
+        VStack(alignment: .leading, spacing: 0) {
+            CardBandHeader(
+                title: LF("Your workspace is %d%% ready", percent),
+                icon: "sparkles",
+                count: left > 0 ? left : nil,
+                tone: Theme.aqua,
+                folded: foldedBinding
+            )
+            if open {
+                RowDivider(color: Theme.aqua)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(left == 1 ? L("1 thing left to make it work well.") : LF("%d things left to make it work well.", left))
+                            .font(Theme.text(13.5, weight: .semibold))
                             .foregroundStyle(Theme.inkSoft)
-                            .rotationEffect(.degrees(open ? 180 : 0))
+                        Spacer(minLength: 8)
+                        Text("\(percent)%")
+                            .font(.brandHeading(14))
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.blue)
                     }
-                    .contentShape(Rectangle())
+                    ProgressBar(value: Double(percent) / 100, label: L("Setup progress"))
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(open ? .isSelected : [])
-                if open {
-                    ProgressBar(value: Double(percent) / 100, label: L("Setup progress")).padding(.top, 12)
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(visible) { item in
-                            HomeChecklistRow(item: item, busy: busy == item.id) { dismiss(item.id, true) }
-                        }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background { Rectangle().fill(Theme.wash(Theme.aqua, 8)) }
+                RowDivider()
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(visible.enumerated()), id: \.element.id) { index, item in
+                        if index > 0 { RowDivider() }
+                        HomeChecklistRow(item: item, busy: busy == item.id) { dismiss(item.id, true) }
                     }
-                    .padding(.top, 16)
-                    if !hidden.isEmpty {
+                }
+                if !hidden.isEmpty {
+                    RowDivider()
+                    VStack(alignment: .leading, spacing: 8) {
                         Button {
                             withAnimation(.easeOut(duration: 0.2)) { showHidden.toggle() }
                         } label: {
-                            HStack(spacing: 4) {
-                                Glyph("eye-off", size: 16)
+                            HStack(spacing: 6) {
+                                Glyph("eye-off", size: 15)
                                 Text(LF("Hidden (%d)", hidden.count))
-                                Glyph("chevron-down", size: 16).rotationEffect(.degrees(showHidden ? 180 : 0))
+                                Spacer(minLength: 8)
+                                Glyph("chevron-down", size: 15).rotationEffect(.degrees(showHidden ? 180 : 0))
                             }
-                            .font(Theme.text(14, weight: .semibold))
+                            .font(Theme.text(13.5, weight: .semibold))
                             .foregroundStyle(Theme.inkSoft)
-                            .frame(minHeight: 32)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .padding(.top, 12)
                         if showHidden {
-                            VStack(alignment: .leading, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 6) {
                                 ForEach(hidden) { item in
                                     HStack(spacing: 8) {
-                                        Text(HomeChecklistMeta.title(item.id)).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                                        Text(HomeChecklistMeta.title(item.id)).font(Theme.text(13.5)).foregroundStyle(Theme.inkSoft).lineLimit(1)
                                         Spacer(minLength: 8)
                                         if busy == item.id {
                                             ProgressView().controlSize(.small)
                                         } else {
-                                            PMButton(L("Show again"), variant: .link, size: .slim, tint: Theme.inkStrong) { dismiss(item.id, false) }
+                                            PMButton(L("Show again"), variant: .link, size: .slim, tint: Theme.blue) { dismiss(item.id, false) }
                                         }
                                     }
                                     .padding(.horizontal, 12)
-                                    .padding(.vertical, 4)
+                                    .padding(.vertical, 6)
                                     .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
                                 }
                             }
-                            .padding(.top, 8)
                         }
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, open ? 16 : 10)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface(fill: AnyShapeStyle(Theme.surface), accent: Theme.aqua, elevated: true)
     }
 
     private func dismiss(_ id: String, _ dismissed: Bool) {
@@ -234,51 +245,83 @@ private struct HomeChecklistRow: View {
 
     var body: some View {
         let done = item.done == true
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
+        let iconShape = RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous)
+        let accent = done ? Hue.mint.color : Theme.aqua
+        let why = HomeChecklistMeta.why(item)
+
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 12) {
+                Glyph(HomeChecklistMeta.icon(item.id), size: 16)
+                    .foregroundStyle(Theme.inkStrong)
+                    .frame(width: 34, height: 34)
+                    .background(Theme.wash(accent, done ? 34 : 24), in: iconShape)
+                    .overlay(iconShape.strokeBorder(Theme.mix(accent, 52, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
+                Text(HomeChecklistMeta.title(item.id))
+                    .font(.brandHeading(15.5, relativeTo: .subheadline))
+                    .foregroundStyle(Theme.inkStrong)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 if done {
-                    HomeDisc(icon: "check", fill: Theme.blueFixed, ink: .white)
-                } else {
-                    HomeDisc(icon: HomeChecklistMeta.icon(item.id))
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(HomeChecklistMeta.title(item.id)).font(Theme.text(16, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                    Text(HomeChecklistMeta.why(item)).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                    if done, let extra = extraLink {
-                        RouteLink(ProviderRoute.section(.staff)) {
-                            Text(extra).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.blue)
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.top, 4)
+                    ZStack {
+                        Circle().fill(Theme.blue)
+                        Glyph("check", size: 13).foregroundStyle(Theme.onBlue)
                     }
+                    .frame(width: 24, height: 24)
+                    .accessibilityLabel(L("Done"))
+                } else {
+                    Circle()
+                        .fill(Theme.surface)
+                        .overlay(Circle().strokeBorder(Theme.borderStrong, lineWidth: Theme.borderWidth))
+                        .frame(width: 24, height: 24)
+                        .accessibilityHidden(true)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if !done {
+
+            if let text = why.nonEmpty {
+                Text(text)
+                    .font(Theme.text(13.5))
+                    .foregroundStyle(Theme.inkSoft)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if done, let extra = extraLink {
+                RouteLink(ProviderRoute.section(.staff)) {
+                    PMButtonContent(title: extra, trailingIcon: "arrow-right", variant: .outline, size: .header)
+                }
+                .buttonStyle(.pm(.outline, size: .header))
+            } else if !done {
                 HStack(spacing: 8) {
-                    // Each is done in place, in a sheet over Home, or on its own page.
                     if let sheet = HomeSetupSheet.forItem(item), let actions {
-                        PMButton(HomeChecklistMeta.action(item), size: .compact) { actions.sheet = .setup(sheet) }
+                        PMButton(HomeChecklistMeta.action(item), trailingIcon: "arrow-right", variant: .primary, size: .header) {
+                            actions.sheet = .setup(sheet)
+                        }
                     } else if let route = HomeChecklistMeta.route(item) {
-                        RouteLink(route) { Text(HomeChecklistMeta.action(item)) }
-                            .buttonStyle(.pm(.primary, size: .compact))
+                        RouteLink(route) {
+                            PMButtonContent(title: HomeChecklistMeta.action(item), trailingIcon: "arrow-right", variant: .primary, size: .header)
+                        }
+                        .buttonStyle(.pm(.primary, size: .header))
                     } else {
-                        PMButton(HomeChecklistMeta.action(item), systemImage: "external-link", size: .compact) {
+                        PMButton(HomeChecklistMeta.action(item), trailingIcon: "external-link", variant: .primary, size: .header) {
                             openURL(APIConfig.webOrigin.appendingPathComponent("provider"))
                         }
                     }
-                    if busy {
-                        ProgressView().controlSize(.small).padding(.horizontal, 12)
-                    } else {
-                        PMButton(L("Not for me"), variant: .link, size: .slim, tint: Theme.inkStrong, action: dismiss)
-                            .accessibilityLabel(LF("Hide “%@”", HomeChecklistMeta.title(item.id)))
-                    }
+                    PMButton(L("Not for me"), variant: .outline, size: .header, isWorking: busy, action: dismiss)
+                        .accessibilityLabel(LF("Hide “%@”", HomeChecklistMeta.title(item.id)))
+                    Spacer(minLength: 0)
                 }
             }
         }
-        .padding(12)
-        .background(done ? AnyShapeStyle(Theme.wash(Theme.blue, 7)) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(done ? Color.clear : Theme.borderSoft, lineWidth: 1))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            Rectangle().fill(done ? AnyShapeStyle(Theme.rowGround(Hue.mint.color)) : AnyShapeStyle(Theme.surface))
+        }
+        .overlay(alignment: .leading) {
+            if done { Rectangle().fill(Hue.mint.color).frame(width: 5) }
+        }
     }
 
     /// Once done: where the team's days and profiles are set (web: "Fija sus días y horarios", "Ver el equipo").
@@ -318,35 +361,25 @@ struct HomeRemindersCard: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 12) {
             ForEach(reminders) { reminder in
                 let copy = copy(reminder)
-                Card(padding: 16, spacing: 12) {
-                    HStack(alignment: .top, spacing: 12) {
-                        IconBadge(icon: copy.icon, accent: Theme.mango, size: 40, iconSize: 20, ink: .strong, washPercent: 32)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(copy.title).font(.brandHeading(18, relativeTo: .headline)).foregroundStyle(Theme.inkStrong)
-                            Text(copy.body).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    HStack(spacing: 4) {
-                        Button { resume(reminder.id) } label: {
-                            HStack(spacing: 6) {
-                                Text(copy.action)
-                                if busy == reminder.id || (actions?.isBusy("welcome") ?? false) {
-                                    ProgressView().tint(Theme.onBlue).controlSize(.small)
-                                } else {
-                                    Glyph("arrow-right", size: 16)
-                                }
-                            }
-                        }
-                            .buttonStyle(.pm(.primary, size: .compact))
-                            .disabled(busy == reminder.id || (actions?.isBusy("welcome") ?? false))
-                        IconCircleButton(systemImage: "x", label: LF("Hide “%@”", copy.title)) { hide(reminder.id) }
-                            .disabled(busy == reminder.id)
-                    }
-                }
+                let working = busy == reminder.id || (actions?.isBusy("welcome") ?? false)
+                NoticeCard(
+                    tone: .custom(Theme.mango),
+                    title: copy.title,
+                    message: copy.body,
+                    icon: copy.icon,
+                    look: .banner,
+                    actionTitle: copy.action,
+                    actionVariant: .primary,
+                    actionIcon: "arrow-right",
+                    isWorking: working,
+                    onDismiss: busy == reminder.id ? nil : { hide(reminder.id) },
+                    dismissLabel: LF("Hide “%@”", copy.title),
+                    action: { resume(reminder.id) }
+                )
+                .disabled(working)
             }
         }
         .accessibilityLabel(L("Left for later"))
@@ -389,26 +422,22 @@ struct HomeRemindersCard: View {
 
 struct HomeRelocateBanner: View {
     let visits: [HomeRelocationVisit]
+    @Environment(HomeActions.self) private var actions: HomeActions?
 
     var body: some View {
         let places = visits.compactMap(\.locationName).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        RouteLink(ProviderRoute.section(.relocate)) {
-            Card(tint: Theme.mango) {
-                HStack(alignment: .center, spacing: 12) {
-                    HomeDisc(icon: "arrow-right-left", size: 40, iconSize: 20, fill: Theme.surface)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(visits.count == 1 ? L("1 visit to relocate") : LF("%d visits to relocate", visits.count))
-                            .font(.brandHeading(18, relativeTo: .headline)).foregroundStyle(Theme.inkStrong)
-                        Text(LF("%@ is paused by the plan. Move each visit to an open location or cancel it with a notice to the family.", places.joined(separator: ", ")))
-                            .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Glyph("arrow-right", size: 20).foregroundStyle(Theme.inkSoft)
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        NoticeCard(
+            tone: .custom(Theme.mango),
+            title: visits.count == 1 ? L("1 visit to relocate") : LF("%d visits to relocate", visits.count),
+            count: visits.count,
+            message: LF("%@ is paused by the plan. Move each visit to an open location or cancel it with a notice to the family.", places.joined(separator: ", ")),
+            icon: "arrow-right-left",
+            look: .banner,
+            actionTitle: L("Open@needs"),
+            actionVariant: .primary,
+            actionIcon: "arrow-right",
+            action: { actions?.route = .section(.relocate) }
+        )
     }
 }
 
@@ -428,12 +457,31 @@ struct HomeRequestsBanner: View {
         let bookings = onlineCount - asks
         let total = waiting.count + onlineCount
         if total > 0 {
-            let more = [
-                bookings > 0 ? (bookings == 1 ? L("1 visit booked online to confirm.") : LF("%d visits booked online to confirm.", bookings)) : nil,
-                asks > 0 ? LP(asks, "%d change of time to answer.", "%d changes of time to answer.") : nil,
-                accepted > 0 ? (accepted == 1 ? L("1 family accepted the dates you proposed.") : LF("%d families accepted the dates you proposed.", accepted)) : nil,
-            ].compactMap { $0 }.joined(separator: " ")
-            NoticeCard(tone: .custom(Theme.pink), title: total == 1 ? L("1 request from a family is waiting for your answer.") : LF("%d requests from families are waiting for your answer.", total), message: more.nonEmpty ?? L("Stays, home stays and programs asked for from the app."), icon: "mail-question-mark", look: .banner, actionTitle: L("Review requests"), action: { reviewing = true })
+            let stayPart: String? = waiting.count > 0
+                ? (waiting.count == 1 ? L("1 stay request waiting for your answer") : LF("%d stay requests waiting for your answer", waiting.count))
+                : nil
+            let bookingPart: String? = bookings > 0
+                ? (bookings == 1 ? L("1 visit booked online to confirm") : LF("%d visits booked online to confirm", bookings))
+                : nil
+            let askPart: String? = asks > 0
+                ? LP(asks, "%d change of time to answer", "%d changes of time to answer")
+                : nil
+            let acceptedPart: String? = accepted > 0
+                ? (accepted == 1 ? L("1 family accepted the dates you proposed") : LF("%d families accepted the dates you proposed", accepted))
+                : nil
+            let more = [stayPart, bookingPart, askPart, acceptedPart].compactMap { $0 }.joined(separator: " · ")
+            NoticeCard(
+                tone: .custom(Theme.pink),
+                title: L("Requests from families"),
+                count: total,
+                message: (more.nonEmpty.map { "\($0)." }) ?? L("Stays, home stays and programs asked for from the app."),
+                icon: "mail-question-mark",
+                look: .banner,
+                actionTitle: L("Review requests"),
+                actionVariant: .primary,
+                actionIcon: "arrow-right",
+                action: { reviewing = true }
+            )
             .navigationDestination(isPresented: $reviewing) { HomeRequestsScreen() }
         }
     }

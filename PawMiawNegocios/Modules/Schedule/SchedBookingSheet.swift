@@ -176,64 +176,64 @@ struct SchedBookingSheet: View {
     // MARK: Step 1: client and pet
 
     @ViewBuilder private var selectionStep: some View {
-        ModalSection(title: L("Client + pet"), systemImage: "user-round") {
-            // The one client-and-pet picker (search from 2 letters, 20 at a time, the chosen one on top).
-            ClientPetPicker(
-                client: Binding(get: { client.map(SchedClientBridge.picked) }, set: { client = $0.map(SchedClientBridge.sched) }),
-                petIds: $petIds,
-                pets: canBookTogether ? .several : .one,
-                petRequired: true,
-                key: "client",
-                petKey: "pet",
-                form: form,
-                petHint: canBookTogether ? L("Tap more than one to book them together: the same time and person, one bill, a report each.") : nil
-            )
+        FormFlow {
+            FormBlock(question: .who, title: L("Client + pet")) {
+                // The one client-and-pet picker (search from 2 letters, 20 at a time, the chosen one on top).
+                ClientPetPicker(
+                    client: Binding(get: { client.map { SchedClientBridge.picked($0) } }, set: { client = $0.map { SchedClientBridge.sched($0) } }),
+                    petIds: $petIds,
+                    pets: canBookTogether ? .several : .one,
+                    petRequired: true,
+                    key: "client",
+                    petKey: "pet",
+                    form: form,
+                    petHint: canBookTogether ? L("Tap more than one to book them together: the same time and person, one bill, a report each.") : nil
+                )
+            }
         }
     }
 
     // MARK: Step 2: service
 
+    private var categoryMeta: SchedCatalogCategory? { categories.first { $0.id == category } }
+    private var choosingCategory: Bool { category.isEmpty || categoryMeta == nil }
+
     @ViewBuilder private var serviceStep: some View {
-        ModalSection(title: L("Service"), systemImage: "paw-print", tint: Theme.butter) {
-            if catalog == nil {
-                LoadingState(text: L("Loading services…"))
-            } else if category.isEmpty || !categories.contains(where: { $0.id == category }) {
-                // The web's option cards: each kind of service with its icon and colour.
-                FormField(label: L("Service category"), key: "category", form: form, required: true) {
-                    OptionCards(options: categories.map {
-                        OptionCard($0.id, title: $0.label, description: $0.description, icon: Hue.categoryIcon($0.id), accent: Hue.category($0.id).color)
-                    }, selection: Binding(get: { category }, set: { pickCategory($0) }), invalid: form.error("category") != nil)
+        FormFlow {
+            FormBlock(question: .what, title: L("Service"),
+                      hint: catalog == nil ? nil : (choosingCategory ? L("Service category") : [LF("Services · %@", categoryMeta?.label ?? ""), categoryMeta?.description?.nonEmpty].compactMap { $0 }.joined(separator: "\n")),
+                      systemImage: "paw-print", required: catalog != nil) {
+                if catalog != nil && !choosingCategory && categories.count > 1 {
+                    PMButton(L("Change"), trailingIcon: "chevron-down", variant: .link, size: .small) { pickCategory("") }
                 }
-            } else {
-                let meta = categories.first { $0.id == category }
-                let options = services.filter { $0.category == category }
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .firstTextBaseline) {
-                        FieldLabel(LF("Services · %@", meta?.label ?? ""), required: true)
-                        Spacer(minLength: 8)
-                        if categories.count > 1 {
-                            PMButton(L("Change"), trailingIcon: "chevron-down", variant: .link, size: .small) { pickCategory("") }
+            } content: {
+                if catalog == nil {
+                    FormNotice(message: L("Loading services…"), icon: "loader-circle")
+                } else if choosingCategory {
+                    // The web's option cards: each kind of service with its icon and colour.
+                    FormField(label: "", key: "category", form: form) {
+                        FormChoices(options: categories.map {
+                            OptionCard($0.id, title: $0.label, description: $0.description, icon: Hue.categoryIcon($0.id), hue: Hue.category($0.id))
+                        }, selection: Binding(get: { category.nonEmpty }, set: { if let value = $0 { pickCategory(value) } }), invalid: form.error("category") != nil)
+                    }
+                } else {
+                    let options = services.filter { $0.category == category }
+                    FormField(label: "", key: "service", form: form) {
+                        if options.isEmpty {
+                            FormNotice(tone: .info, title: LF("No %@ services are switched on", categoryMeta?.label ?? ""), message: workspace.can(.workspaceEdit) ? L("Turn services on in Settings › Services, then book.") : L("Ask an owner or admin to turn services on in Settings."))
+                        } else {
+                            FormChoices(options: options.map {
+                                OptionCard($0.id, title: $0.label, description: $0.description, icon: Hue.categoryIcon(category), hue: Hue.category(category))
+                            }, selection: Binding(get: { serviceId.nonEmpty }, set: { value in
+                                guard let value else { return }
+                                serviceId = value
+                                form.clear("service")
+                                // A short beat on the chosen card before the next step slides in, as the web's confirm blink.
+                                Task { try? await Task.sleep(for: .milliseconds(220)); step = 2 }
+                            }), invalid: form.error("service") != nil)
                         }
                     }
-                    if let description = meta?.description?.nonEmpty {
-                        Text(description).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                    }
-                    if options.isEmpty {
-                        NoticeCard(tone: .info, title: LF("No %@ services are switched on", meta?.label ?? ""), message: workspace.can(.workspaceEdit) ? L("Turn services on in Settings › Services, then book.") : L("Ask an owner or admin to turn services on in Settings."))
-                    } else {
-                        OptionCards(options: options.map {
-                            OptionCard($0.id, title: $0.label, description: $0.description, icon: Hue.categoryIcon(category), accent: Hue.category(category).color)
-                        }, selection: Binding(get: { serviceId.nonEmpty }, set: { value in
-                            guard let value else { return }
-                            serviceId = value
-                            form.clear("service")
-                            // A short beat on the chosen card before the next step slides in, as the web's confirm blink.
-                            Task { try? await Task.sleep(for: .milliseconds(220)); step = 2 }
-                        }), invalid: form.error("service") != nil)
-                    }
-                    if let error = form.error("service") { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
                 }
-                .id("service")
             }
         }
     }
@@ -257,64 +257,80 @@ struct SchedBookingSheet: View {
     // MARK: Step 3: details
 
     @ViewBuilder private var detailsStep: some View {
-        ModalSection(title: L("Visit details"), systemImage: "calendar-days") {
-            PMTextField(L("Visit or service"), text: Binding(get: { serviceLabel }, set: { serviceLabel = $0; labelFromService = false }), key: "serviceLabel", form: form, prompt: service?.label ?? L("e.g. Annual checkup"), required: true)
-            if !walkIn {
-                DateTimeField(label: L("Date"), date: Binding(get: { date }, set: { changeDate($0) }), zone: SchedDay.zone,
-                              min: editing == nil ? SchedDay.start(SchedDay.today) : nil, components: [.date], key: "date", form: form, required: true)
+        FormFlow {
+            FormBlock(question: .what, title: L("What"), hint: L("The visit or service.")) {
+                PMTextField(L("Visit or service"), text: Binding(get: { serviceLabel }, set: { serviceLabel = $0; labelFromService = false }), key: "serviceLabel", form: form, prompt: service?.label ?? L("e.g. Annual checkup"), required: true, icon: "paw-print")
             }
-            if canAssignAnyone {
-                MenuField(label: L("Assignee"), options: assigneeOptions, selection: $assignee, key: "assignee", form: form, required: true)
-            } else {
-                FactRow(label: L("Assignee"), value: editing?.assignedMember?.name ?? me.map { LF("%@ (You)", $0.label) } ?? L("You"))
-                Text(editing?.assignedMember?.id != nil && editing?.assignedMember?.id != me?.id ? L("Only admins or scheduling staff can reassign this visit.") : L("Your current role books this visit under your own seat."))
-                    .font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
-            }
-            MenuField(label: walkIn ? L("Length") : L("Duration"), options: Self.durations.map { ($0, SchedDay.duration($0)) }, selection: $duration, required: !walkIn)
-        }
-        if walkIn {
-            ModalSection(title: L("Arrival"), systemImage: "zap", tint: Theme.butter) {
-                ToggleRow(title: L("Start right away"), subtitle: L("Straight in, without waiting — for an emergency."), isOn: $walkInStart)
-                PMTextField(L("Weight (kg)"), text: $walkInWeight, key: "weight", form: form, prompt: "12.4", keyboard: .decimalPad, optional: true)
-                if walkInVetCare {
-                    SchedTriageFields(draft: $walkInTriage, invalid: triageInvalid)
-                        .onChange(of: walkInTriage) { _, _ in triageInvalid = nil }
+            FormBlock(question: .staff, title: L("With whom")) {
+                if canAssignAnyone {
+                    MenuField(label: L("Assignee"), options: assigneeOptions, selection: $assignee, key: "assignee", form: form, required: true, icon: "user-round")
+                } else {
+                    FormFacts([FormFact(L("Assignee"), value: editing?.assignedMember?.name ?? me.map { LF("%@ (You)", $0.label) } ?? L("You"), icon: "user-round")])
+                    Text(editing?.assignedMember?.id != nil && editing?.assignedMember?.id != me?.id ? L("Only admins or scheduling staff can reassign this visit.") : L("Your current role books this visit under your own seat."))
+                        .font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
                 }
             }
-        } else {
-            timeSection
-        }
-        if canBeAtClientHome {
-            ToggleRow(title: L("At the client’s home"), subtitle: L("The visit happens at one of the client’s addresses."), isOn: $atClientHome)
-        }
-        if !homeVisit {
-            MenuField(label: L("Room"), options: roomOptions, selection: Binding(get: { roomId }, set: { roomId = $0; roomTouched = true }), optional: true)
-        } else if askAddress, let client {
-            ModalSection(title: L("At the client’s home"), systemImage: "house") {
-                SchedAddressPicker(clientId: client.id, addressId: Binding(get: { serviceAddressId }, set: { serviceAddressId = $0; addressError = nil }), accessNotes: $accessNotes, error: addressError)
+            if walkIn {
+                FormBlock(question: .when, title: L("Arrival"), systemImage: "zap") {
+                    FormGrid {
+                        ToggleRow(title: L("Start right away"), subtitle: L("Straight in, without waiting — for an emergency."), isOn: $walkInStart, icon: "zap")
+                        PMTextField(L("Weight (kg)"), text: $walkInWeight, key: "weight", form: form, prompt: "12.4", keyboard: .decimalPad, optional: true, icon: "weight")
+                        MenuField(label: L("Length"), options: Self.durations.map { ($0, SchedDay.duration($0)) }, selection: $duration, icon: "hourglass")
+                    }
+                    if walkInVetCare {
+                        SchedTriageFields(draft: $walkInTriage, invalid: triageInvalid)
+                            .onChange(of: walkInTriage) { _, _ in triageInvalid = nil }
+                    }
+                }
+            } else {
+                timeSection
             }
-        } else {
-            NoticeCard(tone: .info, title: L("At the client’s home"), message: L("It happens at the client’s default address; change it on the visit if it is another one."))
-        }
-        if groomBooking && !bookedPets.isEmpty {
-            SchedBookingGroomRequests(pets: bookedPets, values: $groomRequests, familyOnApp: client?.householdId != nil)
-        }
-        if let problem = shownHoursProblem, !afterHours {
-            SchedHoursWarning(problem: problem, personName: members.first { $0.id == (problem.memberId ?? assignee) }?.label, confirmed: $hoursConfirmed)
-        }
-        if let together = takenTogether, shownConflicts.isEmpty {
-            NoticeCard(tone: .warning, title: LF("%@ takes %@ at once", together.person, String(together.capacity)), message: LF("You are booking %@ together.", schedNames(together.pets)))
-            ToggleRow(title: LF("Confirm that %@ takes the %@ pets together.", together.person, String(together.pets.count)), isOn: $togetherConfirmed)
-        }
-        SchedConflictWarning(conflicts: shownConflicts, confirmed: $doubleBookConfirmed)
-        ModalSection(title: walkIn ? L("Why they came") : L("Notes"), systemImage: "notebook-pen", tint: Theme.surfaceMuted) {
-            PMTextField(walkIn ? L("Why they came") : L("Notes"), text: $notes, prompt: categories.first { $0.id == category }?.reasonPlaceholder, hint: walkIn ? nil : L("Only your team sees these notes. To tell the family something, send them a note from the visit."), multiline: true)
-        }
-        // Last: a repeat is decided once the first visit is set. Only walks, sitting, classes and daycare repeat.
-        if editing == nil && !walkIn && bookingRepeats {
-            ModalSection(title: L("Does this visit repeat?"), systemImage: "repeat", tint: Theme.surfaceMuted) {
-                FormField(label: "", key: "repeat", form: form) {
-                    SchedRepeatFields(draft: $repeatDraft, firstDay: dayKey, category: category, invalid: form.error("repeat") != nil)
+            if !homeVisit || askAddress || canBeAtClientHome {
+                FormBlock(question: .where, title: homeVisit ? L("Where") : L("Room"), systemImage: homeVisit ? "map-pin" : "door-open") {
+                    if canBeAtClientHome {
+                        ToggleRow(title: L("At the client’s home"), subtitle: L("The visit happens at one of the client’s addresses."), isOn: $atClientHome, icon: "house")
+                    }
+                    if !homeVisit {
+                        MenuField(label: L("Room"), options: roomOptions, selection: Binding(get: { roomId }, set: { roomId = $0; roomTouched = true }), optional: true, icon: "door-open")
+                    } else if askAddress, let client {
+                        SchedAddressPicker(clientId: client.id, addressId: Binding(get: { serviceAddressId }, set: { serviceAddressId = $0; addressError = nil }), accessNotes: $accessNotes, error: addressError, titled: false)
+                    }
+                }
+            } else {
+                FormBlock(question: .where, title: L("Where"), systemImage: "map-pin") {
+                    FormNotice(tone: .info, title: L("At the client’s home"), message: L("It happens at the client’s default address; change it on the visit if it is another one."), icon: "house")
+                }
+            }
+            if groomBooking && !bookedPets.isEmpty {
+                SchedBookingGroomRequests(pets: bookedPets, values: $groomRequests, familyOnApp: client?.householdId != nil)
+            }
+            if (shownHoursProblem != nil && !afterHours) || (takenTogether != nil && shownConflicts.isEmpty) || !shownConflicts.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    if let problem = shownHoursProblem, !afterHours {
+                        SchedHoursWarning(problem: problem, personName: members.first { $0.id == (problem.memberId ?? assignee) }?.label, confirmed: $hoursConfirmed)
+                    }
+                    if let together = takenTogether, shownConflicts.isEmpty {
+                        FormNotice(tone: .warn, title: LF("%@ takes %@ at once", together.person, String(together.capacity)), message: LF("You are booking %@ together.", schedNames(together.pets)))
+                        ToggleRow(title: LF("Confirm that %@ takes the %@ pets together.", together.person, String(together.pets.count)), isOn: $togetherConfirmed)
+                    }
+                    SchedConflictWarning(conflicts: shownConflicts, confirmed: $doubleBookConfirmed)
+                }
+            }
+            if editing == nil && !walkIn {
+                FormBlock(question: .save, title: L("Confirmation"), systemImage: "mail-check") {
+                    ToggleRow(title: L("Request client confirmation"), subtitle: clientHasEmail ? L("Send an email and app notification after this appointment is created.") : L("Add a client email before sending confirmation requests."), isOn: Binding(get: { requestConfirmation && clientHasEmail }, set: { requestConfirmation = $0 }), icon: "mail-check")
+                        .disabled(!clientHasEmail)
+                }
+            }
+            FormBlock(question: .notes, title: walkIn ? L("Why they came") : L("Notes")) {
+                PMTextField(walkIn ? L("Why they came") : L("Notes"), text: $notes, prompt: categories.first { $0.id == category }?.reasonPlaceholder, hint: walkIn ? nil : L("Only your team sees these notes. To tell the family something, send them a note from the visit."), multiline: true, icon: "notebook-pen")
+            }
+            // Last: a repeat is decided once the first visit is set. Only walks, sitting, classes and daycare repeat.
+            if editing == nil && !walkIn && bookingRepeats {
+                FormBlock(question: .when, title: L("Does this visit repeat?"), systemImage: "repeat") {
+                    FormField(label: "", key: "repeat", form: form) {
+                        SchedRepeatFields(draft: $repeatDraft, firstDay: dayKey, category: category)
+                    }
                 }
             }
         }
@@ -442,7 +458,12 @@ struct SchedBookingSheet: View {
     }
 
     @ViewBuilder private var timeSection: some View {
-        ModalSection(title: L("Schedule and confirmation"), systemImage: "clock-3", tint: Theme.butter) {
+        FormBlock(question: .when, title: L("When"), hint: L("The day, how long and the time.")) {
+            FormGrid {
+                DateTimeField(label: L("Date"), date: Binding(get: { date }, set: { changeDate($0) }), zone: SchedDay.zone,
+                              min: editing == nil ? SchedDay.start(SchedDay.today) : nil, components: [.date], key: "date", form: form, required: true, icon: "calendar-days")
+                MenuField(label: L("Duration"), options: Self.durations.map { ($0, SchedDay.duration($0)) }, selection: $duration, required: true, icon: "hourglass")
+            }
             if let closure = dayHours.closure, !closure.closed, !openRanges.isEmpty {
                 Text("\(closure.label.map { LF("Special hours · %@", $0) } ?? L("Special hours")) · \(SchedHours.rangesText(dayHours.ranges))").font(Theme.smallFont).foregroundStyle(Theme.inkSoft)
             } else if !openRanges.isEmpty {
@@ -453,24 +474,24 @@ struct SchedBookingSheet: View {
                 let title: String = !dayClosed
                     ? (openRanges.allSatisfy { SchedDay.at(dayKey, minute: min($0.end, 1439)) <= Date() } ? L("Opening hours have ended for this day.") : L("No remaining start times fit this visit."))
                     : (dayHours.closure?.label.map { LF("The business is closed on %@ · %@", SchedDay.shortLabel(dayKey), $0) } ?? LF("The business is closed on %@", SchedDay.shortLabel(dayKey)))
-                NoticeCard(tone: .warning, title: title, message: next == nil ? L("No open day in the next months.") : nil, actionTitle: next.map { LF("Go to %@", SchedDay.shortLabel($0)) }, action: next.map { day in { changeDate(SchedDay.date(fromKey: day)) } })
+                FormNotice(tone: .warn, title: title, message: next == nil ? L("No open day in the next months.") : nil) {
+                    if let next {
+                        PMButton(LF("Go to %@", SchedDay.shortLabel(next)), variant: .link, size: .slim) { changeDate(SchedDay.date(fromKey: next)) }
+                    }
+                }
             }
             if loadingDay && load == nil {
                 ProgressView().frame(maxWidth: .infinity)
             } else if afterHours {
-                MenuField(label: L("Start time"), options: afterHoursStarts.map { ($0, slotLabel($0, inHours: SchedHours.fits($0, $0 + duration, openRanges))) }, selection: startBinding, key: "startTime", form: form)
+                MenuField(label: L("Start time"), options: afterHoursStarts.map { ($0, slotLabel($0, inHours: SchedHours.fits($0, $0 + duration, openRanges))) }, selection: startBinding, key: "startTime", form: form, icon: "clock-3")
             } else if !openStarts.isEmpty {
-                MenuField(label: L("Available start time"), options: openStarts.map { ($0, slotLabel($0, inHours: true)) }, selection: startBinding, key: "startTime", form: form)
+                MenuField(label: L("Available start time"), options: openStarts.map { ($0, slotLabel($0, inHours: true)) }, selection: startBinding, key: "startTime", form: form, icon: "clock-3")
                 Text(summaryText).font(Theme.captionFont).foregroundStyle(busyStarts.count == openStarts.count ? Theme.coralText : Theme.inkSoft)
             }
             if let startMinute {
                 Text(LF("Ends at %@", SchedDay.timeLabel(min(startMinute + duration, 1439)))).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
             }
-            ToggleRow(title: L("Outside opening hours"), subtitle: L("Any time, for an emergency or a special case. It is noted on the visit."), isOn: $afterHours)
-            if editing == nil {
-                ToggleRow(title: L("Request client confirmation"), subtitle: clientHasEmail ? L("Send an email and app notification after this appointment is created.") : L("Add a client email before sending confirmation requests."), isOn: Binding(get: { requestConfirmation && clientHasEmail }, set: { requestConfirmation = $0 }))
-                    .disabled(!clientHasEmail)
-            }
+            ToggleRow(title: L("Outside opening hours"), subtitle: L("Any time, for an emergency or a special case. It is noted on the visit."), isOn: $afterHours, icon: "clock")
         }
     }
 

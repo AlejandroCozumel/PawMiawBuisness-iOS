@@ -24,10 +24,9 @@ enum StaysHomeTeam {
     /// "Double booking": the sitter already has visits then (web `HomeConflictNotice`: the red
     /// notice with its "Book it anyway — I know" box inside).
     static func conflictNotice(confirmed: Binding<Bool>) -> some View {
-        NoticeCard(tone: .problem, title: L("Double booking"), icon: "triangle-alert", look: .inline) {
-            Text(L("The sitter already has visits then, or can’t get there in time.")).font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
-            StaysTickRow(title: L("Book it anyway — I know"), isOn: confirmed)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+        VStack(alignment: .leading, spacing: 8) {
+            FormNotice(tone: .danger, title: L("Double booking"), message: L("The sitter already has visits then, or can’t get there in time."))
+            FormChoice(title: L("Book it anyway — I know"), selected: confirmed.wrappedValue, multiple: true) { confirmed.wrappedValue.toggle() }
         }
         .id("conflict")
     }
@@ -63,11 +62,15 @@ struct StaysHomeReassignSheet: View {
             primaryIcon: "user-round-cog",
             onPrimary: submit
         ) {
-            Text(L("Every visit still to make passes to them. A visit under way stays with whoever is there.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-            MenuField(label: L("New sitter"), options: [(value: "", title: L("Choose someone"))] + sitters.map { (value: $0.id, title: $0.label) },
-                      selection: Binding(get: { memberId }, set: { memberId = $0; conflict = false; overlapOk = false }), key: "member", form: form)
-            PMTextField(L("Why (the family reads it)"), text: $reason, prompt: L("e.g. Laura is sick"))
-            if conflict { StaysHomeTeam.conflictNotice(confirmed: $overlapOk) }
+            FormFlow {
+                FormNotice(message: L("Every visit still to make passes to them. A visit under way stays with whoever is there."))
+                FormGrid {
+                    MenuField(label: L("New sitter"), options: [(value: "", title: L("Choose someone"))] + sitters.map { (value: $0.id, title: $0.label) },
+                              selection: Binding(get: { memberId }, set: { memberId = $0; conflict = false; overlapOk = false }), key: "member", form: form, icon: "user-round")
+                    PMTextField(L("Why (the family reads it)"), text: $reason, prompt: L("e.g. Laura is sick"), icon: "notebook-pen")
+                }
+                if conflict { StaysHomeTeam.conflictNotice(confirmed: $overlapOk) }
+            }
         }
         .presentationDetents([.medium, .large])
         .task { if members.isEmpty { members = await StaysHomeTeam.members() } }
@@ -136,26 +139,28 @@ struct StaysHomeEditSheet: View {
             primaryIcon: "save",
             onPrimary: submit
         ) {
-            if stay.status == "requested" && home.quoteSentAt != nil {
-                NoticeCard(tone: .warning, title: L("The quote was sent. Changing the price, dates or plan withdraws it; send it again after saving."))
-            }
-            StaysHomePlanForm(plan: $plan, form: form, showMeetGreet: false, startedDay: hasStarted ? stay.checkInDay : nil, editing: true)
-            ModalSection(title: L("At their home"), subtitle: hasStarted ? L("The stay has started at this address.") : nil) {
-                if !hasStarted, let clientId = stay.providerClientId {
-                    // The one address picker of every visit at a client's home (with its arrival notes).
-                    SchedAddressPicker(clientId: clientId,
-                                       addressId: Binding(get: { addressId }, set: { addressId = $0; conflict = false; form.clear("address") }),
-                                       accessNotes: $accessNotes, error: form.error("address"))
-                        .id("address")
-                } else {
-                    PMTextField(L("Arrival & access notes"), text: $accessNotes, multiline: true)
+            FormFlow {
+                if stay.status == "requested" && home.quoteSentAt != nil {
+                    FormNotice(tone: .warn, message: L("The quote was sent. Changing the price, dates or plan withdraws it; send it again after saving."))
                 }
+                StaysHomePlanForm(plan: $plan, form: form, showMeetGreet: false, startedDay: hasStarted ? stay.checkInDay : nil, editing: true)
+                FormBlock(question: .where, title: L("At their home"), hint: hasStarted ? L("The stay has started at this address.") : nil) {
+                    if !hasStarted, let clientId = stay.providerClientId {
+                        // The one address picker of every visit at a client's home (with its arrival notes).
+                        SchedAddressPicker(clientId: clientId,
+                                           addressId: Binding(get: { addressId }, set: { addressId = $0; conflict = false; form.clear("address") }),
+                                           accessNotes: $accessNotes, error: form.error("address"))
+                            .id("address")
+                    } else {
+                        PMTextField(L("Arrival & access notes"), text: $accessNotes, multiline: true, icon: "key-round")
+                    }
+                }
+                FormBlock(question: .notes, title: L("Notes")) {
+                    PMTextField(L("What the family asked for"), text: $ownerInstructions, multiline: true, icon: "paw-print")
+                    PMTextField(L("Note for the team"), text: $internalNotes, multiline: true, icon: "notebook-pen")
+                }
+                if conflict { StaysHomeTeam.conflictNotice(confirmed: $overlapOk) }
             }
-            ModalSection(title: L("Notes")) {
-                PMTextField(L("What the family asked for"), text: $ownerInstructions, multiline: true)
-                PMTextField(L("Note for the team"), text: $internalNotes, multiline: true)
-            }
-            if conflict { StaysHomeTeam.conflictNotice(confirmed: $overlapOk) }
         }
         .onAppear {
             guard !started else { return }
@@ -256,19 +261,23 @@ struct StaysHomeKeysSheet: View {
             primaryIcon: "key-round",
             onPrimary: submit
         ) {
-            ChoiceCards(options: actions.map { (value: $0, title: title($0), subtitle: nil) },
-                        selection: Binding(get: { action }, set: { value in
-                            action = value
-                            if value == "transferred" { holder = "" }
-                            form.clear("holder")
-                        }))
-            if needsHolder {
-                MenuField(label: action == "received" ? L("Who has them") : L("Passed on to"),
-                          options: [(value: "", title: L("Choose someone"))] + members.filter { action != "transferred" || $0.id != home.keys?.holder?.memberId }.map { (value: $0.id, title: $0.label) },
-                          selection: $holder, key: "holder", form: form)
+            FormFlow {
+                FormChoices(options: actions.map { OptionCard($0, title: title($0), icon: nil, hue: .lavender) },
+                            selection: Binding(get: { action }, set: { value in
+                                action = value
+                                if value == "transferred" { holder = "" }
+                                form.clear("holder")
+                            }), minimum: 140)
+                FormGrid {
+                    if needsHolder {
+                        MenuField(label: action == "received" ? L("Who has them") : L("Passed on to"),
+                                  options: [(value: "", title: L("Choose someone"))] + members.filter { action != "transferred" || $0.id != home.keys?.holder?.memberId }.map { (value: $0.id, title: $0.label) },
+                                  selection: $holder, key: "holder", form: form, icon: "user-round")
+                    }
+                    PMTextField(L("Which keys"), text: $label, prompt: L("e.g. Front door + gate, blue tag"), icon: "key-round")
+                    PMTextField(L("Note (optional)"), text: $note, icon: "notebook-pen")
+                }
             }
-            PMTextField(L("Which keys"), text: $label, prompt: L("e.g. Front door + gate, blue tag"))
-            PMTextField(L("Note (optional)"), text: $note)
         }
         .presentationDetents([.medium, .large])
         .task {
@@ -332,23 +341,28 @@ struct StaysHomeAddVisitSheet: View {
             primaryIcon: "plus",
             onPrimary: submit
         ) {
-            ChoiceCards(options: ["visit", "overnight", "meet_greet"].map { (value: $0, title: StaysWords.homeVisitKind($0), subtitle: Optional<String>.none) },
-                       selection: Binding(get: { kind }, set: { value in
-                           kind = value
-                           if value == "overnight" { startTime = home.plan?.overnightStart ?? "20:00" }
-                           reset()
-                       }))
-            DayField(label: L("Day"), day: Binding(get: { date }, set: { date = $0; reset() }), key: "date", form: form)
-            TimeField(label: kind == "overnight" ? L("Arrives in the evening") : L("Time"), value: Binding(get: { startTime }, set: { startTime = $0; reset() }), from: "05:00", to: "23:45")
-            if kind == "overnight" {
-                FactRow(label: L("Leaves the next morning"), value: StaysDay.clock(home.plan?.overnightEnd ?? "08:00"))
-            } else {
-                MenuField(label: L("Length"), options: Array(Set([15, 20, 30, 45, 60, 90, 120, 180, 240, minutes])).sorted().map { (value: $0, title: StaysHomePlanForm.minutesText($0)) },
-                          selection: Binding(get: { minutes }, set: { minutes = $0; reset() }))
+            FormFlow {
+                FormChoices(options: ["visit", "overnight", "meet_greet"].map { OptionCard($0, title: StaysWords.homeVisitKind($0), icon: nil, hue: .lavender) },
+                            selection: Binding(get: { kind }, set: { value in
+                                kind = value
+                                if value == "overnight" { startTime = home.plan?.overnightStart ?? "20:00" }
+                                reset()
+                            }), minimum: 140)
+                FormGrid {
+                    DayField(label: L("Day"), day: Binding(get: { date }, set: { date = $0; reset() }), key: "date", form: form, icon: "calendar-days")
+                    TimeField(label: kind == "overnight" ? L("Arrives in the evening") : L("Time"), value: Binding(get: { startTime }, set: { startTime = $0; reset() }), from: "05:00", to: "23:45",
+                              icon: "clock-3")
+                    if kind == "overnight" {
+                        FormFacts([FormFact(L("Leaves the next morning"), value: StaysDay.clock(home.plan?.overnightEnd ?? "08:00"), icon: "sun")])
+                    } else {
+                        MenuField(label: L("Length"), options: Array(Set([15, 20, 30, 45, 60, 90, 120, 180, 240, minutes])).sorted().map { (value: $0, title: StaysHomePlanForm.minutesText($0)) },
+                                  selection: Binding(get: { minutes }, set: { minutes = $0; reset() }), icon: "hourglass")
+                    }
+                    MenuField(label: L("Sitter"), options: [(value: "", title: L("Decide later"))] + members.filter(\.canCare).map { (value: $0.id, title: $0.label) },
+                              selection: Binding(get: { memberId }, set: { memberId = $0; reset() }), icon: "user-round")
+                }
+                if conflict { StaysHomeTeam.conflictNotice(confirmed: $overlapOk) }
             }
-            MenuField(label: L("Sitter"), options: [(value: "", title: L("Decide later"))] + members.filter(\.canCare).map { (value: $0.id, title: $0.label) },
-                      selection: Binding(get: { memberId }, set: { memberId = $0; reset() }))
-            if conflict { StaysHomeTeam.conflictNotice(confirmed: $overlapOk) }
         }
         .presentationDetents([.medium, .large])
         .onAppear {
@@ -506,7 +520,7 @@ struct StaysHomeAccessCard: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     @ViewBuilder private var vaultState: some View {

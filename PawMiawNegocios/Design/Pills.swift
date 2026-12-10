@@ -49,7 +49,7 @@ struct PetStack: View {
         HStack(spacing: -size / 3) {
             ForEach(Array(pets.prefix(max).enumerated()), id: \.offset) { _, pet in
                 PetAvatar(name: pet.name, species: pet.species, photoURL: pet.photo, size: size)
-                    .overlay(Circle().stroke(Theme.surface, lineWidth: 2))
+                    .overlay(Circle().stroke(Theme.surface, lineWidth: Theme.borderWidth))
             }
             if pets.count > max {
                 Text("+\(pets.count - max)").font(.brandText(11, weight: .heavy)).foregroundStyle(Theme.inkStrong)

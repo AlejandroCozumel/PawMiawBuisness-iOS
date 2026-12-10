@@ -91,7 +91,7 @@ struct StaysRoomsView: View {
                             }
                             .frame(maxWidth: .infinity, minHeight: 144)
                             .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                                .strokeBorder(Theme.blue.opacity(0.35), style: StrokeStyle(lineWidth: 2, dash: [6, 4])))
+                                .strokeBorder(Theme.blue.opacity(0.35), style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [6, 4])))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -249,7 +249,7 @@ struct StaysRoomsView: View {
         }
         .padding(14)
         .background(Theme.wash(tint, 10), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(tint, 55, with: Theme.borderSoft), lineWidth: 1.5))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(tint, 55, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
     }
 
     private func vaccineToggle(_ key: String) -> some View {
@@ -275,7 +275,7 @@ struct StaysRoomsView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .background(on ? AnyShapeStyle(Theme.wash(Theme.aqua, 16)) : AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(on ? Theme.blue : Theme.borderSoft, lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(on ? Theme.blue : Theme.borderSoft, lineWidth: Theme.borderWidth))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -355,28 +355,43 @@ private struct StaysRoomSheet: View {
         ProviderModal(title: unit == nil ? L("Add room") : L("Edit room"), subtitle: L("Rooms appear on the board in the order you add them."),
                       systemImage: "bed-double", accent: .aqua, isDirty: started && (name != (unit?.name ?? "") || !draft.isEmpty), form: form,
                       primaryTitle: L("Save room"), isWorking: working, primaryIcon: "save", onPrimary: save) {
-            PMTextField(L("Name"), text: $name, key: "name", form: form, prompt: L("e.g. Suite 1, Kennel A"))
-            MenuField(label: L("Type"), options: StaysWords.unitKinds.map { (value: $0, title: StaysWords.unitKind($0)) }, selection: $kind)
-            MenuField(label: L("For"), options: StaysWords.speciesKeys.map { (value: $0, title: StaysWords.species($0)) }, selection: $species)
-            PMTextField(kind == "playroom" ? L("Pets at a time") : L("Pets per night"),
-                        text: Binding(get: { capacity }, set: { capacity = $0.filter(\.isNumber) }), keyboard: .numberPad)
-            if kind == "playroom" {
-                Text(L("A playroom is for daycare: it doesn’t take nights.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-            } else {
-                MoneyField(label: LF("Per pet per night (%@)", currency), cents: $nightly)
-            }
-            MoneyField(label: LF("Per pet per daycare day (%@)", currency), cents: $daily)
-            Text(L("Leave a rate empty if this room doesn’t offer it: a stay here asks for its price (or a courtesy) when it’s charged."))
-                .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-            PMTextField(L("Notes"), text: $notes, prompt: L("e.g. Heated floor, garden view, for dogs under 15 kg"), multiline: true)
-            PhotoField(label: L("Photo"), hint: L("The room as a family would see it: the bed, the space, the view. Optional."),
-                       currentURL: unit?.photoUrl, draft: $draft, optional: false, removedNote: L("The photo is removed when you save."))
-            if hasPhoto && !bare.isEmpty {
-                ToggleRow(title: bare.count == 1 ? L("Also use it for the other room of this type") : LF("Also use it for the %d other rooms of this type", bare.count),
-                          subtitle: L("Only the ones without a photo: rooms that have their own keep it."), isOn: $shareWithKind)
-            }
-            if unit != nil {
-                ToggleRow(title: L("In use"), subtitle: L("Archived rooms leave the board and cannot be booked. Past stays keep them."), isOn: $active)
+            FormFlow {
+                FormBlock(question: .where, title: L("Room"), systemImage: "bed-double") {
+                    PMTextField(L("Name"), text: $name, key: "name", form: form, prompt: L("e.g. Suite 1, Kennel A"), icon: "bed-double")
+                    FormGrid {
+                        MenuField(label: L("Type"), options: StaysWords.unitKinds.map { (value: $0, title: StaysWords.unitKind($0)) }, selection: $kind, icon: "blocks")
+                        MenuField(label: L("For"), options: StaysWords.speciesKeys.map { (value: $0, title: StaysWords.species($0)) }, selection: $species, icon: "paw-print")
+                        PMTextField(kind == "playroom" ? L("Pets at a time") : L("Pets per night"),
+                                    text: Binding(get: { capacity }, set: { capacity = $0.filter(\.isNumber) }), keyboard: .numberPad, icon: "users-round")
+                    }
+                }
+                FormBlock(question: .price, title: L("Price")) {
+                    if kind == "playroom" {
+                        FormNotice(message: L("A playroom is for daycare: it doesn’t take nights."))
+                    }
+                    FormGrid {
+                        if kind != "playroom" {
+                            MoneyField(label: LF("Per pet per night (%@)", currency), cents: $nightly)
+                        }
+                        MoneyField(label: LF("Per pet per daycare day (%@)", currency), cents: $daily)
+                    }
+                    Text(L("Leave a rate empty if this room doesn’t offer it: a stay here asks for its price (or a courtesy) when it’s charged."))
+                        .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                }
+                FormBlock(question: .notes, title: L("Notes")) {
+                    PMTextField(L("Notes"), text: $notes, prompt: L("e.g. Heated floor, garden view, for dogs under 15 kg"), multiline: true, icon: "notebook-pen")
+                }
+                FormBlock(question: .settings, title: L("Photo"), systemImage: "camera") {
+                    PhotoField(label: L("Photo"), hint: L("The room as a family would see it: the bed, the space, the view. Optional."),
+                               currentURL: unit?.photoUrl, draft: $draft, optional: false, removedNote: L("The photo is removed when you save."))
+                    if hasPhoto && !bare.isEmpty {
+                        ToggleRow(title: bare.count == 1 ? L("Also use it for the other room of this type") : LF("Also use it for the %d other rooms of this type", bare.count),
+                                  subtitle: L("Only the ones without a photo: rooms that have their own keep it."), isOn: $shareWithKind)
+                    }
+                    if unit != nil {
+                        ToggleRow(title: L("In use"), subtitle: L("Archived rooms leave the board and cannot be booked. Past stays keep them."), isOn: $active)
+                    }
+                }
             }
         }
         .onAppear {

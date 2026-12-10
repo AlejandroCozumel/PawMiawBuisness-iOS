@@ -74,15 +74,8 @@ struct TeamCardHeader<Aside: View>: View {
         }
         .padding(.horizontal, sizeClass == .regular ? (look == .settings ? 24 : 20) : 16)
         .padding(.vertical, 16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            if look == .settings {
-                // linear-gradient(105deg, accent 9% → surface 60%)
-                LinearGradient(stops: [.init(color: tint.opacity(0.09), location: 0), .init(color: tint.opacity(0), location: 0.6)],
-                               startPoint: UnitPoint(x: 0, y: 0.37), endPoint: UnitPoint(x: 1, y: 0.63))
-            }
-        }
-        .overlay(alignment: .bottom) { RowDivider() }
+        .sectionBand(tint)
+        .overlay(alignment: .bottom) { RowDivider(color: tint) }
     }
 
     @ViewBuilder
@@ -118,7 +111,7 @@ struct TeamCardHeader<Aside: View>: View {
                         IconBadge(icon: systemImage, accent: tint, size: 40, iconSize: 16, ink: tint == Theme.blue ? .onAccent : .strong)
                     }
                 }
-                .overlay(Circle().strokeBorder(Theme.blue, lineWidth: 1))
+                .overlay(Circle().strokeBorder(Theme.blue, lineWidth: Theme.borderWidth))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.brandHeading(20, relativeTo: .title3)).foregroundStyle(Theme.inkStrong)
                     if let subtitle = subtitle?.nonEmpty { Text(subtitle).font(Theme.text(14)).foregroundStyle(Theme.inkSoft) }
@@ -142,7 +135,7 @@ struct TeamSaveStateChip: View {
         switch state {
         case .dirty, .invalid, .saving:
             HStack(spacing: 6) {
-                Circle().fill(Theme.mango).frame(width: 8, height: 8)
+                ChipDot(Theme.mango)
                 Text(L("Unsaved changes"))
             }
             .modifier(Pill(fill: Theme.mango, percent: 22))
@@ -166,19 +159,9 @@ struct TeamSaveStateChip: View {
                 .foregroundStyle(Theme.inkStrong)
                 .lineLimit(1)
                 .padding(.horizontal, 12)
-                .frame(height: 28)
-                .background(Theme.wash(fill, percent), in: Capsule())
+                .frame(minHeight: 28)
+                .chipSurface(Theme.wash(fill, percent))
         }
-    }
-}
-
-/// The card frame every Team card shares: the standard card (28 corners, a
-/// hairline border, the card shadow), clipped so its strips run edge to edge.
-private struct TeamCardFrame: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .listCard()
     }
 }
 
@@ -206,7 +189,7 @@ struct TeamPanel<Content: View, Action: View>: View {
                 .padding(.vertical, look == .settings ? 20 : 16)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .modifier(TeamCardFrame())
+        .cardSurface()
     }
 }
 
@@ -287,7 +270,7 @@ struct TeamSaveSection<Content: View, Aside: View>: View {
                 cardFooter(onSave)
             }
         }
-        .modifier(TeamCardFrame())
+        .cardSurface()
         // A page that guards leaving reads which of its cards have unsaved changes.
         .preference(key: TeamUnsavedKey.self, value: readOnlyText == nil && onSave != nil && (state == .dirty || state == .invalid) ? [title] : [])
     }
@@ -468,7 +451,7 @@ struct TeamPersonLine: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 }
 
@@ -484,34 +467,16 @@ struct TeamLocationChoiceList: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            row(on: value.isEmpty, round: true, title: L("Every location"), subtitle: L("Including any added later.")) { value = [] }
+            // "Every location" is one choice; the places under it are ticked one by one.
+            FormChoice(title: L("Every location"), detail: L("Including any added later."), icon: "earth", hue: .mint, selected: value.isEmpty) { value = [] }
             ForEach(locations) { location in
                 let on = value.contains(location.id)
-                row(on: on, round: false, title: location.name, subtitle: location.address) {
+                FormChoice(title: location.name, detail: location.address, icon: "map-pin", hue: .mint, selected: on, multiple: true) {
                     value = on ? value.filter { $0 != location.id } : value + [location.id]
                 }
             }
         }
         .disabled(disabled)
-    }
-
-    private func row(on: Bool, round: Bool, title: String, subtitle: String?, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Tick(on: on, style: .choice)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                    if let subtitle = subtitle?.nonEmpty { Text(subtitle).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1) }
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(on ? AnyShapeStyle(Theme.wash(Theme.blue, 10)) : AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(on ? Theme.blue : Theme.borderSoft, lineWidth: 2))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 }
 
@@ -535,7 +500,7 @@ struct TeamCountStepper: View {
                 .disabled(disabled || value >= range.upperBound)
         }
         .padding(4)
-        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     private func step(_ icon: String, label: String, action: @escaping () -> Void) -> some View {

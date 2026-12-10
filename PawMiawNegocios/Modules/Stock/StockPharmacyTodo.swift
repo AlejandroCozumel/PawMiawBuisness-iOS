@@ -81,6 +81,7 @@ struct StockTodoTab: View {
     @State private var loadError: String?
     @State private var history = false
     @State private var busy = false
+    @State private var quickAction: QuickConfirmation?
     @State private var loadingMore = false
     @State private var declining: StockRefillRequest?
     @State private var pickingUp: (id: String, label: String)?
@@ -99,6 +100,7 @@ struct StockTodoTab: View {
             }
         }
         .reloadsOnScope { await load() }
+        .quickConfirmation($quickAction)
         .sheet(item: Binding(get: { declining }, set: { declining = $0 })) { request in
             ConfirmSheet(title: L("Decline this refill?"),
                          message: [request.medicineName, request.petName].compactMap { $0?.nonEmpty }.joined(separator: " · "),
@@ -138,6 +140,11 @@ struct StockTodoTab: View {
                 }
             }
         }
+    }
+
+    private func confirmRefill(_ request: StockRefillRequest, title: String, action: @escaping @MainActor () -> Void) {
+        let subtitle = [request.medicineName, request.petName].compactMap { $0?.nonEmpty }.joined(separator: " · ")
+        quickAction = QuickConfirmation(title: title, message: subtitle, icon: "pill", action: action)
     }
 
     private func load() async {
@@ -393,10 +400,12 @@ struct StockTodoTab: View {
             FlowLayout(spacing: 8) {
                 if request.status == "pending" && canApprove {
                     PMButton(request.needsRenewal == true ? L("Renew and approve") : L("Approve"), systemImage: "check", size: .modal, isWorking: busy) {
-                        Task { await approve(request, ready: false) }
+                        confirmRefill(request, title: request.needsRenewal == true ? L("Renew and approve") : L("Approve")) {
+                            Task { await approve(request, ready: false) }
+                        }
                     }
                     PMButton(L("Approve — ready"), systemImage: "package-check", variant: .outline, size: .modal) {
-                        Task { await approve(request, ready: true) }
+                        confirmRefill(request, title: L("Approve — ready")) { Task { await approve(request, ready: true) } }
                     }
                     .disabled(busy)
                     PMButton(L("Decline"), systemImage: "x", variant: .ghost, size: .modal, tint: Theme.destructive) { declining = request }
@@ -404,7 +413,9 @@ struct StockTodoTab: View {
                 }
                 if request.status == "approved" {
                     if canMarkReady {
-                        PMButton(L("Ready for pickup"), systemImage: "package-check", size: .modal, isWorking: busy) { Task { await markReady(request) } }
+                        PMButton(L("Ready for pickup"), systemImage: "package-check", size: .modal, isWorking: busy) {
+                            confirmRefill(request, title: L("Ready for pickup")) { Task { await markReady(request) } }
+                        }
                     }
                     if target != nil && gate != .noProduct {
                         let prefill = StockHandOver.prefill(clientId: request.providerClientId, petId: request.providerClientPetId, prescriptionId: request.prescriptionId, lines: line.map { [$0] } ?? [])
@@ -609,42 +620,29 @@ struct StockLogRefillSheet: View {
                       onPrimary: chosen != nil ? { Task { await save() } } : nil) {
             if let chosen {
                 ContextPills(client: chosen.clientName?.nonEmpty, pets: [chosen.petName?.nonEmpty].compactMap { $0 })
-                FormField(label: L("Which medicine?"), key: "item", form: form) {
-                    VStack(spacing: 8) {
-                        ForEach(chosen.items) { item in
-                            let on = item.id == itemId
-                            Button { itemId = item.id; form.clear("item") } label: {
-                                HStack(spacing: 12) {
-                                    VStack(alignment: .leading, spacing: 0) {
-                                        Text([item.medicineName, item.strength].compactMap { $0?.nonEmpty }.joined(separator: " · ")).font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                                        Text((item.fill?.remaining ?? 0) > 0
-                                             ? LF("%d left on %@", item.fill?.remaining ?? 0, chosen.folio ?? "")
-                                             : LF("Nothing left on %@: approving it renews the prescription.", chosen.folio ?? ""))
-                                            .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-                                    }
-                                    Spacer()
-                                    if on { Glyph("package-check", size: 20).foregroundStyle(Theme.blue) }
-                                }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 10)
-                                .frame(minHeight: 48)
-                                .background(on ? AnyShapeStyle(Theme.wash(Theme.aqua, 16)) : AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(on ? Theme.blue : Theme.borderSoft, lineWidth: 2))
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(on ? .isSelected : [])
+                FormFlow {
+                    FormBlock(question: .health, title: L("Which medicine?"), systemImage: "pill") {
+                        FormField(label: "", key: "item", form: form) {
+                            FormChoices(options: chosen.items.map { item in
+                                OptionCard(item.id, title: [item.medicineName, item.strength].compactMap { $0?.nonEmpty }.joined(separator: " · "),
+                                           description: (item.fill?.remaining ?? 0) > 0
+                                               ? LF("%d left on %@", item.fill?.remaining ?? 0, chosen.folio ?? "")
+                                               : LF("Nothing left on %@: approving it renews the prescription.", chosen.folio ?? ""),
+                                           icon: "pill")
+                            }, selection: Binding(get: { itemId }, set: { itemId = $0; form.clear("item") }), invalid: form.error("item") != nil, stacked: true)
                         }
                     }
+                    VStack(alignment: .leading, spacing: 12) {
+                        PMTextField(L("Who asked"), text: $who, prompt: L("e.g. Ana, by phone"), hint: L("When it wasn’t the client themselves, or to remember how they asked."), optional: true, icon: "user-round")
+                        PMTextField(L("Note for the vet"), text: $note, optional: true, multiline: true, icon: "notebook-pen")
+                    }
                 }
-                PMTextField(L("Who asked"), text: $who, prompt: L("e.g. Ana, by phone"), hint: L("When it wasn’t the client themselves, or to remember how they asked."), optional: true)
-                PMTextField(L("Note for the vet"), text: $note, optional: true, multiline: true)
             } else {
                 SearchField(prompt: L("Folio, medicine, pet or client"), text: $query, shape: .field)
                 if let found {
                     let signed = found.filter(\.isSigned)
                     if signed.isEmpty {
-                        NoticeCard(tone: .info, message: query.isEmpty ? L("No signed prescriptions yet.") : L("No signed prescription matches that."), icon: nil)
+                        FormNotice(message: query.isEmpty ? L("No signed prescriptions yet.") : L("No signed prescription matches that."))
                     } else {
                         VStack(spacing: 8) {
                             ForEach(signed) { entry in
@@ -663,7 +661,7 @@ struct StockLogRefillSheet: View {
                                     .padding(.vertical, 10)
                                     .frame(minHeight: 56)
                                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 2))
+                                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)

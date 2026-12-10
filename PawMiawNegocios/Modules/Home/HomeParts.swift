@@ -29,18 +29,29 @@ struct HomeStrip<Content: View>: View {
     private var key: String { "pawmiaw.provider.home-strip-collapsed:\(storageKey)" }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            BoardStrip(title: title, count: count, dot: dot, linkTitle: linkTitle, link: link, folded: $folded)
-                .accessibilityAddTraits(.isButton)
-                .accessibilityHint(folded ? LF("Show %@", title) : LF("Hide %@", title))
-            if !folded {
-                content()
-            }
-            RowDivider()
+        BoardSectionCard(title: title, count: count, tone: dot, linkTitle: linkTitle, link: link, folded: $folded) {
+            content()
         }
         .onAppear { folded = UserDefaults.standard.bool(forKey: key) }
         .onChange(of: folded) { _, value in
             if value { UserDefaults.standard.set(true, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
+        }
+    }
+}
+
+/// What kind of service a visit is, on the corner of its pet's face: the category's icon, white on its colour.
+struct HomeServiceMark: View {
+    let category: String?
+
+    var body: some View {
+        if let category = category?.nonEmpty {
+            Glyph(Hue.categoryIcon(category), size: 11)
+                .foregroundStyle(.white)
+                .frame(width: 20, height: 20)
+                .background(Hue.category(category).vivid, in: Circle())
+                .overlay(Circle().strokeBorder(Theme.surface, lineWidth: Theme.borderWidth))
+                .offset(x: 5, y: 4)
+                .accessibilityHidden(true)
         }
     }
 }

@@ -9,7 +9,6 @@
 //
 
 import SwiftUI
-import PhotosUI
 import UIKit
 
 // MARK: - Finish, with the charge choice
@@ -105,23 +104,29 @@ struct SvcFinishSheet: View {
     var body: some View {
         ProviderModal(title: L("Finish the visit"), subtitle: "\(target.petName) · \(target.serviceLabel)", systemImage: "badge-check", accent: .lime, isDirty: !reason.isEmpty || comeBack.touched, form: form, primaryTitle: mode.actionTitle(record: false, signs: willSign), isWorking: working, cancelTitle: L("Back"),
                       primaryIcon: mode == .collect ? "hand-coins" : mode == .price ? "tag" : "badge-check", onPrimary: submit) {
-            SchedChargeChoice(modes: modes, mode: $mode, reason: $reason, invoice: invoice, form: form)
-            if drafts > 0 {
-                ModalSection(title: L("Signature")) { signature }
-            } else if reportVisit && !target.reportMissing.isEmpty {
-                NoticeCard(tone: .warning, title: LF("The report is missing %@", SvcReportText.fieldsText(target.reportMissing)), message: reminder, actionTitle: onOpenReport == nil ? nil : L("Fill it in now")) {
-                    dismiss()
-                    onOpenReport?()
+            FormFlow {
+                SchedChargeChoice(modes: modes, mode: $mode, reason: $reason, invoice: invoice, form: form)
+                if drafts > 0 {
+                    FormBlock(question: .save, title: L("Signature"), systemImage: "pen-line") { signature }
+                } else if reportVisit && !target.reportMissing.isEmpty {
+                    FormNotice(tone: .warn, title: LF("The report is missing %@", SvcReportText.fieldsText(target.reportMissing)), message: reminder) {
+                        if onOpenReport != nil {
+                            PMButton(L("Fill it in now"), variant: .outline, size: .small) {
+                                dismiss()
+                                onOpenReport?()
+                            }
+                        }
+                    }
+                } else if clinical && drafts + signed == 0 {
+                    FormNotice(tone: .warn, title: L("The visit’s note isn’t written yet"), message: reminder)
+                } else if signed == 0 && !reportVisit && !clinical {
+                    FormNotice(tone: .warn, title: L("No note written yet"), message: L("You can finish now: it stays in “To complete” until it’s done, by the end of today."))
                 }
-            } else if clinical && drafts + signed == 0 {
-                NoticeCard(tone: .warning, title: L("The visit’s note isn’t written yet"), message: reminder)
-            } else if signed == 0 && !reportVisit && !clinical {
-                NoticeCard(tone: .warning, title: L("No note written yet"), message: L("You can finish now: it stays in “To complete” until it’s done, by the end of today."))
-            }
-            if asksReturn {
-                // Last, once the visit itself is settled: when this pet should come back.
-                ModalSection(title: L("When does it come back?")) {
-                    SchedComeBackFields(value: $comeBack, category: target.serviceCategory, availability: availability, closures: closures, familyOnApp: target.familyOnApp, clientName: target.clientName, alsoFor: target.together)
+                if asksReturn {
+                    // Last, once the visit itself is settled: when this pet should come back.
+                    FormBlock(question: .when, title: L("When does it come back?"), systemImage: "calendar-clock") {
+                        SchedComeBackFields(value: $comeBack, category: target.serviceCategory, availability: availability, closures: closures, familyOnApp: target.familyOnApp, clientName: target.clientName, alsoFor: target.together)
+                    }
                 }
             }
         }
@@ -134,9 +139,9 @@ struct SvcFinishSheet: View {
         if let signerName {
             if assignedToOther {
                 let vet = target.assignedName ?? L("the assigned vet")
-                ChoiceCards(options: [
-                    (true, L("Sign it myself"), LF("Signed in your name (%@), not %@’s. %@", signerName, vet, reach)),
-                    (false, LF("Leave it for %@", vet), L("It waits in their “To sign” and they get a reminder.")),
+                FormChoices(options: [
+                    OptionCard(true, title: L("Sign it myself"), description: LF("Signed in your name (%@), not %@’s. %@", signerName, vet, reach), icon: "pen-line"),
+                    OptionCard(false, title: LF("Leave it for %@", vet), description: L("It waits in their “To sign” and they get a reminder."), icon: "clock-3"),
                 ], selection: $sign)
             } else {
                 ToggleRow(title: LF("Sign %@ when finishing", whatSigns),
@@ -155,7 +160,7 @@ struct SvcFinishSheet: View {
                 }
             }
         } else {
-            NoticeCard(tone: .warning, title: LF("%@ stays to sign", svcCapitalized(whatSigns)),
+            FormNotice(tone: .warn, title: LF("%@ stays to sign", svcCapitalized(whatSigns)),
                        message: target.assignedName.map { LF("We let %@ know; the family sees it once it’s signed.", $0) } ?? L("A vet signs it; the family sees it once it’s signed."))
         }
     }
@@ -301,17 +306,10 @@ struct SvcReportSheet: View {
                     Text(SvcReportText.title(kind, category: appointment.serviceCategory)).font(.brandHeading(18)).foregroundStyle(Theme.inkStrong)
                 }
                 if !["in_progress", "completed"].contains(appointment.status) {
-                    Text(L("The report opens when the visit starts.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                    FormNotice(message: L("The report opens when the visit starts."))
                 }
                 if prefilled && saved == nil && report?.kind == "groom" {
-                    HStack(spacing: 6) {
-                        Glyph("sparkles", size: 14).foregroundStyle(Theme.blue)
-                        Text(L("Filled in from what the owner asked for"))
-                    }
-                    .font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.wash(Theme.blue, 10), in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
+                    FormNotice(message: L("Filled in from what the owner asked for"), icon: "sparkles")
                 }
                 SvcReportForm(report: Binding(get: { report ?? SvcReport(kind: kind) }, set: { report = $0 }), category: appointment.serviceCategory, appointmentId: appointment.id, editable: editable,
                               wanted: groomView?.hasRequest == true ? groomView?.wanted : nil, startedAt: appointment.startedAt)
@@ -321,8 +319,8 @@ struct SvcReportSheet: View {
                 reach(appointment)
             } else if appointment != nil {
                 EmptyState(systemImage: "clipboard-list", title: L("This visit has no report."))
-            } else if loadError != nil {
-                SvcLoadError(message: L("The report couldn’t be loaded.")) { await load() }
+            } else if let loadError {
+                ErrorState(message: loadError, title: L("The report couldn’t be loaded.")) { await load() }
             } else {
                 LoadingState()
             }
@@ -337,10 +335,11 @@ struct SvcReportSheet: View {
             Text(L("The family sees this when the visit ends.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
         } else if appointment.status == "completed", let current = report, SvcReportText.hasContent(current) {
             let link = ContactLinks.whatsApp(appointment.clientPhone, text: message(appointment, current))
-            NoticeCard(tone: .warning, title: LF("%@ isn’t on PawMiaw", name),
-                       message: L("The report won’t reach them in the app — send it by WhatsApp.") + (link == nil ? " " + L("Add a phone number to message them by WhatsApp.") : ""),
-                       actionTitle: link == nil ? nil : L("WhatsApp")) {
-                if let link { UIApplication.shared.open(link) }
+            FormNotice(tone: .warn, title: LF("%@ isn’t on PawMiaw", name),
+                       message: L("The report won’t reach them in the app — send it by WhatsApp.") + (link == nil ? " " + L("Add a phone number to message them by WhatsApp.") : "")) {
+                if let link {
+                    PMButton(L("WhatsApp"), variant: .outline, size: .small) { UIApplication.shared.open(link) }
+                }
             }
         } else {
             Text(LF("%@ isn’t on PawMiaw — you can send the report by WhatsApp when the visit ends.", name))
@@ -434,11 +433,8 @@ struct SvcReportForm: View {
             case "walk": walkFields
             default: trainingFields
             }
-            // Web: every part under a 12 bold name, none marked optional.
-            field(nil, L("Note")) {
-                TextField(L("Anything the family should know…"), text: text(\.note), axis: .vertical).lineLimit(2...8).fieldChrome(multiline: true)
-            }
-            .disabled(!editable)
+            PMTextField(L("Note"), text: text(\.note), prompt: L("Anything the family should know…"), multiline: true, lines: 2...8, icon: "notebook-pen")
+                .disabled(!editable)
         }
     }
 
@@ -446,10 +442,10 @@ struct SvcReportForm: View {
 
     @ViewBuilder private var groomFields: some View {
         if let wanted { SvcGroomAskedLine(wanted: wanted) }
-        field("services", L("Services")) {
+        field("services", L("Services"), icon: "scissors") {
             chips(SvcReportText.groomServices, selected: report.services) { report.services = toggled(report.services, $0) }
         }
-        field("style", L("Style")) {
+        field("style", L("Style"), icon: "sparkles") {
             FlowLayout(spacing: 6) {
                 ForEach(SvcReportText.styles, id: \.self) { style in
                     SvcChoiceChip(title: SvcReportText.style(style), isSelected: report.styleKind == style) { report.styleKind = report.styleKind == style ? nil : style }
@@ -458,25 +454,23 @@ struct SvcReportForm: View {
             .disabled(!editable)
             TextField(L("Puppy cut, round ears…"), text: text(\.style)).fieldChrome().disabled(!editable)
         }
-        field(nil, L("Report · Length")) {
-            TextField(L("Blade number or cm, e.g. #7 or 2 cm"), text: text(\.length)).fieldChrome()
-        }
-        .disabled(!editable)
+        PMTextField(L("Report · Length"), text: text(\.length), prompt: L("Blade number or cm, e.g. #7 or 2 cm"), icon: "ruler")
+            .disabled(!editable)
         // Where the report differs from what was asked, live as it is written.
         if let differences = SvcGroomAsk.compare(wanted, report), differences.any {
             SvcGroomDifferenceBox(differences: differences, note: text(\.differenceNote), editable: editable)
         }
-        field(nil, L("Coat")) {
+        field(nil, L("Coat"), icon: "brush") {
             chips(SvcReportText.coats, selected: report.coat.map { [$0] } ?? []) { report.coat = report.coat == $0 ? nil : $0 }
         }
-        field(nil, L("Skin")) {
+        field(nil, L("Skin"), icon: "hand") {
             chips(SvcReportText.skins, selected: report.skin) { value in
                 if value == "ok" { report.skin = report.skin.contains("ok") ? [] : ["ok"] }
                 else { report.skin = toggled(report.skin.filter { $0 != "ok" }, value) }
             }
         }
         behaviourField
-        HStack(spacing: 12) {
+        FormGrid(minimum: 140) {
             SvcPhotoSlot(label: L("Before"), url: report.beforePhotoUrl, disabled: !editable, appointmentId: appointmentId) { report.beforePhotoUrl = $0 }
             SvcPhotoSlot(label: L("After"), url: report.afterPhotoUrl, disabled: !editable, appointmentId: appointmentId) { report.afterPhotoUrl = $0 }
         }
@@ -487,46 +481,38 @@ struct SvcReportForm: View {
     @ViewBuilder private var walkFields: some View {
         // Drawn by the server when the walk was finished: read here, never edited.
         if let route = report.route { WalkRouteView(route: route) }
-        HStack(alignment: .top, spacing: 12) {
-            field(nil, L("Time")) {
-                TextField(startedAt != nil ? L("From the clock") : "min", text: Binding(get: { report.minutes.map(String.init) ?? "" }, set: { report.minutes = Int($0.filter(\.isNumber)).map { min($0, 1440) } }))
-                    .keyboardType(.numberPad).fieldChrome()
-            }
-            field(nil, L("Distance")) {
-                TextField("km", text: Binding(get: { report.distanceKm.map { $0.formatted() } ?? "" }, set: { report.distanceKm = Double($0.replacingOccurrences(of: ",", with: ".")).map { min($0, 100) } }))
-                    .keyboardType(.decimalPad).fieldChrome()
-            }
+        FormGrid {
+            PMTextField(L("Time"), text: Binding(get: { report.minutes.map(String.init) ?? "" }, set: { report.minutes = Int($0.filter(\.isNumber)).map { min($0, 1440) } }),
+                        prompt: startedAt != nil ? L("From the clock") : "min", keyboard: .numberPad, icon: "clock-3")
+            PMTextField(L("Distance"), text: Binding(get: { report.distanceKm.map { $0.formatted() } ?? "" }, set: { report.distanceKm = Double($0.replacingOccurrences(of: ",", with: ".")).map { min($0, 100) } }),
+                        prompt: "km", keyboard: .decimalPad, icon: "route")
         }
         .disabled(!editable)
-        field("pee", L("Pee")) { yesNo(report.pee, yes: L("Yes"), no: L("No")) { report.pee = $0 } }
-        field("water", L("Water")) { yesNo(report.water, yes: L("Yes"), no: L("No")) { report.water = $0 } }
-        field(nil, L("Poop")) { chips(SvcReportText.stool, selected: report.poop.map { [$0] } ?? [], worry: "diarrhea") { report.poop = report.poop == $0 ? nil : $0 } }
-        field("ate", L("Food")) { chips(SvcReportText.eating, selected: report.ate.map { [$0] } ?? [], worry: "none") { report.ate = report.ate == $0 ? nil : $0 } }
-        field(nil, L("Medicine")) { yesNo(report.medsGiven, yes: L("Given"), no: L("Not given")) { report.medsGiven = $0 } }
-        behaviourField
+        FormGrid {
+            field("pee", L("Pee"), icon: "droplet") { yesNo(report.pee, yes: L("Yes"), no: L("No")) { report.pee = $0 } }
+            field("water", L("Water"), icon: "glass-water") { yesNo(report.water, yes: L("Yes"), no: L("No")) { report.water = $0 } }
+        }
+        field(nil, L("Poop"), icon: "circle-dot") { chips(SvcReportText.stool, selected: report.poop.map { [$0] } ?? [], worry: "diarrhea") { report.poop = report.poop == $0 ? nil : $0 } }
+        field("ate", L("Food"), icon: "utensils") { chips(SvcReportText.eating, selected: report.ate.map { [$0] } ?? [], worry: "none") { report.ate = report.ate == $0 ? nil : $0 } }
+        FormGrid {
+            field(nil, L("Medicine"), icon: "pill") { yesNo(report.medsGiven, yes: L("Given"), no: L("Not given")) { report.medsGiven = $0 } }
+            behaviourField
+        }
         SvcPhotoSlot(label: L("Photo"), url: report.photoUrl, disabled: !editable, appointmentId: appointmentId) { report.photoUrl = $0 }
     }
 
     // MARK: Training
 
     @ViewBuilder private var trainingFields: some View {
-        field("skills", L("Practised")) {
+        field("skills", L("Practised"), icon: "dumbbell") {
             if !report.skills.isEmpty {
                 FlowLayout(spacing: 6) {
                     ForEach(report.skills, id: \.self) { entry in
-                        HStack(spacing: 4) {
-                            Text(entry)
-                            if editable {
-                                Button { report.skills.removeAll { $0 == entry } } label: { Glyph("x", size: 14) }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel(L("Remove"))
-                            }
+                        if editable {
+                            FilterChip(title: entry, removeLabel: L("Remove")) { report.skills.removeAll { $0 == entry } }
+                        } else {
+                            Chip(entry, color: Theme.inkSoft, percent: 12, size: .large)
                         }
-                        .font(Theme.text(14, weight: .bold))
-                        .foregroundStyle(Theme.inkStrong)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 4)
-                        .background(Theme.surfaceMuted, in: Capsule())
                     }
                 }
             }
@@ -537,12 +523,10 @@ struct SvcReportForm: View {
                     .submitLabel(.done)
             }
         }
-        field("progress", L("Progress")) { chips(SvcReportText.progress, selected: report.progress.map { [$0] } ?? []) { report.progress = report.progress == $0 ? nil : $0 } }
+        field("progress", L("Progress"), icon: "trending-up") { chips(SvcReportText.progress, selected: report.progress.map { [$0] } ?? []) { report.progress = report.progress == $0 ? nil : $0 } }
         behaviourField
-        field(nil, L("Homework")) {
-            TextField(L("Five minutes of “stay” twice a day…"), text: text(\.homework), axis: .vertical).lineLimit(2...8).fieldChrome(multiline: true)
-        }
-        .disabled(!editable)
+        PMTextField(L("Homework"), text: text(\.homework), prompt: L("Five minutes of “stay” twice a day…"), multiline: true, lines: 2...8, icon: "book-open")
+            .disabled(!editable)
         SvcPhotoSlot(label: L("Photo"), url: report.photoUrl, disabled: !editable, appointmentId: appointmentId) { report.photoUrl = $0 }
     }
 
@@ -555,7 +539,7 @@ struct SvcReportForm: View {
     // MARK: Pieces
 
     private var behaviourField: some View {
-        field("behaviour", L("Behaviour")) {
+        field("behaviour", L("Behaviour"), icon: "smile") {
             chips(SvcReportText.behaviours, selected: report.behaviour.map { [$0] } ?? []) { report.behaviour = report.behaviour == $0 ? nil : $0 }
         }
     }
@@ -568,15 +552,9 @@ struct SvcReportForm: View {
         list.contains(value) ? list.filter { $0 != value } : list + [value]
     }
 
-    /// A report field (web `Field`): its name 12 bold over it, the coral mark on the ones the report must have.
-    private func field<Content: View>(_ key: String?, _ label: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 2) {
-                Text(label).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft)
-                if key.map({ required.contains($0) }) == true { Text("*").font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.coral) }
-            }
-            content()
-        }
+    /// A report part (web `ReportPart`): a tile with its mark and name, the choices under it, the coral mark on the ones the report must have.
+    private func field<Content: View>(_ key: String?, _ label: String, icon: String, @ViewBuilder content: @escaping () -> Content) -> some View {
+        FormField(label: label, required: key.map({ required.contains($0) }) == true, icon: icon, below: true, control: content)
     }
 
     private func chips(_ options: [String], selected: [String], worry: String? = nil, toggle: @escaping (String) -> Void) -> some View {
@@ -660,14 +638,12 @@ struct SvcOnMyWaySheet: View {
                       primaryTitle: channel == "whatsapp" ? L("Open WhatsApp") : L("Send"), isWorking: working,
                       primaryIcon: channel == "whatsapp" ? "message-circle" : "send", primaryDisabled: !available, onPrimary: send) {
             ContextPills(client: target.client.name, pets: target.petNames.components(separatedBy: ", ").filter { !$0.isEmpty && $0 != "—" })
-            ModalSection(title: L("How to tell them")) {
-                ChoiceCards(options: channelOptions, selection: $channel)
-            }
-            ModalSection(title: L("Arriving in about")) {
-                FlowLayout(spacing: 8) {
-                    ForEach(minuteOptions, id: \.value) { option in
-                        SvcChoiceChip(title: option.title, isSelected: minutes == option.value, height: 48) { minutes = option.value }
-                    }
+            FormFlow {
+                FormBlock(question: .contact, title: L("How to tell them")) {
+                    FormChoices(options: channelOptions, selection: $channel)
+                }
+                FormBlock(question: .when, title: L("Arriving in about"), systemImage: "clock-3") {
+                    FormChoices(options: minuteOptions.map { OptionCard($0.value, title: $0.title, icon: nil) }, selection: $minutes, minimum: 120)
                 }
             }
         }
@@ -675,10 +651,11 @@ struct SvcOnMyWaySheet: View {
         .onAppear { channel = canApp ? "app" : "whatsapp" }
     }
 
-    private var channelOptions: [(value: String, title: String, subtitle: String?)] {
-        let app: String = canApp ? LF("%@ gets a notice in PawMiaw.", client) : LF("%@ is not on PawMiaw.", client)
-        let whatsapp: String = canWhatsApp ? L("WhatsApp opens with the message ready. You send it there.") : LF("%@ has no phone for WhatsApp.", client)
-        return [("app", L("In PawMiaw"), app), ("whatsapp", L("By WhatsApp"), whatsapp)]
+    private var channelOptions: [OptionCard<String>] {
+        [OptionCard("app", title: L("In PawMiaw"), description: canApp ? LF("%@ gets a notice in PawMiaw.", client) : nil, icon: "smartphone",
+                    unavailableReason: canApp ? nil : LF("%@ is not on PawMiaw.", client)),
+         OptionCard("whatsapp", title: L("By WhatsApp"), description: canWhatsApp ? L("WhatsApp opens with the message ready. You send it there.") : nil, icon: "message-circle",
+                    unavailableReason: canWhatsApp ? nil : LF("%@ has no phone for WhatsApp.", client))]
     }
 
     private var minuteOptions: [(value: Int, title: String, count: Int?)] {

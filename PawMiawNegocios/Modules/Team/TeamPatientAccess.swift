@@ -61,7 +61,8 @@ struct TeamPatientAccessSection: View {
 
     private var dirty: Bool {
         guard let settings else { return false }
-        return choice != settings.patientAccess || days != (settings.careDays ?? 7)
+        let daysChanged = choice == "assigned" && days != (settings.careDays ?? 7)
+        return choice != settings.patientAccess || daysChanged
     }
 
     var body: some View {
@@ -98,16 +99,25 @@ struct TeamPatientAccessSection: View {
             onDiscard: { reset(settings) }
         ) {
             OptionCards(options: [
-                OptionCard("all", title: L("All patients"), description: L("Vets and support staff see any patient’s history in the business, at every location. Recommended."), icon: "users-round", accent: Hue.mint.color),
+                OptionCard("all", title: L("All patients"), description: L("Vets and support staff see any patient’s history in the business, at every location."), icon: "users-round", accent: Hue.mint.color, badge: L("Recommended")),
                 OptionCard("assigned", title: L("Only assigned patients"), description: L("They see their clients’ pets and the ones in their care: visits, stays, hospital, and follow-ups from their visits."), icon: "user-round", accent: Theme.aqua),
-            ], selection: Binding(get: { choice }, set: { flash.clear(); kept = 0; choice = $0 }))
+            ], selection: Binding(get: { choice }, set: { next in
+                withAnimation(.easeOut(duration: 0.18)) {
+                    flash.clear()
+                    kept = 0
+                    choice = next
+                }
+            }))
             .disabled(saving)
-            MenuField(
-                label: L("How long they keep seeing the history after care ends"),
-                options: Array(Set((settings.careDaysChoices ?? [0, 3, 7, 14, 30]) + [days])).sorted().map { ($0, TeamPatientAccess.daysLabel($0)) },
-                selection: Binding(get: { days }, set: { flash.clear(); days = $0 })
-            )
-            .disabled(saving)
+            if choice == "assigned" {
+                MenuField(
+                    label: L("How long they keep seeing the history after care ends"),
+                    options: Array(Set((settings.careDaysChoices ?? [0, 3, 7, 14, 30]) + [days])).sorted().map { ($0, TeamPatientAccess.daysLabel($0)) },
+                    selection: Binding(get: { days }, set: { flash.clear(); days = $0 })
+                )
+                .disabled(saving)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
             if kept > 0 {
                 NoticeCard(tone: .warning, message: LP(kept, "1 person you had already limited still sees only their patients. Change it in Team.", "%d people you had already limited still see only their patients. Change it in Team."), icon: "eye-off")
             }
@@ -139,7 +149,7 @@ struct TeamPatientAccessSection: View {
         guard let settings, !saving else { return }
         var body: [String: Any?] = [:]
         if let choice, choice != settings.patientAccess { body["patientAccess"] = choice }
-        if days != (settings.careDays ?? 7) { body["careDays"] = days }
+        if choice == "assigned", days != (settings.careDays ?? 7) { body["careDays"] = days }
         guard !body.isEmpty else { return }
         saving = true
         Task {

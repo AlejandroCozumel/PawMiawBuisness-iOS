@@ -203,7 +203,7 @@ private struct ClientsMergeSide<Body: View>: View {
         .background(stays ? AnyShapeStyle(Theme.wash(Theme.blue, 5)) : AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous)
-                .strokeBorder(stays ? Theme.blue : Theme.borderSoft, style: StrokeStyle(lineWidth: 2, dash: stays ? [] : [6, 5]))
+                .strokeBorder(stays ? Theme.blue : Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: stays ? [] : [6, 5]))
         )
     }
 }
@@ -235,7 +235,7 @@ private struct ClientsMergePair<Source: View, Target: View>: View {
         Glyph(icon, size: 16).foregroundStyle(Theme.inkSoft)
             .frame(width: 32, height: 32)
             .background(Theme.surface, in: Circle())
-            .overlay(Circle().strokeBorder(Theme.borderSoft, lineWidth: 1))
+            .overlay(Circle().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
             .accessibilityHidden(true)
     }
 }
@@ -456,17 +456,12 @@ struct ClientsMergeClientSheet: View {
     let onMerged: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @State private var query = ""
-    @StateObject private var pager = Pager<ClientsClient> { _, _ in Page(items: [], total: 0) }
-    @State private var picked: ClientsClient?
+    @State private var picked: PickedClient?
     @State private var confirming = false
     @State private var saving = false
 
-    /// Every other client (not this one), as the server found them.
-    private var results: [ClientsClient] { pager.items.filter { $0.id != client.id } }
-
     var body: some View {
-        let target = picked?.ownerName ?? ""
+        let target = picked?.name ?? ""
         ProviderModal(
             title: confirming ? LF("Combine %@ into %@?", client.ownerName, target) : L("Combine with another client"),
             subtitle: confirming ? L("Check what moves before you combine.") : LF("Pick the record that stays. %@ moves into it.", client.ownerName),
@@ -482,96 +477,53 @@ struct ClientsMergeClientSheet: View {
             if confirming, let picked { confirmStep(picked) } else { pickStep }
         }
         .presentationDetents([.large])
-        // The client search's one rule: the server searches from two letters, 250 ms after typing, 20 at a time.
-        .debounced(query) { value in
-            let q = ClientSearch.query(value)
-            pager.fetch = { offset, limit in
-                try await API.get("/provider-clients", query: ["limit": "\(limit)", "offset": "\(offset)", "search": q])
-            }
-            await pager.reload()
-        }
     }
 
-    @ViewBuilder
+    /// The one client search (web `ClientList` in merge-client-sheet): never this client, nobody
+    /// new, and one linked to a different PawMiaw family shown but not choosable.
     private var pickStep: some View {
-        SearchField(prompt: L("Client, pet, email or phone"), text: $query, shape: .field)
-            .accessibilityLabel(L("Search clients"))
-        if !pager.loadedOnce && pager.isLoading {
-            LoadingState()
-        } else if let error = pager.error, results.isEmpty {
-            ErrorState(message: error) { await pager.reload() }
-        } else if results.isEmpty {
-            let searched = ClientSearch.query(query)
-            EmptyState(systemImage: searched == nil ? "users-round" : "search", title: searched.map { LF("No client matches “%@”", $0) } ?? L("No other clients yet."), accent: Theme.lime)
-        } else {
-            LazyVStack(spacing: 8) {
-                ForEach(results) { other in
-                    row(other).onAppear { pager.loadMoreIfNeeded(other) }
-                }
-                PagerFooter(pager: pager)
-            }
-            .accessibilityLabel(L("Clients"))
-        }
+        ClientPetPicker(client: $picked, petIds: .constant([]), pets: .none, label: L("Search clients"),
+                        rowState: { entry in
+                            entry.id == client.id ? .hidden
+                                : linkedElsewhere(entry) ? ClientRowState(disabled: true, note: L("Linked to a different PawMiaw family")) : nil
+                        },
+                        canAdd: false, emptyText: L("No other clients yet."), staysOpen: true)
     }
 
-    private func blocked(_ other: ClientsClient) -> Bool {
+    private func linkedElsewhere(_ other: PickedClient) -> Bool {
         guard let mine = client.householdId?.nonEmpty, let theirs = other.householdId?.nonEmpty else { return false }
         return mine != theirs
     }
 
-    private func row(_ other: ClientsClient) -> some View {
-        let isBlocked = blocked(other)
-        let selected = picked?.id == other.id
-        let line = [other.ownerEmail?.nonEmpty ?? other.ownerPhone?.nonEmpty, other.allPets.filter { !$0.isArchived }.map(\.petName).joined(separator: ", ").nonEmpty]
-            .compactMap { $0 }.joined(separator: " · ").nonEmpty ?? L("No contact details yet")
-        return Button {
-            picked = selected ? nil : other
-        } label: {
-            HStack(spacing: 12) {
-                Avatar(name: other.ownerName, imageURL: other.photoUrl, size: 40)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 4) {
-                        Text(other.ownerName).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                        if other.isLinked { Glyph("link-2", size: 14).foregroundStyle(Theme.blue).accessibilityLabel(L("Linked to PawMiaw")) }
-                    }
-                    Text(line).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(2)
-                    if isBlocked { Text(L("Linked to a different PawMiaw family")).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.destructive) }
+    @ViewBuilder
+    private func confirmStep(_ picked: PickedClient) -> some View {
+        FormFlow {
+            ClientsMergePair {
+                ClientsMergeSide(stays: false) {
+                    card(client.ownerName, photo: client.photoUrl, linked: client.isLinked,
+                         lines: [client.ownerEmail, client.ownerPhone, client.allPets.filter { !$0.isArchived }.map(\.petName).joined(separator: ", ")])
                 }
-                Spacer(minLength: 0)
-                Tick(on: selected, style: .choice)
+            } target: {
+                ClientsMergeSide(stays: true) {
+                    card(picked.name, photo: picked.photoUrl, linked: picked.householdId?.nonEmpty != nil,
+                         lines: [picked.ownerEmail, picked.ownerPhone, picked.activePets.map(\.name).joined(separator: ", ")])
+                }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(selected ? AnyShapeStyle(Theme.wash(Theme.blue, 8)) : AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(selected ? Theme.blue : Theme.borderSoft, lineWidth: 2))
-        }
-        .buttonStyle(.plain)
-        .disabled(isBlocked)
-        .opacity(isBlocked ? 0.55 : 1)
-        .simultaneousGesture(TapGesture(count: 2).onEnded { if !isBlocked { picked = other; confirming = true } })
-    }
-
-    @ViewBuilder
-    private func confirmStep(_ picked: ClientsClient) -> some View {
-        ClientsMergePair {
-            ClientsMergeSide(stays: false) { card(client) }
-        } target: {
-            ClientsMergeSide(stays: true) { card(picked) }
-        }
-        ModalSection(title: L("What happens")) {
-            VStack(alignment: .leading, spacing: 8) {
-                ClientsWhatHappensLine(text: LF("%1$@ stays. Its pets, visits, invoices and payments, stays, reminders, notes and history are joined by %2$@’s.", picked.ownerName, client.ownerName))
-                ClientsWhatHappensLine(text: LF("Contact details %1$@ is missing are filled in from %2$@, and the notes are joined.", picked.ownerName, client.ownerName))
-                ClientsWhatHappensLine(text: LF("%@’s record goes. This can’t be undone.", client.ownerName))
-                ClientsWhatHappensLine(text: L("Two clients linked to different PawMiaw families can’t be combined."))
+            FormBlock(question: .what, title: L("What happens")) {
+                VStack(alignment: .leading, spacing: 8) {
+                    ClientsWhatHappensLine(text: LF("%1$@ stays. Its pets, visits, invoices and payments, stays, reminders, notes and history are joined by %2$@’s.", picked.name, client.ownerName))
+                    ClientsWhatHappensLine(text: LF("Contact details %1$@ is missing are filled in from %2$@, and the notes are joined.", picked.name, client.ownerName))
+                    ClientsWhatHappensLine(text: LF("%@’s record goes. This can’t be undone.", client.ownerName))
+                    ClientsWhatHappensLine(text: L("Two clients linked to different PawMiaw families can’t be combined."))
+                }
             }
         }
     }
 
     @ViewBuilder
-    private func card(_ c: ClientsClient) -> some View {
-        ClientsMergeHeading(name: c.ownerName, photoURL: c.photoUrl, linked: c.isLinked)
-        ForEach([c.ownerEmail?.nonEmpty, c.ownerPhone?.nonEmpty, c.allPets.filter { !$0.isArchived }.map(\.petName).joined(separator: ", ").nonEmpty].compactMap { $0 }, id: \.self) { line in
+    private func card(_ name: String, photo: String?, linked: Bool, lines: [String?]) -> some View {
+        ClientsMergeHeading(name: name, photoURL: photo, linked: linked)
+        ForEach(lines.compactMap { $0?.nonEmpty }, id: \.self) { line in
             Text(line).font(Theme.text(13)).foregroundStyle(Theme.inkSoft)
         }
     }
@@ -583,7 +535,7 @@ struct ClientsMergeClientSheet: View {
             defer { saving = false }
             do {
                 let result: ClientsMergeResult = try await API.post("/provider-clients/\(client.id)/merge", body: ["intoClientId": picked.id])
-                Toast.show(LF("Combined into %@.", picked.ownerName))
+                Toast.show(LF("Combined into %@.", picked.name))
                 announceDataChanged()
                 dismiss()
                 onMerged(result.targetId ?? picked.id)
@@ -720,30 +672,34 @@ struct ClientsMergePetSheet: View {
 
     @ViewBuilder
     private var pickStep: some View {
-        ModalSection(title: LF("%@’s other pets", source.clientName)) {
-            if own.isEmpty {
-                EmptyState(systemImage: "paw-print", title: LF("%@ has no other pets.", source.clientName), accent: Theme.lime)
-            } else {
-                VStack(spacing: 8) { ForEach(own) { row($0, otherClient: false) } }
+        FormFlow {
+            FormBlock(question: .who, title: LF("%@’s other pets", source.clientName), systemImage: "paw-print") {
+                if own.isEmpty {
+                    EmptyState(systemImage: "paw-print", title: LF("%@ has no other pets.", source.clientName), accent: Theme.lime)
+                } else {
+                    LazyVGrid(columns: PetTile.grid, spacing: 12) { ForEach(own) { row($0, otherClient: false) } }
+                }
             }
-        }
-        if canSearchOthers {
-            ModalSection(title: L("Another client’s pet"), subtitle: L("When the same pet was registered under someone else in the family.")) {
-                SearchField(prompt: L("Pet, owner, phone or microchip"), text: $query, shape: .field).accessibilityLabel(L("Search pets"))
-                if let searched = ClientSearch.query(query) {
-                    if !directory.loadedOnce || (directory.isLoading && others.isEmpty) {
-                        LoadingState()
-                    } else if others.isEmpty {
-                        EmptyState(systemImage: "search", title: LF("No other client’s pet matches “%@”", searched), accent: Theme.lime)
-                    } else {
-                        LazyVStack(spacing: 8) {
-                            ForEach(others, id: \.entry.id) { found in
-                                row(found.choice, otherClient: true).onAppear { directory.loadMoreIfNeeded(found.entry) }
+            if canSearchOthers {
+                FormBlock(question: .who, title: L("Another client’s pet"), hint: L("When the same pet was registered under someone else in the family."), systemImage: "search") {
+                    SearchField(prompt: L("Pet, owner, phone or microchip"), text: $query, shape: .field).accessibilityLabel(L("Search pets"))
+                    if let searched = ClientSearch.query(query) {
+                        if !directory.loadedOnce || (directory.isLoading && others.isEmpty) {
+                            LoadingState()
+                        } else if others.isEmpty {
+                            EmptyState(systemImage: "search", title: LF("No other client’s pet matches “%@”", searched), accent: Theme.lime)
+                        } else {
+                            VStack(spacing: 12) {
+                                LazyVGrid(columns: PetTile.grid, spacing: 12) {
+                                    ForEach(others, id: \.entry.id) { found in
+                                        row(found.choice, otherClient: true).onAppear { directory.loadMoreIfNeeded(found.entry) }
+                                    }
+                                }
+                                PagerFooter(pager: directory)
                             }
-                            PagerFooter(pager: directory)
+                            .accessibilityLabel(L("Another client’s pet"))
+                            .opacity(directory.isLoading ? 0.6 : 1)
                         }
-                        .accessibilityLabel(L("Another client’s pet"))
-                        .opacity(directory.isLoading ? 0.6 : 1)
                     }
                 }
             }
@@ -758,57 +714,41 @@ struct ClientsMergePetSheet: View {
     private func row(_ choice: ClientsPetChoice, otherClient: Bool) -> some View {
         let isBlocked = blocked(choice)
         let selected = picked?.id == choice.id
-        let line = [ClientsText.species(choice.species), choice.breed?.nonEmpty, otherClient ? choice.clientName : nil, choice.archived ? L("Archived@pet") : nil].compactMap { $0 }.joined(separator: " · ")
-        return Button {
+        let line = [ClientsText.species(choice.species), choice.breed?.nonEmpty, otherClient ? choice.clientName : nil, choice.archived ? L("Archived@pet") : nil, choice.linked ? L("Linked to PawMiaw") : nil]
+            .compactMap { $0 }.joined(separator: " · ")
+        return PetTile(name: choice.name, species: choice.species, photoURL: choice.photoUrl,
+                       detail: [line, choice.details].filter { !$0.isEmpty }.joined(separator: "\n"),
+                       note: isBlocked ? L("Linked to a different pet in PawMiaw") : nil, alarm: isBlocked,
+                       selected: selected, disabled: isBlocked) {
             picked = selected ? nil : choice
-        } label: {
-            HStack(spacing: 12) {
-                PetAvatar(name: choice.name, species: choice.species, photoURL: choice.photoUrl, size: 40)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 4) {
-                        Text(choice.name).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                        if choice.linked { Glyph("link-2", size: 14).foregroundStyle(Theme.blue).accessibilityLabel(L("Linked to PawMiaw")) }
-                    }
-                    Text(line).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(2)
-                    if let details = choice.details.nonEmpty { Text(details).font(Theme.text(12)).foregroundStyle(Theme.inkSoft) }
-                    if isBlocked { Text(L("Linked to a different pet in PawMiaw")).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.destructive) }
-                }
-                Spacer(minLength: 0)
-                Tick(on: selected, style: .choice)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(selected ? AnyShapeStyle(Theme.wash(Theme.blue, 8)) : AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(selected ? Theme.blue : Theme.borderSoft, lineWidth: 2))
         }
-        .buttonStyle(.plain)
-        .disabled(isBlocked)
-        .opacity(isBlocked ? 0.55 : 1)
         .simultaneousGesture(TapGesture(count: 2).onEnded { if !isBlocked { picked = choice; confirming = true } })
     }
 
     @ViewBuilder
     private func confirmStep(_ picked: ClientsPetChoice) -> some View {
-        ClientsMergePair {
-            ClientsMergeSide(stays: false) {
-                ClientsMergeHeading(name: source.name, photoURL: source.photoUrl, species: source.species, isPet: true, linked: source.linked)
-                lines([[ClientsText.species(source.species), source.breed?.nonEmpty].compactMap { $0 }.joined(separator: " · "), source.clientName, source.details])
-            }
-        } target: {
-            ClientsMergeSide(stays: true) {
-                ClientsMergeHeading(name: picked.name, photoURL: picked.photoUrl, species: picked.species, isPet: true, linked: picked.linked)
-                lines([[ClientsText.species(picked.species), picked.breed?.nonEmpty].compactMap { $0 }.joined(separator: " · "), picked.clientName, picked.details])
-            }
-        }
-        ModalSection(title: L("What happens")) {
-            VStack(alignment: .leading, spacing: 8) {
-                ClientsWhatHappensLine(text: LF("%1$@ stays. %2$@’s visits, records, invoices, stays, reminders, weight history, notes and history move to it.", picked.name, source.name))
-                if picked.clientId != source.clientId {
-                    ClientsWhatHappensLine(text: LF("%1$@ belongs to %2$@: what moves goes under %2$@ too.", picked.name, picked.clientName))
+        FormFlow {
+            ClientsMergePair {
+                ClientsMergeSide(stays: false) {
+                    ClientsMergeHeading(name: source.name, photoURL: source.photoUrl, species: source.species, isPet: true, linked: source.linked)
+                    lines([[ClientsText.species(source.species), source.breed?.nonEmpty].compactMap { $0 }.joined(separator: " · "), source.clientName, source.details])
                 }
-                ClientsWhatHappensLine(text: LF("Details %1$@ is missing are filled in from %2$@, and its care card is completed, not duplicated.", picked.name, source.name))
-                ClientsWhatHappensLine(text: LF("%@’s record goes. This can’t be undone.", source.name))
-                ClientsWhatHappensLine(text: L("Two pets linked to different pets in PawMiaw can’t be combined."))
+            } target: {
+                ClientsMergeSide(stays: true) {
+                    ClientsMergeHeading(name: picked.name, photoURL: picked.photoUrl, species: picked.species, isPet: true, linked: picked.linked)
+                    lines([[ClientsText.species(picked.species), picked.breed?.nonEmpty].compactMap { $0 }.joined(separator: " · "), picked.clientName, picked.details])
+                }
+            }
+            FormBlock(question: .what, title: L("What happens")) {
+                VStack(alignment: .leading, spacing: 8) {
+                    ClientsWhatHappensLine(text: LF("%1$@ stays. %2$@’s visits, records, invoices, stays, reminders, weight history, notes and history move to it.", picked.name, source.name))
+                    if picked.clientId != source.clientId {
+                        ClientsWhatHappensLine(text: LF("%1$@ belongs to %2$@: what moves goes under %2$@ too.", picked.name, picked.clientName))
+                    }
+                    ClientsWhatHappensLine(text: LF("Details %1$@ is missing are filled in from %2$@, and its care card is completed, not duplicated.", picked.name, source.name))
+                    ClientsWhatHappensLine(text: LF("%@’s record goes. This can’t be undone.", source.name))
+                    ClientsWhatHappensLine(text: L("Two pets linked to different pets in PawMiaw can’t be combined."))
+                }
             }
         }
     }
@@ -872,27 +812,27 @@ struct ClientsUnlinkPetSheet: View {
         ProviderModal(title: LF("Unlink %@?", target.petName), subtitle: L("From the family’s PawMiaw"), systemImage: "link-2-off", accent: .pink, isDirty: choice != "keep" || !reason.isEmpty, form: form, primaryTitle: L("Unlink"), primaryVariant: .destructive, isWorking: working, cancelTitle: L("Keep it linked"), primaryIcon: "link-2-off", primaryDisabled: reading) {
             unlink()
         } content: {
-            VStack(alignment: .leading, spacing: 10) {
-                ClientsWhatHappensLine(text: LF("Your clinic keeps its copy of %@, with every visit, record and invoice.", target.petName), tint: Theme.pink)
-                ClientsWhatHappensLine(text: LF("The family stops sharing %@ with your clinic: what they add in PawMiaw no longer reaches you, and what you write no longer reaches them.", target.petName), tint: Theme.pink)
-                ClientsWhatHappensLine(text: L("If it was the wrong pet, unlink it and invite the family again to link the right one."), tint: Theme.pink)
-                // Said whatever is chosen: paid bills never leave the family that paid them.
-                ClientsWhatHappensLine(text: receiptsLine, tint: Theme.pink)
-            }
-            if reading {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text(L("Checking what they owe…")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+            FormFlow {
+                VStack(alignment: .leading, spacing: 10) {
+                    ClientsWhatHappensLine(text: LF("Your clinic keeps its copy of %@, with every visit, record and invoice.", target.petName), tint: Theme.pink)
+                    ClientsWhatHappensLine(text: LF("The family stops sharing %@ with your clinic: what they add in PawMiaw no longer reaches you, and what you write no longer reaches them.", target.petName), tint: Theme.pink)
+                    ClientsWhatHappensLine(text: L("If it was the wrong pet, unlink it and invite the family again to link the right one."), tint: Theme.pink)
+                    // Said whatever is chosen: paid bills never leave the family that paid them.
+                    ClientsWhatHappensLine(text: receiptsLine, tint: Theme.pink)
                 }
-            } else if asks, let preview {
-                ModalSection(title: L("What happens to what they owe?")) {
-                    VStack(alignment: .leading, spacing: 12) {
+                if reading {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(L("Checking what they owe…")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                    }
+                } else if asks, let preview {
+                    FormBlock(question: .price, title: L("What happens to what they owe?")) {
                         (Text(LF("They owe you %@", preview.owedAmounts)).fontWeight(.bold).foregroundColor(Theme.inkStrong)
                          + Text(" · " + LP(preview.owedCount, "%d open bill", "%d open bills")).foregroundColor(Theme.inkSoft))
                             .font(Theme.text(14))
-                        OptionCards(options: choices, selection: Binding(get: { choice }, set: { choice = $0; form.clear("reason") }))
+                        FormChoices(options: choices, selection: Binding(get: { choice }, set: { choice = $0; form.clear("reason") }))
                         if choice == "forgive" {
-                            PMTextField(L("Why is it forgiven?"), text: $reason, key: "reason", form: form, prompt: L("e.g. The family moved away, a courtesy"), hint: L("Only your team sees the reason. It shows in Cortes as an exception."), multiline: true, required: true, lines: 2...5)
+                            PMTextField(L("Why is it forgiven?"), text: $reason, key: "reason", form: form, prompt: L("e.g. The family moved away, a courtesy"), hint: L("Only your team sees the reason. It shows in Cortes as an exception."), multiline: true, required: true, lines: 2...5, icon: "message-square-text")
                         }
                     }
                 }
@@ -903,11 +843,11 @@ struct ClientsUnlinkPetSheet: View {
     }
 
     private var choices: [OptionCard<String>] {
-        var list = [OptionCard("keep", title: L("Keep charging"), description: L("The family keeps seeing what they owe and their receipts."), icon: "hand-coins", accent: Theme.pink)]
+        var list = [OptionCard("keep", title: L("Keep charging"), description: L("The family keeps seeing what they owe and their receipts."), icon: "hand-coins", hue: FormQuestion.price.hue)]
         if canForgive {
-            list.append(OptionCard("forgive", title: L("Forgive the balance"), description: L("Everything pending is forgiven."), icon: "hand-heart", accent: Theme.pink))
+            list.append(OptionCard("forgive", title: L("Forgive the balance"), description: L("Everything pending is forgiven."), icon: "hand-heart", hue: FormQuestion.price.hue))
         }
-        list.append(OptionCard("not_theirs", title: L("It was another family"), description: L("What was never paid stops showing in their PawMiaw; what was paid stays with whoever paid it."), icon: "users", accent: Theme.pink))
+        list.append(OptionCard("not_theirs", title: L("It was another family"), description: L("What was never paid stops showing in their PawMiaw; what was paid stays with whoever paid it."), icon: "users", hue: FormQuestion.price.hue))
         return list
     }
 

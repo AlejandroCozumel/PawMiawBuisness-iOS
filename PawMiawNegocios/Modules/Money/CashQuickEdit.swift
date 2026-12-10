@@ -66,7 +66,7 @@ struct CashQuickEditSheet: View {
             if let item {
                 fields(item)
             } else if failed {
-                Text(L("This item could not be opened here.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                FormNotice(tone: .warn, message: L("This item could not be opened here."))
                 catalogLink
             } else {
                 LoadingState()
@@ -82,24 +82,23 @@ struct CashQuickEditSheet: View {
     }
 
     @ViewBuilder private func fields(_ item: CashCatalogItem) -> some View {
-        PMTextField(L("Name"), text: Binding(get: { name }, set: { name = String($0.prefix(140)) }), key: "name", form: form, required: true)
-        MoneyField(label: LF("Price (%@)", settings.currency), cents: $price, key: "price", form: form,
-                   hint: keepsNoPrice && price == nil ? L("No price yet: it is asked for when charging. Type one here to stop asking.") : nil, required: !keepsNoPrice)
-            .id("price-\(seed)")
+        FormGrid {
+            PMTextField(L("Name"), text: Binding(get: { name }, set: { name = String($0.prefix(140)) }), key: "name", form: form, required: true, icon: "tag")
+            MoneyField(label: LF("Price (%@)", settings.currency), cents: $price, key: "price", form: form,
+                       hint: keepsNoPrice && price == nil ? L("No price yet: it is asked for when charging. Type one here to stop asking.") : nil, required: !keepsNoPrice)
+                .id("price-\(seed)")
+        }
         CashTaxField(treatment: $treatment, rate: $rate, price: price, settings: settings, form: form)
         if countsStock {
             if canEditInventory {
-                PMTextField(L("On the shelf"), text: Binding(get: { quantity }, set: { quantity = $0.filter(\.isNumber); form.clear("quantity") }), key: "quantity", form: form,
-                            hint: owes < 0 ? LF("%d short: type what is really there to set it right.", -owes) : L("A change is recorded as a stock correction."), keyboard: .numberPad)
-                BarcodeField(label: L("Barcode"), text: $barcode, key: "barcode", form: form, hint: L("Scan it here to save it."))
+                FormGrid {
+                    PMTextField(L("On the shelf"), text: Binding(get: { quantity }, set: { quantity = $0.filter(\.isNumber); form.clear("quantity") }), key: "quantity", form: form,
+                                hint: owes < 0 ? LF("%d short: type what is really there to set it right.", -owes) : L("A change is recorded as a stock correction."), keyboard: .numberPad, icon: "package")
+                    BarcodeField(label: L("Barcode"), text: $barcode, key: "barcode", form: form, hint: L("Scan it here to save it."))
+                }
             } else {
-                Text(owes < 0 ? LF("%d short on the shelf: it needs a count. Your role cannot change stock from here.", -owes)
+                FormNotice(tone: owes < 0 ? .warn : .info, message: owes < 0 ? LF("%d short on the shelf: it needs a count. Your role cannot change stock from here.", -owes)
                      : LF("%d on the shelf. Your role cannot change stock from here.", item.inventory?.quantityOnHand ?? 0))
-                    .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
             }
         }
         // Web: the rest of the item lives in the Catalog, under a dashed rule.

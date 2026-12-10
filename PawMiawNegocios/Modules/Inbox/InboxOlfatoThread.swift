@@ -120,7 +120,7 @@ struct InboxOlfatoThread: View {
                             .foregroundStyle(Theme.blue)
                             .frame(width: 40, height: 40)
                             .background(Theme.surface, in: Circle())
-                            .overlay(Circle().strokeBorder(Theme.blue, lineWidth: 2))
+                            .overlay(Circle().strokeBorder(Theme.blue, lineWidth: Theme.borderWidth))
                             .cardShadow()
                     }
                     .buttonStyle(.plain)
@@ -160,6 +160,8 @@ struct InboxOlfatoThread: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(pet.map { LF("What do you want to know about %@?", $0.name) } ?? L("What do you want to know?"))
                         .font(.brandHeading(compact ? 20 : 24, relativeTo: .title2)).foregroundStyle(Theme.inkStrong)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
                     Text(pet.map { LF("I read %@’s chart with your access. I only read: I never change anything.", $0.name) }
                          ?? L("Ask about your patients or your business. I answer only from what you can already see, and I never change anything."))
                         .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
@@ -206,8 +208,8 @@ struct InboxOlfatoThread: View {
                 .padding(6)
                 .padding(.leading, -2)
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(problem != nil || tooLong ? Theme.destructive : Theme.borderSoft, lineWidth: 1))
-                .overlay { if focused { RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).inset(by: -3).strokeBorder(Theme.mango.opacity(0.4), lineWidth: 3) } }
+                .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(problem != nil || tooLong ? Theme.destructive : Theme.borderSoft, lineWidth: Theme.borderWidth))
+                .overlay { if focused { RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).inset(by: -3).strokeBorder(Theme.mango.opacity(0.4), lineWidth: Theme.borderWidth) } }
                 .cardShadow()
                 HStack(alignment: .top) {
                     if let problem {
@@ -244,7 +246,7 @@ struct InboxOlfatoThread: View {
                 .foregroundStyle(filled ? Theme.onBlue : Theme.blue)
                 .frame(width: 40, height: 40)
                 .background(filled ? Theme.blue : Theme.surface, in: Circle())
-                .overlay { if !filled { Circle().strokeBorder(Theme.blue, lineWidth: 2) } }
+                .overlay { if !filled { Circle().strokeBorder(Theme.blue, lineWidth: Theme.borderWidth) } }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
@@ -270,6 +272,24 @@ struct InboxOlfatoThread: View {
     }
 }
 
+/// "See plans" under a plan gate (the Free plan): the web's Subscription page for whoever manages
+/// the plan; anyone else reads who to ask (the plan sheet's words).
+struct InboxOlfatoPlanAction: View {
+    var compact = false
+    @EnvironmentObject private var workspace: Workspace
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        if workspace.current.map(WorkspaceAccess.managesPlan) ?? false {
+            PMButton(L("See plans"), systemImage: "sparkles", variant: compact ? .outline : .primary, size: compact ? .compact : .regular) {
+                openURL(WorkspaceAccess.billingURL)
+            }
+        } else {
+            Text(L("Ask the owner to choose a plan.")).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkSoft)
+        }
+    }
+}
+
 /// In the box's place: earlier chats stay readable, nothing new is asked.
 struct InboxOlfatoLockedBar: View {
     let gate: InboxOlfatoGate
@@ -285,12 +305,12 @@ struct InboxOlfatoLockedBar: View {
                 RouteLink(ProviderRoute.section(.settings)) { Text(L("Turn it on in Settings")) }
                     .buttonStyle(.pm(.outline, size: .compact))
             }
+            if gate.planRefusal != nil { InboxOlfatoPlanAction(compact: true) }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .cardSurface(fill: AnyShapeStyle(Theme.surfaceMuted), elevated: false)
     }
 }
 
@@ -368,7 +388,7 @@ struct InboxOlfatoAccessPanel: View {
                         .padding(.vertical, 2)
                         .frame(minHeight: 28)
                         .background(Theme.wash(ProviderState.done.color, 10), in: Capsule())
-                        .overlay(Capsule().strokeBorder(ProviderState.done.color, lineWidth: 1))
+                        .overlay(Capsule().strokeBorder(ProviderState.done.color, lineWidth: Theme.borderWidth))
                     }
                 }
             }
@@ -385,7 +405,7 @@ struct InboxOlfatoAccessPanel: View {
                     .padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Theme.wash(ProviderState.waiting.color, 10), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(ProviderState.waiting.color, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(ProviderState.waiting.color, lineWidth: Theme.borderWidth))
                 }
             }
     }
@@ -612,15 +632,10 @@ struct InboxOlfatoReply: View {
     private var whyBox: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L("What was wrong with it?")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-            FlowLayout(spacing: 6) {
-                ForEach(Self.reasons, id: \.value) { option in
-                    FilterChip(title: L(option.title), isSelected: reason == option.value, solid: true) {
-                        reason = option.value
-                        reasonMissing = false
-                    }
-                }
-            }
-            .accessibilityLabel(L("What was wrong with it?"))
+            FormChoices(options: Self.reasons.map { OptionCard($0.value, title: L($0.title), icon: nil, hue: .grey) },
+                        selection: Binding(get: { reason }, set: { reason = $0; reasonMissing = false }),
+                        invalid: reasonMissing && reason == nil, minimum: 160)
+                .accessibilityLabel(L("What was wrong with it?"))
             if reasonMissing && reason == nil {
                 Text(L("Choose what was wrong with the reply.")).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.destructive)
             }
@@ -642,7 +657,7 @@ struct InboxOlfatoReply: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     private func save(_ rating: String?, _ reason: String?) {
@@ -837,7 +852,7 @@ struct InboxReplyText: View {
                         .padding(10)
                     }
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                 }
             }
         }

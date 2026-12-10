@@ -105,6 +105,9 @@
 
 /* Errors */
 "You're offline. Check your connection and try again." = "Estás sin conexión. Revisa tu conexión e inténtalo de nuevo.";
+"You’re offline" = "Estás sin conexión";
+"Check your Wi-Fi or mobile data, then try again." = "Revisa tu Wi-Fi o tus datos móviles y vuelve a intentarlo.";
+"Couldn’t load this" = "No se pudo cargar";
 "Something went wrong. Try again." = "Algo salió mal. Inténtalo de nuevo.";
 "The server's answer could not be read. Update the app or try again." = "No pudimos leer la respuesta del servidor. Actualiza la app o inténtalo de nuevo.";
 "Your session expired. Please sign in again." = "Tu sesión terminó. Vuelve a iniciar sesión.";
@@ -882,3 +885,95 @@
 "Grooming, walking and care" = "Estética, paseos y cuidado";
 "Takes their own visits and sees the allergies, behaviour and care of the pets given to them. Doesn’t see clinical records." = "Atiende sus citas y ve las alergias, el comportamiento y los cuidados de las mascotas que le asignan. No ve expedientes clínicos.";
 "You have no clients of your own yet." = "Aún no tienes clientes a tu cargo.";
+
+"Confirm" = "Confirmar";
+"Recommended" = "Recomendado";
+
+/* The form kit (FormKit, FormPhoto, PhoneField, DayPicker): the web's form-kit-copy, picker-copy, date-range-copy and phone-input words. */
+"add a photo" = "agregar una foto";
+"change photo" = "cambiar la foto";
+"Add a photo" = "Agregar foto";
+"Change photo" = "Cambiar foto";
+"Remove the new photo" = "Quitar la foto nueva";
+"Remove photo %d" = "Quitar la foto %d";
+"%d of %d" = "%d de %d";
+"Undo" = "Deshacer";
+"Photo" = "Foto";
+"Choose from library" = "Elegir de tus fotos";
+"Take a photo" = "Tomar una foto";
+"Choose a day" = "Elige un día";
+"Choose the date" = "Elige la fecha";
+"Clear the date" = "Quitar la fecha";
+"Clear date" = "Borrar fecha";
+"Before dawn" = "Madrugada";
+"Morning" = "Mañana";
+"Afternoon" = "Tarde";
+"Evening" = "Noche";
+"No set time" = "Sin hora fija";
+"%@, time" = "%@, hora";
+"Choose the day" = "Elige el día";
+"Add date" = "Agregar fecha";
+"Pick %@" = "Elige %@";
+"Now choose %@" = "Ahora elige %@";
+"Start over" = "Empezar de nuevo";
+"Previous month" = "Mes anterior";
+"Next month" = "Mes siguiente";
+"Phone country" = "País del teléfono";
+"Search country or code" = "Buscar país o código";
+"No country found." = "Ningún país coincide.";
+"Saved as “%@”: type it again with its country, or" = "Guardado como “%@”: escríbelo de nuevo con su país, o";
+"remove it" = "quítalo";
+
+/* Form kit, 2026-12-02 */
+"Tap again to clear" = "Tócala otra vez para quitarla";
+"Fewer" = "Menos";
+
+/* The Free plan and the plans' new limits (2026-12-10): the plan-limit sheet (Workspace/PlanLimitSheet.swift), "Continue on Free" (Workspace/FreePlanSheet.swift, the paused screen), the plans (PlanCatalog, Onboarding/PlansScreen). */
+"Free@plan" = "Gratis";
+"OK@planLimit" = "Entendido";
+"See plans" = "Ver planes";
+"Not now" = "Ahora no";
+"Talk to us" = "Habla con nosotros";
+"PawMiaw Enterprise" = "PawMiaw Enterprise";
+"Your plan is full" = "Tu plan está lleno";
+"The Free plan is for one person. Choose a plan to bring your team in: Starter has room for 3, Business for 10." = "El plan Gratis es para una persona. Elige un plan para sumar a tu equipo: Starter tiene lugar para 3 y Business para 10.";
+"Your plan includes %d users. Move to a bigger plan, or add users from Subscription." = "Tu plan incluye %d usuarios. Cámbiate a un plan más grande o agrega usuarios desde Suscripción.";
+"Your plan has no room for another location" = "Tu plan no tiene lugar para otra sede";
+"The Free plan has one location. Move to Business to add another." = "El plan Gratis incluye una sede. Cámbiate a Business para agregar otra.";
+"Another location needs the Business plan." = "Otra sede requiere el plan Business.";
+"Add an extra location to your plan in Subscription." = "Agrega una sede adicional a tu plan en Suscripción.";
+"Your plan holds %d active locations. For more, talk to us about Enterprise." = "Tu plan incluye %d sedes activas. Para más, habla con nosotros sobre Enterprise.";
+"Your plan holds %d active locations. Add an extra location in Subscription." = "Tu plan incluye %d sedes activas. Agrega una sede adicional en Suscripción.";
+"Your storage is full" = "Tu almacenamiento está lleno";
+"The Free plan holds %1$@ of files and you're using %2$@. Choose a plan to keep adding photos and documents; nothing you have is deleted." = "El plan Gratis guarda %1$@ de archivos y ya usas %2$@. Elige un plan para seguir agregando fotos y documentos; no se borra nada de lo que tienes.";
+"Olfato AI comes with a paid plan" = "Olfato AI viene con un plan de pago";
+"Ask about your patients, your schedule and your business, with the sources it used. Choose a plan to turn it on." = "Pregunta sobre tus pacientes, tu agenda y tu negocio, con las fuentes que usó. Elige un plan para activarlo.";
+"You've used this month's questions" = "Ya usaste las preguntas de este mes";
+"The Free plan includes %1$d Olfato AI questions a month. They start again on %2$@, or choose a plan for Olfato without this limit." = "El plan Gratis incluye %1$d preguntas a Olfato AI al mes. Vuelven el %2$@, o elige un plan para usar Olfato sin este límite.";
+"Ask %@ to choose a plan." = "Pídele a %@ que elija un plan.";
+"Ask the owner to choose a plan." = "Pídele al dueño que elija un plan.";
+"Continue on Free" = "Seguir en Gratis";
+"Continue on the Free plan" = "Seguir en el plan Gratis";
+"On Free you work on your own at one location, with %@ for files. Nothing is deleted." = "En Gratis trabajas tú solo en una sede, con %@ para archivos. No se borra nada.";
+"These people pause" = "Estas personas se pausan";
+"They keep their history and come back when you upgrade." = "Conservan su historial y vuelven cuando mejores tu plan.";
+"Location that stays open" = "Sede que sigue abierta";
+"The others pause, with their visits waiting to be moved." = "Las demás se pausan y sus citas quedan por reubicar.";
+"%d pending invitations are withdrawn." = "Se retiran %d invitaciones pendientes.";
+"1 pending invitation is withdrawn." = "Se retira 1 invitación pendiente.";
+"Your business is on the Free plan" = "Tu negocio está en el plan Gratis";
+"Pick a plan: the 14-day trial needs no card. Then set up your business details and hours." = "Elige un plan: la prueba de 14 días no pide tarjeta. Después configuras los datos de tu negocio y tus horarios.";
+"14 days free · no card needed · cancel anytime" = "14 días gratis · sin tarjeta · cancela cuando quieras";
+"Plans differ in people, locations, storage and Olfato AI." = "Los planes cambian en personas, sedes, almacenamiento y Olfato AI.";
+"1 location · 3 users" = "1 sede · 3 usuarios";
+"Small team" = "Equipo pequeño";
+"For up to 3 people at one place: clients, pets, appointments, notes and invoices together." = "Para hasta 3 personas en un solo lugar: clientes, mascotas, citas, notas y cobros juntos.";
+"Up to 3 people, one location" = "Hasta 3 personas, una sede";
+"The whole workspace for a small team" = "Todo el espacio profesional para un equipo pequeño";
+"Move up to Business when your team grows" = "Pasa a Business cuando crezca tu equipo";
+"2 locations · 10 users · extra locations" = "2 sedes · 10 usuarios · sedes adicionales";
+"Extra locations, up to 4 in total" = "Sedes adicionales, hasta 4 en total";
+"4 locations · 30 users" = "4 sedes · 30 usuarios";
+"1 user · 1 location · 1 GB" = "1 usuario · 1 sede · 1 GB";
+"Your free trial ends on %@. Add a card before then to keep your plan; if you don't, nothing is charged and the business moves to the Free plan (one person and one location), or pauses if your team is bigger." = "Tu prueba gratis termina el %@. Agrega una tarjeta antes de esa fecha para conservar tu plan; si no, no se cobra nada y el negocio pasa al plan Gratis (una persona y una sede), o se pausa si tu equipo es más grande.";
+"Once you finish there, this business opens here on its own. If it doesn’t, check again." = "En cuanto termines ahí, el negocio se abre aquí solo. Si no, revisa otra vez.";

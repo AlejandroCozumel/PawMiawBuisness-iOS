@@ -230,7 +230,7 @@ struct TeamAccountDeletionPanel: View {
                 PMButton(L("Cancel account deletion"), isWorking: cancelling) { cancelDeletion() }
             }
         }
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.coral, lineWidth: 2))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.coral, lineWidth: Theme.borderWidth))
     }
 
     // MARK: Not scheduled
@@ -251,7 +251,7 @@ struct TeamAccountDeletionPanel: View {
                 }
             }
         }
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.mix(Theme.coral, 58, with: Theme.borderSoft), lineWidth: 2))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.mix(Theme.coral, 58, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
     }
 
     @ViewBuilder
@@ -272,7 +272,7 @@ struct TeamAccountDeletionPanel: View {
             .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
             .padding(16).frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
             if appleBlocks {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(L("Sign in with Apple again so PawMiaw can revoke your Apple authorization when deletion completes.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
@@ -281,7 +281,7 @@ struct TeamAccountDeletionPanel: View {
                 }
                 .padding(16)
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 2))
+                .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
             }
             if !codeSent {
                 PMButton(L("Email verification code"), systemImage: "mail", variant: .destructive, isWorking: sending) { openGate() }
@@ -327,7 +327,7 @@ struct TeamAccountDeletionPanel: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.coral, lineWidth: 2))
+        .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.coral, lineWidth: Theme.borderWidth))
     }
 
     /// What happens to one household the person owns: theirs to decide when another adult has full access.
@@ -450,7 +450,7 @@ struct TeamAccountDeletionPanel: View {
                     .font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .background(Theme.surface, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1))
+                    .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
             }
         }
     }

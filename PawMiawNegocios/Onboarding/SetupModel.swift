@@ -18,7 +18,7 @@ import SwiftUI
 
 // MARK: - What the server says (GET /provider-setup)
 
-struct OnboardSetupState: Decodable {
+nonisolated struct OnboardSetupState: Decodable {
     struct StepStatus: Decodable { let done: Bool?; let missing: [String]? }
     struct Service: Decodable, Hashable {
         let serviceId: String

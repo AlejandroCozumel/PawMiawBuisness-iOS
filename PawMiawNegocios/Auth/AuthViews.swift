@@ -430,7 +430,7 @@ struct AuthCodeField: View {
             .frame(maxWidth: 60, minHeight: 60)
             .frame(maxWidth: .infinity)
             .background(Theme.inputFill, in: shape)
-            .overlay(shape.strokeBorder(invalid ? Theme.coral : current ? Theme.blue : Theme.borderSoft, lineWidth: current || invalid ? 2 : 1))
+            .overlay(shape.strokeBorder(invalid ? Theme.coral : current ? Theme.blue : Theme.borderSoft, lineWidth: Theme.borderWidth))
             .animation(.easeOut(duration: 0.15), value: current)
     }
 }

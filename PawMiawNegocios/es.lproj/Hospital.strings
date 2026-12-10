@@ -777,3 +777,8 @@
 /* Confirm sheets: the web's own cancel words */
 "Keep it" = "Conservar";
 "Not now" = "Ahora no";
+"Could not load this day." = "No se pudo cargar este día.";
+
+"Family" = "Familia";
+
+"Medicine name" = "Nombre del medicamento";

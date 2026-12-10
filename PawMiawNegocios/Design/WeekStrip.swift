@@ -131,13 +131,64 @@ struct WeekCard: View {
     @State private var shownWeek: String?
 
     var body: some View {
+        if framed {
+            strip
+                .padding(.horizontal, 10)
+                .padding(.top, 6)
+                .padding(.bottom, 10)
+                .cardSurface()
+        } else {
+            strip
+        }
+    }
+
+    private var strip: some View {
         WeekStrip(day: day, today: today, marks: marks, shownWeek: $shownWeek, dots: dots, first: first, last: last,
                   endsToday: endsToday, turnsDay: turnsDay, wholeWeek: wholeWeek, choose: choose)
-            .padding(.horizontal, framed ? 10 : 0)
-            .padding(.top, framed ? 6 : 0)
-            .padding(.bottom, framed ? 10 : 0)
-            .background(framed ? AnyShapeStyle(Theme.surface) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(framed ? Theme.borderSoft : .clear, lineWidth: 1))
+    }
+}
+
+/// Shared header week controller: keeps the 7-day strip tucked behind `ModuleHeader`'s calendar
+/// button (`tool`) by default on Today, and opens `WeekStrip` in `drawer` starting on Today.
+struct HeaderWeek {
+    let day: String
+    let today: String
+    let marks: DayMarks
+    let open: Binding<Bool>
+    let shownWeek: Binding<String?>
+    var dots: Set<WeekDots> = []
+    var first: String? = nil
+    var last: String? = nil
+    var endsToday: Bool = false
+    var turnsDay: Bool = false
+    var wholeWeek: Bool = false
+    let choose: (String) -> Void
+
+    private var away: Bool {
+        let limits = WeekDays.limits(first, last, today: today)
+        return limits.contains(today) && day != today && !wholeWeek
+    }
+
+    @MainActor var button: AnyView {
+        AnyView(WeekButton(open: open, away: away))
+    }
+
+    @MainActor var strip: AnyView? {
+        open.wrappedValue ? AnyView(
+            WeekStrip(
+                day: day,
+                today: today,
+                marks: marks,
+                shownWeek: shownWeek,
+                dots: dots,
+                first: first,
+                last: last,
+                endsToday: endsToday,
+                turnsDay: turnsDay,
+                wholeWeek: wholeWeek,
+                choose: choose
+            )
+        ) : nil
     }
 }
 
@@ -156,7 +207,7 @@ struct WeekButton: View {
                 .foregroundStyle(on ? Theme.blue : Theme.inkSoft)
                 .frame(width: 36, height: 36)
                 .background(on ? AnyShapeStyle(Theme.wash(Theme.blue, 10)) : AnyShapeStyle(Theme.surface), in: Circle())
-                .overlay(Circle().strokeBorder(on ? Theme.blue : Theme.borderSoft, lineWidth: 1))
+                .overlay(Circle().strokeBorder(on ? Theme.blue : Theme.borderSoft, lineWidth: Theme.borderWidth))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(open ? L("Hide the week") : L("Choose another day"))
@@ -188,11 +239,19 @@ struct WeekStrip: View {
     @State private var forward = true
     @State private var picking = false
 
+    private var anchor: String { endsToday ? (last.map { min($0, today) } ?? today) : today }
     private var start: String { shownWeek ?? weekOf(day) }
-    private var away: Bool { start != weekOf(today) || (day != today && !wholeWeek) }
+    private var away: Bool { limits.contains(today) && (start != weekOf(today) || (day != today && !wholeWeek)) }
     private var limits: ClosedRange<String> { WeekDays.limits(first, last, today: today) }
 
-    private func weekOf(_ day: String) -> String { WeekDays.start(of: day, today: today, endsToday: endsToday) }
+    private func weekOf(_ day: String) -> String {
+        if !limits.contains(today) {
+            if let first, let last, WeekDays.shift(first, 6) >= last { return first }
+            let clamped = min(max(today, limits.lowerBound), limits.upperBound)
+            return WeekDays.start(of: day, today: clamped, endsToday: clamped == limits.upperBound && day <= clamped)
+        }
+        return WeekDays.start(of: day, today: anchor, endsToday: endsToday)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -219,8 +278,10 @@ struct WeekStrip: View {
         .onChange(of: day) { _, new in show(weekOf(new)) }
         // Turned in the day view, then the page shows the whole week: the chosen day's, as its content.
         .onChange(of: turnsDay) { _, turns in if turns { show(weekOf(day)) } }
-        // Past midnight the weeks count from the new day.
-        .onChange(of: today) { _, new in shownWeek = WeekDays.start(of: day, today: new, endsToday: endsToday) }
+        // Past midnight (or when a bounded range changes) the weeks count from the new anchor.
+        .onChange(of: today) { _, _ in shownWeek = weekOf(day) }
+        .onChange(of: first) { _, _ in shownWeek = weekOf(day) }
+        .onChange(of: last) { _, _ in shownWeek = weekOf(day) }
         // Kept from the start, so a week never changes without turning.
         .onAppear { if shownWeek == nil { shownWeek = start } }
         .task(id: "\(start)|\(workspace.scopeVersion)") { await readDots() }
@@ -344,7 +405,7 @@ struct WeekStrip: View {
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 68)
             .background(chosen ? AnyShapeStyle(Theme.blue) : AnyShapeStyle(Color.clear), in: shape)
-            .overlay { shape.strokeBorder(isToday && !chosen ? Theme.blue : .clear, lineWidth: 1.5) }
+            .overlay { shape.strokeBorder(isToday && !chosen ? Theme.blue : .clear, lineWidth: Theme.borderWidth) }
             .contentShape(shape)
             .animation(.easeOut(duration: 0.2), value: chosen)
         }

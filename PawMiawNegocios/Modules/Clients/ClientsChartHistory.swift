@@ -175,7 +175,7 @@ struct ClientsTimelineView: View {
                     .foregroundStyle(Theme.mix(tone, 70, with: Theme.inkStrong))
                     .frame(width: 28, height: 28)
                     .background(Theme.wash(tone, 25), in: Circle())
-                    .overlay(Circle().strokeBorder(Theme.surface, lineWidth: 2))
+                    .overlay(Circle().strokeBorder(Theme.surface, lineWidth: Theme.borderWidth))
                     .padding(.top, 10)
             }
             .frame(width: 28)
@@ -207,7 +207,7 @@ struct ClientsTimelineView: View {
                 }
             }
             .background(Theme.surface, in: shape)
-            .overlay(shape.strokeBorder(isOpen ? Theme.blue : Theme.borderSoft, lineWidth: 1))
+            .overlay(shape.strokeBorder(isOpen ? Theme.blue : Theme.borderSoft, lineWidth: Theme.borderWidth))
             .shadow(color: Theme.navy.opacity(isOpen ? 0.06 : 0), radius: 2, y: 1)
             .padding(.bottom, 8)
         }
@@ -451,7 +451,7 @@ struct ClientsTimelineView: View {
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(tone.map { AnyShapeStyle(Theme.wash($0, 8)) } ?? AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     /// A record's type-specific fields, as label and value.
@@ -822,7 +822,7 @@ struct ClientsChartFiles: View {
         }
         .background(Theme.surface)
         .clipShape(shape)
-        .overlay(shape.strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(shape.strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
         if let url = APIConfig.assetURL(file.url) {
             Link(destination: url) { content }
                 .accessibilityLabel(LF("Open %@", file.fileName ?? L("File")))
@@ -1007,11 +1007,20 @@ struct ClientsWeightSheet: View {
         ProviderModal(title: LF("Weigh %@", chart.pet.name), subtitle: chart.weights?.latestGrams.map { LF("Last weight: %@", ClientsText.weight($0) ?? "—") } ?? L("No weight yet"), systemImage: "scale", accent: .aqua, isDirty: !kilograms.isEmpty || !notes.isEmpty, form: form, primaryTitle: saving ? L("Saving…") : L("Save weight"), isWorking: saving, primaryIcon: "scale") {
             save()
         } content: {
-            PMTextField(L("Weight (kg)"), text: $kilograms, key: "weight", form: form, prompt: "12.4", hint: change.map { LF("That is %d%% from the last weight — check it’s right.", Int(($0 * 100).rounded())) }, keyboard: .decimalPad, required: true)
-            DateTimeField(label: L("Day"), date: $day, zone: .current, max: Date(), components: [.date], key: "day", form: form)
-            PMTextField(L("Note (optional)"), text: $notes, prompt: L("e.g. Fasting, before surgery"))
-            if chart.pet.linked == true {
-                ToggleRow(title: L("Show it to the family in PawMiaw"), isOn: $shared)
+            FormFlow {
+                FormBlock(question: .health, title: L("Weight"), systemImage: "scale") {
+                    FormGrid {
+                        PMTextField(L("Weight (kg)"), text: $kilograms, key: "weight", form: form, prompt: "12.4", keyboard: .decimalPad, required: true, icon: "scale")
+                        DateTimeField(label: L("Day"), date: $day, zone: .current, max: Date(), components: [.date], key: "day", form: form, icon: "calendar-days")
+                    }
+                    if let change {
+                        FormNotice(tone: .warn, message: LF("That is %d%% from the last weight — check it’s right.", Int((change * 100).rounded())))
+                    }
+                    PMTextField(L("Note (optional)"), text: $notes, prompt: L("e.g. Fasting, before surgery"), icon: "notebook-pen")
+                    if chart.pet.linked == true {
+                        ToggleRow(title: L("Show it to the family in PawMiaw"), isOn: $shared, icon: "users-round")
+                    }
+                }
             }
         }
     }

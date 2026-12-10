@@ -45,7 +45,7 @@ extension Color {
 
 enum Theme {
     // MARK: Surfaces and ink (AuthTheme, web --canvas/--surface/--ink-*)
-    static let canvas = Color.scheme(light: (245, 247, 251), dark: (18, 18, 20))          // --provider-canvas
+    static let canvas = Color.scheme(light: (250, 250, 248), dark: (18, 18, 20))
     static let surface = Color.scheme(light: (255, 255, 255), dark: (28, 28, 30))
     static let surfaceMuted = Color.scheme(light: (245, 248, 251), dark: (36, 36, 40))
     static let borderSoft = Color.scheme(light: (220, 228, 237), dark: (58, 58, 64))
@@ -89,6 +89,23 @@ enum Theme {
     /// `color-mix(in srgb, color p%, var(--surface))`: a wash of a colour over the surface.
     static func wash(_ color: Color, _ percent: Double) -> some ShapeStyle { WashStyle(color: color, amount: percent / 100) }
 
+    // MARK: Module hero
+    static let heroOutline = blueFixed
+    static var heroFill: some ShapeStyle { wash(heroOutline, 45) }
+    static var heroChipFill: some ShapeStyle { wash(heroOutline, 15) }
+    static let heroControlEdge = Color.scheme(light: (255, 255, 255), dark: (154, 206, 250))
+    /// The soft ink on a tinted ground, where `inkSoft` falls under 4.5:1.
+    static let inkMuted = Color.scheme(light: (74, 90, 113), dark: (190, 190, 202))
+
+    /// A row's ground in its state's colour (a section's band: twice as strong). By day the pale
+    /// ones (light blue, pink, lavender, butter) need more than the deep ones to be seen at all; by night they
+    /// need less, or the white words on them fade.
+    static func rowGround(_ tone: Color, times: Double = 1) -> some ShapeStyle {
+        let light: Double = tone == aqua ? 22 : tone == pink || tone == lavender || tone == butter ? 26 : tone == mango ? 14 : tone == destructive ? 11 : 8
+        let dark: Double = tone == mango || tone == destructive ? 12 : 10
+        return SchemeWashStyle(color: tone, light: light * times / 100, dark: dark * times / 100)
+    }
+
     // MARK: Type
     static func heading(_ size: CGFloat, relativeTo style: Font.TextStyle = .title3) -> Font { .brandHeading(size, relativeTo: style) }
     static func text(_ size: CGFloat = 16, weight: Font.Weight = .regular, relativeTo style: Font.TextStyle = .body) -> Font { .brandText(size, weight: weight, relativeTo: style) }
@@ -111,6 +128,8 @@ enum Theme {
 
     // MARK: Shape (styles/radius.css; --organic is 0, so every corner is even)
     static let cardRadius: CGFloat = 28      // --radius-card: cards, panels, modals, the module header
+    static let cardOutline = Theme.blue.opacity(0.65)
+    static let borderWidth: CGFloat = 2
     static let boxRadius: CGFloat = 16       // --radius-box: a bordered box or row inside a card, a menu
     static let fieldRadius: CGFloat = 16     // --radius-field: inputs, selects, switch cards
     static let chipRadius: CGFloat = 14      // --radius-chip: small tiles, toggles, compact chips
@@ -283,6 +302,25 @@ enum Hue: String, CaseIterable {
         }
     }
 
+    /// The hue nearest an older accent colour (web `SECTION_HUES`: aqua → sky, butter → butter,
+    /// pink → peach, the neutral greys → grey); any other colour goes to the closest hue by its RGB.
+    static func nearest(_ color: Color) -> Hue {
+        if color == Theme.aqua || color == Theme.blue || color == Theme.blueFixed || color == Theme.blueWash { return .sky }
+        if color == Theme.butter || color == Theme.lime || color == Theme.gold { return .butter }
+        if color == Theme.pink || color == Theme.mango || color == Theme.apricot || color == Theme.coral { return .peach }
+        if color == Theme.lavender { return .lavender }
+        if color == Theme.borderSoft || color == Theme.surfaceMuted || color == Theme.inkSoft || color == Theme.surface { return .grey }
+        if let same = Hue.allCases.first(where: { $0.color == color }) { return same }
+        let light = EnvironmentValues()
+        let target = color.resolve(in: light)
+        func distance(_ hue: Hue) -> Float {
+            let other = hue.color.resolve(in: light)
+            let red = target.red - other.red, green = target.green - other.green, blue = target.blue - other.blue
+            return red * red + green * green + blue * blue
+        }
+        return Hue.allCases.min { distance($0) < distance($1) } ?? .sky
+    }
+
     /// A business category's icon (web PROVIDER_CATEGORY_ICONS).
     static func categoryIcon(_ category: String?) -> String {
         switch category {
@@ -299,6 +337,36 @@ enum Hue: String, CaseIterable {
     }
 }
 
+extension Hue {
+    /// The hue strong enough for a white icon on it (3.8:1 or more): the pale `color` needs a dark one.
+    var vivid: Color {
+        switch self {
+        case .sky: Color(red: 31 / 255, green: 127 / 255, blue: 224 / 255)
+        case .lavender: Color(red: 146 / 255, green: 80 / 255, blue: 208 / 255)
+        case .mint: Color(red: 38 / 255, green: 146 / 255, blue: 74 / 255)
+        case .peach: Color(red: 212 / 255, green: 90 / 255, blue: 10 / 255)
+        case .butter: Color(red: 168 / 255, green: 119 / 255, blue: 0 / 255)
+        case .teal: Color(red: 16 / 255, green: 143 / 255, blue: 138 / 255)
+        case .periwinkle: Color(red: 90 / 255, green: 99 / 255, blue: 230 / 255)
+        case .grey: Color(red: 100 / 255, green: 116 / 255, blue: 139 / 255)
+        }
+    }
+}
+
+extension Theme {
+    /// A number's colour, strong enough for a white icon on it: its hue's `vivid`, or the brand colour's own.
+    static func vivid(_ accent: Color) -> Color {
+        if let hue = Hue.allCases.first(where: { $0.color == accent }) { return hue.vivid }
+        if accent == blue { return blueFixed }
+        if accent == aqua { return Hue.sky.vivid }
+        if accent == lavender { return Hue.lavender.vivid }
+        if accent == butter || accent == lime { return Hue.butter.vivid }
+        if accent == pink { return Color(red: 209 / 255, green: 72 / 255, blue: 127 / 255) }
+        if accent == mango { return Color(red: 204 / 255, green: 99 / 255, blue: 0 / 255) }
+        return blueFixed
+    }
+}
+
 /// A colour a toned chip, tab or segment can wear (web `ChipTone`, lib/provider-colors.ts):
 /// the colour it tints with while quiet, and the deep shade it is filled with under white
 /// ink while chosen (`TONE_FILLS`, light / dark). The one table of those shades.
@@ -309,6 +377,8 @@ enum ChipTone: Hashable {
     case state(ProviderState)
     /// `EXPIRED_TONE`: the red of "out", deepened with cocoa.
     case expired
+    /// Home's "Por cobrar": the pink of its card and rows.
+    case toPay
 
     static let upcoming = ChipTone.state(.upcoming)
     static let waiting = ChipTone.state(.waiting)
@@ -326,6 +396,7 @@ enum ChipTone: Hashable {
         case .state(let state): state.color
         // color-mix(in srgb, var(--destructive) 55%, var(--brand-cocoa))
         case .expired: Color.scheme(light: (145, 47, 35), dark: (168, 90, 70))
+        case .toPay: Theme.pink
         }
     }
 
@@ -354,6 +425,7 @@ enum ChipTone: Hashable {
             case .closed: Color.scheme(light: (74, 86, 104), dark: (82, 94, 112))
             }
         case .expired: Color.scheme(light: (122, 31, 31), dark: (190, 59, 83))
+        case .toPay: Color.scheme(light: (157, 45, 98), dark: (166, 56, 108))
         }
     }
 }
@@ -372,13 +444,24 @@ private struct WashStyle: ShapeStyle {
     }
 }
 
+/// A wash over the surface at one strength by day and another by night.
+private struct SchemeWashStyle: ShapeStyle {
+    let color: Color
+    let light: Double
+    let dark: Double
+
+    func resolve(in environment: EnvironmentValues) -> Color.Resolved {
+        WashStyle(color: color, amount: environment.colorScheme == .dark ? dark : light).resolve(in: environment)
+    }
+}
+
 extension Theme {
     /// `color-mix(in srgb, a p%, b)`.
     static func mix(_ a: Color, _ percent: Double, with b: Color) -> some ShapeStyle { WashStyle(color: a, amount: percent / 100, base: b) }
 }
 
 extension View {
-    /// The web's `--shadow-card` (0 18 36, navy 8%; black 32% in dark).
+    /// Short elevation around the outside of a card.
     func cardShadow() -> some View {
         modifier(CardShadow())
     }
@@ -387,6 +470,8 @@ extension View {
 private struct CardShadow: ViewModifier {
     @Environment(\.colorScheme) private var scheme
     func body(content: Content) -> some View {
-        content.shadow(color: scheme == .dark ? .black.opacity(0.32) : Theme.navy.opacity(0.08), radius: 18, x: 0, y: 18)
+        content
+            .compositingGroup()
+            .shadow(color: Theme.cardShadow.opacity(scheme == .dark ? 0.35 : 0.11), radius: 8, y: 4)
     }
 }

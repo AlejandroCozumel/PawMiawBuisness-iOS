@@ -53,9 +53,9 @@ struct SvcGroomPetsTab: View {
             RowDivider()
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    FilterChip(title: L("All"), count: counts?.pets, isSelected: due == "all", tone: Theme.blue) { due = "all" }
-                    FilterChip(title: L("Overdue"), count: counts?.overdue, isSelected: due == "overdue", tone: Theme.pink, icon: "bell-ring") { due = due == "overdue" ? "all" : "overdue" }
-                    FilterChip(title: L("Due soon"), count: counts?.soon, isSelected: due == "soon", tone: Theme.mango, icon: "clock-3") { due = due == "soon" ? "all" : "soon" }
+                    FilterChip(title: L("All"), count: query.nonEmpty == nil ? counts?.pets : nil, isSelected: due == "all", tone: Theme.blue) { due = "all" }
+                    FilterChip(title: L("Overdue"), count: query.nonEmpty == nil ? counts?.overdue : nil, isSelected: due == "overdue", tone: Theme.pink, icon: "bell-ring") { due = due == "overdue" ? "all" : "overdue" }
+                    FilterChip(title: L("Due soon"), count: query.nonEmpty == nil ? counts?.soon : nil, isSelected: due == "soon", tone: Theme.mango, icon: "clock-3") { due = due == "soon" ? "all" : "soon" }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 2)
@@ -80,8 +80,8 @@ struct SvcGroomPetsTab: View {
     @ViewBuilder private var rows: some View {
         if !pager.loadedOnce && pager.isLoading {
             LoadingState()
-        } else if pager.error != nil, pager.items.isEmpty {
-            SvcLoadError(message: L("The groomed pets couldn’t be loaded.")) { await pager.reload() }
+        } else if let error = pager.error, pager.items.isEmpty {
+            ErrorState(message: error, title: L("The groomed pets couldn’t be loaded.")) { await pager.reload() }
                 .padding(16)
         } else if pager.items.isEmpty {
             EmptyState(systemImage: query.nonEmpty != nil ? "search" : "paw-print",
@@ -248,42 +248,41 @@ private struct SvcGroomPetSheet: View {
                       secondaryActions: whatsApp.map { link in [ModalAction(L("WhatsApp"), icon: "message-circle") { UIApplication.shared.open(link) }] } ?? [],
                       // Web: the pet's own photo in the header's pebble.
                       primaryIcon: "calendar-plus", pebbleImageURL: row.pet.photoUrl, onPrimary: canBook ? { book() } : nil) {
-            FlowLayout(spacing: 16) {
-                fact("scissors", L("Grooms here")) { Text("\(row.groomCount ?? 0)") }
-                fact("repeat-2", L("Comes back")) {
-                    if let weeks = row.rebookEveryWeeks {
-                        Text(SvcTime.cadence(weeks))
-                    } else if let weeks = row.effectiveRebookWeeks {
-                        Text(SvcTime.cadence(weeks)) + Text(" · " + L("the business’s default")).font(Theme.text(12)).fontWeight(.regular).foregroundColor(Theme.inkSoft)
-                    } else {
-                        Text(L("No cadence"))
+            FormFlow {
+                VStack(alignment: .leading, spacing: 12) {
+                    DetailContact(name: row.client.name, phone: row.client.phone)
+                    FormFacts([
+                        FormFact(L("Grooms here"), value: "\(row.groomCount ?? 0)", icon: "scissors", hue: .lavender),
+                        FormFact(L("Comes back"), value: cadence, icon: "repeat-2", hue: .lavender),
+                        // Web `DueCell`: the urgency's dot before the words, the day under them.
+                        FormFact(L("Due"), icon: "calendar-plus", hue: .lavender) {
+                            SvcDueCell(nextBookedAt: row.nextBookedAt, nextGroomDueAt: row.nextGroomDueAt)
+                        },
+                    ], minimum: 150)
+                    PMButton(L("Open chart"), variant: .link, size: .small) {
+                        dismiss()
+                        push(.patientChart(petId: row.pet.id))
                     }
                 }
-                fact("calendar-plus", L("Due")) { SvcDueCell(nextBookedAt: row.nextBookedAt, nextGroomDueAt: row.nextGroomDueAt) }
-            }
-            // Web: a blue link after the facts.
-            PMButton(L("Open chart"), variant: .link, size: .small) {
-                dismiss()
-                push(.patientChart(petId: row.pet.id))
-            }
 
-            SvcCareCard(petId: row.pet.id, petName: row.pet.name, canEdit: canEditCard, photoURL: row.pet.photoUrl, species: row.pet.species)
+                SvcCareCard(petId: row.pet.id, petName: row.pet.name, canEdit: canEditCard, photoURL: row.pet.photoUrl, species: row.pet.species)
 
-            ModalSection(title: L("Grooming history"), systemImage: "history", tint: Theme.aqua) {
-                if let history {
-                    if history.isEmpty {
-                        EmptyState(systemImage: "scissors", title: L("No grooms here yet"), message: L("Each groom is kept here with its report and its before and after photos."), accent: Theme.pink)
-                    } else {
-                        VStack(spacing: 12) {
-                            ForEach(Array(history.enumerated()), id: \.element.id) { index, item in
-                                SvcGroomHistoryRow(item: item, startsOpen: index == 0)
+                FormBlock(question: .what, title: L("Grooming history"), systemImage: "history") {
+                    if let history {
+                        if history.isEmpty {
+                            EmptyState(systemImage: "scissors", title: L("No grooms here yet"), message: L("Each groom is kept here with its report and its before and after photos."), accent: Theme.pink)
+                        } else {
+                            VStack(spacing: 12) {
+                                ForEach(Array(history.enumerated()), id: \.element.id) { index, item in
+                                    SvcGroomHistoryRow(item: item, startsOpen: index == 0)
+                                }
                             }
                         }
+                    } else if let historyError {
+                        ErrorState(message: historyError, title: L("The history couldn’t be loaded.")) { await loadHistory() }
+                    } else {
+                        LoadingState()
                     }
-                } else if historyError != nil {
-                    SvcLoadError(message: L("The history couldn’t be loaded.")) { await loadHistory() }
-                } else {
-                    LoadingState()
                 }
             }
         }
@@ -292,18 +291,11 @@ private struct SvcGroomPetSheet: View {
 
     private var whatsApp: URL? { canRemind ? ContactLinks.whatsApp(row.client.phone) : nil }
 
-    /// A fact of the pet's grooming (web `Fact`): a pink disc, the micro-label, the value.
-    private func fact<Value: View>(_ icon: String, _ label: String, @ViewBuilder value: () -> Value) -> some View {
-        HStack(spacing: 8) {
-            Glyph(icon, size: 16)
-                .foregroundStyle(Theme.inkStrong)
-                .frame(width: 32, height: 32)
-                .background(Theme.wash(Theme.pink, 20), in: Circle())
-            VStack(alignment: .leading, spacing: 0) {
-                Eyebrow(label, size: 10.6)
-                value().font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-            }
-        }
+    /// How often it comes back (web `Fact`), the business's default said as such.
+    private var cadence: String {
+        if let weeks = row.rebookEveryWeeks { return SvcTime.cadence(weeks) }
+        if let weeks = row.effectiveRebookWeeks { return SvcTime.cadence(weeks) + " · " + L("the business’s default") }
+        return L("No cadence")
     }
 
     /// The Agenda's booking with this pet, on its last service.
@@ -377,7 +369,7 @@ private struct SvcGroomHistoryRow: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                 .padding(.top, 8)
             } else if item.status == "completed" {
                 Text(L("No report was written.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).padding(.top, 8)
@@ -386,7 +378,7 @@ private struct SvcGroomHistoryRow: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
         .onAppear { if startsOpen { open = true } }
     }
 }
@@ -431,8 +423,8 @@ struct SvcCareCard: View {
             VStack(alignment: .leading, spacing: 12) {
                 if let profile {
                     content(profile)
-                } else if failed != nil {
-                    SvcLoadError(message: L("The care card couldn’t be loaded.")) { await load() }
+                } else if let failed {
+                    ErrorState(message: failed, title: L("The care card couldn’t be loaded.")) { await load() }
                 } else {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 80)
                 }
@@ -491,7 +483,7 @@ struct SvcCareCard: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.blue, 30, with: Theme.borderSoft), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.blue, 30, with: Theme.borderSoft), style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4])))
         } else {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 6) {
                 row(L("Cut"), profile.groomStyle)
@@ -518,7 +510,7 @@ struct SvcCareCard: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
         }
     }
 
@@ -597,42 +589,25 @@ private struct SvcCareCardForm: View {
 
     var body: some View {
         ProviderModal(title: LF("%@'s care card", petName), subtitle: LF("Kept for everyone in the workspace who works with %@.", petName), systemImage: "paw-print", accent: .aqua, isDirty: dirty, form: form, primaryTitle: L("Save"), isWorking: working, cancelTitle: L("Back"), onPrimary: save) {
-            ModalSection(title: L("Handling")) {
-                FlowLayout(spacing: 6) {
-                    ForEach(SvcHandling.all, id: \.self) { tag in
-                        SvcChoiceChip(title: SvcReportText.option(tag), isSelected: tags.contains(tag), danger: SvcHandling.warn.contains(tag)) {
-                            if tags.contains(tag) { tags.removeAll { $0 == tag } } else { tags.append(tag) }
+            FormFlow {
+                FormBlock(question: .health, title: L("Handling"), systemImage: "paw-print") {
+                    FormChoices(options: SvcHandling.all.map { OptionCard($0, title: SvcReportText.option($0), icon: nil, hue: SvcHandling.warn.contains($0) ? .peach : .teal) },
+                                selection: Binding(get: { Set(tags) }, set: { picked in tags = SvcHandling.all.filter(picked.contains) }),
+                                minimum: 140)
+                }
+                if grooming {
+                    FormBlock(question: .what, title: L("Grooming"), systemImage: "scissors") {
+                        PMTextField(L("Style"), text: $style, prompt: L("Cut: puppy cut, round ears…"), icon: "sparkles")
+                        FormGrid {
+                            PMTextField(L("Tools"), text: $tools, prompt: L("Tools: blade 7F, comb 1/2\"…"), icon: "scissors")
+                            PMTextField(L("Products"), text: $products, prompt: L("Products: oatmeal shampoo…"), icon: "droplets")
                         }
+                        PMTextField(L("Comes back every"), text: $weeks, key: "weeks", form: form, prompt: "6", number: .plain, suffix: L("weeks"), icon: "repeat-2")
                     }
                 }
-            }
-            if grooming {
-                ModalSection(title: L("Grooming")) {
-                    TextField(L("Cut: puppy cut, round ears…"), text: $style).fieldChrome()
-                    TextField(L("Tools: blade 7F, comb 1/2\"…"), text: $tools).fieldChrome()
-                    TextField(L("Products: oatmeal shampoo…"), text: $products).fieldChrome()
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 8) {
-                            Text(L("Comes back every")).font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
-                            TextField("6", text: $weeks)
-                                .keyboardType(.numberPad)
-                                .multilineTextAlignment(.center)
-                                .fieldChrome(invalid: form.error("weeks") != nil)
-                                .frame(width: 80)
-                                .onChange(of: weeks) { _, _ in form.clear("weeks") }
-                            Text(L("weeks")).font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
-                        }
-                        if let error = form.error("weeks") {
-                            Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral)
-                        }
-                    }
-                    .id("weeks")
+                FormBlock(question: .notes, title: LF("Notes for whoever takes %@", petName)) {
+                    PMTextField(L("Notes"), text: $notes, prompt: L("Keys, route, feeding, where the leash is…"), multiline: true, lines: 4...10)
                 }
-            }
-            ModalSection(title: LF("Notes for whoever takes %@", petName)) {
-                TextField(L("Keys, route, feeding, where the leash is…"), text: $notes, axis: .vertical)
-                    .lineLimit(4...10)
-                    .fieldChrome(multiline: true)
             }
         }
         .onAppear {
@@ -702,8 +677,8 @@ struct SvcGroomDueTab: View {
             }
             if list == nil && failed == nil {
                 LoadingState()
-            } else if failed != nil, list == nil {
-                SvcLoadError(message: L("The list couldn’t be loaded.")) { await load() }
+            } else if let failed, list == nil {
+                ErrorState(message: failed, title: L("The list couldn’t be loaded.")) { await load() }
             } else if items.isEmpty {
                 EmptyState(systemImage: "scissors", title: L("Nobody is due back in this window."), message: L("A pet is due when its cadence (on its care card, or the default in Settings) has passed since its last groom."), accent: Theme.pink, panel: true)
             } else {
@@ -899,8 +874,8 @@ struct SvcGroomSettingsTab: View {
                     }
                 }
             }
-        } else if failed != nil {
-            SvcLoadError(message: L("The settings couldn’t be loaded.")) { await load() }
+        } else if let failed {
+            ErrorState(message: failed, title: L("The settings couldn’t be loaded.")) { await load() }
         } else {
             LoadingState()
                 .task { await load() }
@@ -909,18 +884,14 @@ struct SvcGroomSettingsTab: View {
 
     private var dueRule: some View {
         SettingsRule(icon: "repeat-2", tone: Theme.mango, title: L("Due back"), hint: L("When a pet’s care card doesn’t say how often it comes, it is due this many weeks after its last groom. Empty: six weeks.")) {
-            FlowLayout(spacing: 8) {
-                Text(L("Every")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
+            FormField(label: L("Every"), key: "weeks", form: form, problem: parsedWeeks.ok ? nil : L("From 1 to 52"), suffix: L("weeks")) {
                 TextField("6", text: Binding(get: { weeks }, set: { weeks = String($0.filter(\.isNumber).prefix(2)); form.clear("weeks") }))
                     .keyboardType(.numberPad)
-                    .multilineTextAlignment(.center)
+                    .monospacedDigit()
+                    .accessibilityLabel(L("Every"))
                     .fieldChrome(invalid: form.error("weeks") != nil || !parsedWeeks.ok)
-                    .frame(width: 72)
                     .disabled(!canManage)
-                Text(L("weeks")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                if !parsedWeeks.ok { Text(L("From 1 to 52")).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.destructive) }
             }
-            .id("weeks")
         }
     }
 
@@ -935,9 +906,7 @@ struct SvcGroomSettingsTab: View {
     private var messageRule: some View {
         SettingsRule(icon: "message-circle", tone: ProviderState.done.color, title: L("The “ready” message"),
                 hint: L("What WhatsApp opens with when you tell a family their pet is ready. Leave it empty for the standard one, written in the family’s language.")) {
-            TextField(L(Self.standard), text: $message, axis: .vertical)
-                .lineLimit(3...8)
-                .fieldChrome(multiline: true)
+            PMTextField(L("The “ready” message"), text: $message, prompt: L(Self.standard), multiline: true, icon: "message-circle")
                 .disabled(!canManage)
             if canManage {
                 SvcPlaceholderRow(placeholders: ["{pet}", "{client}", "{business}"], onAdd: { message += $0 }, trailing: L("They become the pet, the client’s first name and your business."))

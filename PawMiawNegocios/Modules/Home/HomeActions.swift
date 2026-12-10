@@ -75,6 +75,7 @@ enum HomeSheet: Identifiable {
 final class HomeActions {
     /// The sheet open over Home.
     var sheet: HomeSheet?
+    var quickAction: QuickConfirmation?
     /// Where Home goes next (a bill after "Charge now", a visit, the booking).
     var route: ProviderRoute?
     /// Rows waiting on their visit to load or a step to answer.
@@ -146,6 +147,12 @@ final class HomeActions {
 
     /// "Empezar": a missing consent or deposit asks for its reason here.
     func start(_ id: String, petName: String) {
+        quickAction = QuickConfirmation(title: L("Start@visit"), message: petName, icon: "play") { [weak self] in
+            self?.startConfirmed(id, petName: petName)
+        }
+    }
+
+    private func startConfirmed(_ id: String, petName: String) {
         guard !busy.contains(id) else { return }
         busy.insert(id)
         Task {
@@ -286,6 +293,12 @@ final class HomeActions {
 
     /// "Ya llegaron" on a family's "voy en camino": the warning leaves Home and the walk-in opens with what is known.
     func arrived(_ arrival: HomeArrival) {
+        quickAction = QuickConfirmation(title: L("They’ve arrived"), message: arrival.pet?.name, icon: "door-open") { [weak self] in
+            self?.arrivedConfirmed(arrival)
+        }
+    }
+
+    private func arrivedConfirmed(_ arrival: HomeArrival) {
         guard !busy.contains(arrival.id) else { return }
         busy.insert(arrival.id)
         Task {
@@ -318,6 +331,12 @@ final class HomeActions {
 
     /// A session's start with whoever arrived, or its finish for everyone with them.
     func moveSession(_ id: String, _ action: String) {
+        quickAction = QuickConfirmation(title: action == "start" ? L("Start@visit") : L("Finish for everyone"), message: nil, icon: "play") { [weak self] in
+            self?.moveSessionConfirmed(id, action)
+        }
+    }
+
+    private func moveSessionConfirmed(_ id: String, _ action: String) {
         guard !busy.contains(id) else { return }
         busy.insert(id)
         Task {
@@ -340,6 +359,12 @@ final class HomeActions {
 
     /// A groom to its next stage. Out of the waiting room it starts the visit: a missing consent or deposit asks here.
     func moveGroom(_ id: String, petName: String, to stage: String) {
+        quickAction = QuickConfirmation(title: SvcGroomStage.label(stage, simple: simpleStages), message: petName, icon: "scissors") { [weak self] in
+            self?.moveGroomConfirmed(id, petName: petName, to: stage)
+        }
+    }
+
+    private func moveGroomConfirmed(_ id: String, petName: String, to stage: String) {
         guard !busy.contains(id) else { return }
         busy.insert(id)
         Task {
@@ -369,6 +394,12 @@ final class HomeActions {
 
     /// "Ready" told to the family once per Ready: in PawMiaw, or WhatsApp opened with the message.
     func tellReady(_ id: String, petName: String, clientName: String?, channel: String) {
+        quickAction = QuickConfirmation(title: L("Notify"), message: [petName, clientName, channel == "whatsapp" ? "WhatsApp" : "PawMiaw"].compactMap { $0?.nonEmpty }.joined(separator: " · "), icon: "smartphone") { [weak self] in
+            self?.tellReadyConfirmed(id, petName: petName, clientName: clientName, channel: channel)
+        }
+    }
+
+    private func tellReadyConfirmed(_ id: String, petName: String, clientName: String?, channel: String) {
         guard !busy.contains(id) else { return }
         busy.insert(id)
         Task {
@@ -390,6 +421,12 @@ final class HomeActions {
 
     /// "Llegué": the home visit's start, from the door, with the time it was pressed.
     func arriveHome(_ item: SvcHomeVisitItem) {
+        quickAction = QuickConfirmation(title: L("I’ve arrived"), message: item.petNames, icon: "door-open") { [weak self] in
+            self?.arriveHomeConfirmed(item)
+        }
+    }
+
+    private func arriveHomeConfirmed(_ item: SvcHomeVisitItem) {
         let at = DateText.iso(Date())
         let path: String
         if item.isStay {
@@ -573,6 +610,7 @@ struct HomeActionsHost: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(actions)
+            .quickConfirmation($actions.quickAction)
             .sheet(item: $actions.sheet) { sheet in actions.view(for: sheet) }
             .navigationDestination(item: $actions.route) { RouteView(route: $0) }
             .fullScreenCover(isPresented: $actions.showsWelcome, onDismiss: { announceDataChanged() }) {

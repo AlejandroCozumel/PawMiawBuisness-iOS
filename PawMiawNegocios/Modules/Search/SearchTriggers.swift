@@ -14,7 +14,7 @@
 
 import SwiftUI
 
-/// The phone top bar's search (web `variant="icon"`): 36 round, 1 pt border, the magnifier at 16.
+/// The phone top bar's search button.
 struct SearchTopBarButton: View {
     @State private var open = false
     @State private var pending: SearchDestination?
@@ -82,7 +82,7 @@ struct SearchSidebarField: View {
                 .padding(.trailing, rail.collapsed ? 0 : 6)
                 .frame(width: rail.collapsed ? 36 : nil, height: 36)
                 .background(Theme.surface, in: Capsule())
-                .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1))
+                .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)

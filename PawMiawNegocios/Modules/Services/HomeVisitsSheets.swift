@@ -33,17 +33,13 @@ struct SvcReassignSheet: View {
         ProviderModal(title: L("Reassign"), subtitle: L("Give this visit to"), systemImage: "user-round-cog", accent: .lavender, isDirty: !memberId.isEmpty, primaryTitle: L("Reassign"), isWorking: working, primaryIcon: "user-round-cog", onPrimary: submit) {
             ContextPills(client: item.client.name, pets: item.pets.map(\.name))
             if candidates.isEmpty {
-                Text(L("Nobody else can take this visit."))
-                    .font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkSoft)
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 24)
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+                FormNotice(message: L("Nobody else can take this visit."))
             } else {
-                ChoiceCards(options: candidates.map { member -> (value: String, title: String, subtitle: String?) in (member.id, member.shownName, nil) }, selection: Binding(get: { memberId }, set: { memberId = $0; clash = nil; anyway = false }))
+                FormChoices(options: candidates.map { OptionCard($0.id, title: $0.shownName, icon: "user-round", hue: .teal) },
+                            selection: Binding<String?>(get: { memberId.nonEmpty }, set: { memberId = $0 ?? ""; clash = nil; anyway = false }))
             }
             if let clash {
-                NoticeCard(tone: .warning, title: L("Double booking"), message: clash)
+                FormNotice(tone: .warn, title: L("Double booking"), message: clash)
                 ToggleRow(title: L("Book it anyway — I know they overlap"), isOn: $anyway)
             }
         }
@@ -95,35 +91,23 @@ struct SvcVisitCheckSheet: View {
 
     var body: some View {
         ProviderModal(title: L("Where it was recorded"), subtitle: "\(item.petNames) · \(item.serviceText)", systemImage: "locate-fixed", accent: .lavender, cancelTitle: L("Close")) {
-            HStack(spacing: 6) {
-                Glyph("shield-check", size: 14).foregroundStyle(Theme.blue)
-                Text(L("Only owners and admins see this."))
-            }
-            .font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft)
+            FormNotice(message: L("Only owners and admins see this."), icon: "shield-check")
             if let check {
                 if let booked = check.bookedMinutes, let actual = check.actualMinutes {
                     Chip(text: check.shortVisit == true ? LF("Short visit · %d of %d min", actual, booked) : LF("Lasted %d of %d min", actual, booked), tone: .custom(check.shortVisit == true ? Theme.mango : ProviderState.done.color), icon: check.shortVisit == true ? "timer-off" : nil, percent: (check.shortVisit == true) ? 26 : 16, weight: .heavy, border: (check.shortVisit == true) ? 80 : 55, size: .large)
                 }
                 if !locationOn && check.stamps?.arrive == nil && check.stamps?.finish == nil {
                     // Nothing was ever saved for this visit and the business records none: said, not two empty boxes.
-                    HStack(alignment: .top, spacing: 8) {
-                        Glyph("locate-fixed", size: 16).padding(.top, 1)
-                        Text(L("This business doesn’t record location on home visits. It is turned on in Settings."))
-                    }
-                    .font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkSoft)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+                    FormNotice(message: L("This business doesn’t record location on home visits. It is turned on in Settings."), icon: "locate-fixed")
                 } else {
                     stampBlock(L("Arrival"), "arrive", check.stamps?.arrive)
                     stampBlock(L("Departure"), "finish", check.stamps?.finish)
                     if check.address?.hasCoordinates == false {
-                        Text(L("The address has no map point, so the distance can’t be measured.")).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft)
+                        FormNotice(message: L("The address has no map point, so the distance can’t be measured."))
                     }
                 }
-            } else if failed != nil {
-                SvcLoadError(message: L("Where this visit was recorded couldn’t be loaded.")) { await load() }
+            } else if let failed {
+                ErrorState(message: failed, title: L("Where this visit was recorded couldn’t be loaded.")) { await load() }
             } else {
                 LoadingState()
             }
@@ -151,7 +135,7 @@ struct SvcVisitCheckSheet: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1.5))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     private func load() async {
@@ -210,18 +194,9 @@ struct SvcVaultSheet: View {
     var body: some View {
         ProviderModal(title: L("Arrival & access"), subtitle: item.address?.label?.nonEmpty ?? item.address?.line, systemImage: "key-round", accent: .aqua, cancelTitle: L("Hide")) {
             let fields = SvcVault.fields.filter { reveal.vault[$0]?.nonEmpty != nil }
-            VStack(spacing: 0) {
-                ForEach(fields, id: \.self) { field in
-                    if field != fields.first { RowDivider() }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(SvcVault.label(field)).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft)
-                        Text(reveal.vault[field] ?? "").font(Theme.text(17, weight: .bold)).foregroundStyle(Theme.inkStrong).textSelection(.enabled)
-                    }
-                    .padding(.vertical, 10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            Text(L("They stay on screen for 5 minutes at most, then hide again.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+            FormFacts(fields.map { FormFact(SvcVault.label($0), value: reveal.vault[$0]) })
+                .textSelection(.enabled)
+            FormNotice(message: L("They stay on screen for 5 minutes at most, then hide again."), icon: "eye")
         }
         .task {
             try? await Task.sleep(for: .seconds(300))
@@ -274,9 +249,12 @@ struct SvcMoveDaySheet: View {
 
     var body: some View {
         ProviderModal(title: L("Move someone’s day"), subtitle: L("Someone is off: their visits today go to another person, or to whoever is free."), systemImage: "users", accent: .aqua, isDirty: !from.isEmpty, form: form, primaryTitle: L("Move visits"), isWorking: working, cancelTitle: L("Back"), onPrimary: submit) {
-            Text(svcCapitalized(SvcTime.dayLong(date))).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkSoft)
-            MenuField(label: L("From"), options: fromOptions, selection: $from, key: "from", form: form)
-            MenuField(label: L("To"), options: toOptions, selection: $to)
+            FormBlock(question: .staff, title: svcCapitalized(SvcTime.dayLong(date))) {
+                FormGrid {
+                    MenuField(label: L("From"), options: fromOptions, selection: $from, key: "from", form: form, icon: "user-round-x")
+                    MenuField(label: L("To"), options: toOptions, selection: $to, icon: "user-round-check")
+                }
+            }
         }
         .presentationDetents([.medium, .large])
         .onAppear { if let initialFrom { from = initialFrom } }
@@ -364,8 +342,8 @@ struct SvcHomeVisitSettingsTab: View {
                     try await setLocation(key.id, on: true, acknowledged: true)
                 }
             }
-        } else if failed != nil {
-            SvcLoadError(message: L("The settings couldn’t be loaded.")) { await load() }
+        } else if let failed {
+            ErrorState(message: failed, title: L("The settings couldn’t be loaded.")) { await load() }
         } else {
             LoadingState().task { await load() }
         }
@@ -375,22 +353,17 @@ struct SvcHomeVisitSettingsTab: View {
         SettingsRule(icon: "bell-ring", tone: Theme.aqua, title: L("Notices"), hint: L("What the family hears about a visit to their home.")) {
             ToggleRow(title: L("Tell the family when a home visit starts"), subtitle: L("They get a notice in PawMiaw when you press “I’ve arrived”."), isOn: $autoStarted)
                 .disabled(!canManage)
-            VStack(alignment: .leading, spacing: 8) {
-                Text(L("Offer “On my way” for")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                FlowLayout(spacing: 6) {
-                    ForEach(Self.categoryOptions, id: \.value) { option in
-                        let on = categories.contains(option.value)
-                        FilterChip(title: L(option.title), isSelected: on, tone: Theme.blue, icon: on ? "check" : nil) {
-                            if on { categories.removeAll { $0 == option.value } } else { categories.append(option.value) }
-                        }
-                        .disabled(!canManage)
-                    }
-                }
+            FormField(label: L("Offer “On my way” for")) {
+                FormChoices(options: Self.categoryOptions.map { OptionCard($0.value, title: L($0.title), icon: nil) },
+                            selection: Binding(get: { Set(categories) }, set: { picked in categories = Self.categoryOptions.map(\.value).filter(picked.contains) }),
+                            minimum: 140)
+                    .disabled(!canManage)
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text(L("“On my way” message")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                TextField(L(Self.standard), text: $message, axis: .vertical).lineLimit(3...8).fieldChrome(multiline: true).disabled(!canManage)
-                Text(L("Use {pet}, {client}, {business} and {minutes}. Text in [brackets] is sent only when you say how long.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                PMTextField(L("“On my way” message"), text: $message, prompt: L(Self.standard),
+                            hint: L("Use {pet}, {client}, {business} and {minutes}. Text in [brackets] is sent only when you say how long."),
+                            multiline: true, icon: "message-square-text")
+                    .disabled(!canManage)
                 if canManage {
                     SvcPlaceholderRow(placeholders: ["{pet}", "{client}", "{business}", "{minutes}"], onAdd: { message += $0 },
                                       extra: message.nonEmpty != nil ? (L("Use the standard message"), { message = "" }) : nil)
@@ -402,8 +375,10 @@ struct SvcHomeVisitSettingsTab: View {
 
     private var lateRule: some View {
         SettingsRule(icon: "timer-off", tone: Theme.mango, title: L("Late and short visits"), hint: L("When the page flags a visit. Only owners and admins see short visits.")) {
-            numberRow("late", before: L("A visit is late after"), after: L("minutes"), text: $late, range: 5...120)
-            numberRow("short", before: L("Flag a visit that lasted less than"), after: L("% of its booked time"), text: $short, range: 10...90)
+            FormGrid {
+                numberRow("late", before: L("A visit is late after"), after: L("minutes"), text: $late, range: 5...120)
+                numberRow("short", before: L("Flag a visit that lasted less than"), after: L("% of its booked time"), text: $short, range: 10...90)
+            }
         }
     }
 
@@ -434,19 +409,14 @@ struct SvcHomeVisitSettingsTab: View {
     /// "A visit is late after [15] minutes" (web `NumberRow`): the range said in red while it is out of it.
     private func numberRow(_ key: String, before: String, after: String, text: Binding<String>, range: ClosedRange<Int>) -> some View {
         let valid = number(text.wrappedValue, range) != nil
-        return FlowLayout(spacing: 8) {
-            Text(before).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
+        return FormField(label: before, key: key, form: form, problem: valid ? nil : LF("From %d to %d", range.lowerBound, range.upperBound), suffix: after) {
             TextField("", text: Binding(get: { text.wrappedValue }, set: { text.wrappedValue = String($0.filter(\.isNumber).prefix(4)); form.clear(key) }))
                 .keyboardType(.numberPad)
-                .multilineTextAlignment(.center)
                 .monospacedDigit()
+                .accessibilityLabel(before)
                 .fieldChrome(invalid: form.error(key) != nil || !valid)
-                .frame(width: 80)
                 .disabled(!canManage)
-            Text(after).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-            if !valid { Text(LF("From %d to %d", range.lowerBound, range.upperBound)).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.destructive) }
         }
-        .id(key)
     }
 
     private func disclosure(_ days: Int) -> String {
@@ -550,10 +520,9 @@ private struct SvcLocationDisclosureSheet: View {
         ProviderModal(title: kind == "walkRoutes" ? L("Turn on walk routes?") : L("Turn on location?"), subtitle: L("Your team is told in PawMiaw as soon as you turn it on."),
                       systemImage: "locate-fixed", accent: .lavender, primaryTitle: L("Turn on"), isWorking: working,
                       primaryIcon: "locate-fixed", primaryDisabled: !told, onPrimary: confirm) {
-            Text(LF("When this is on, PawMiaw saves where the phone is at the moment someone presses Arrive and Finish on a home visit — not before, not after, and never in the background. During a walk with routes on, the path is recorded while the page stays open. Only owners and admins see locations; families only ever see the walk drawn as a line, without a map or an address. Locations are deleted after %d days. Tell your team before turning this on.", days))
-                .font(Theme.text(15.2)).foregroundStyle(Theme.inkStrong)
-            // Web: a checkbox in a bordered row.
-            StaysTickRow(title: L("I’ve told my team"), isOn: $told)
+            FormNotice(message: LF("When this is on, PawMiaw saves where the phone is at the moment someone presses Arrive and Finish on a home visit — not before, not after, and never in the background. During a walk with routes on, the path is recorded while the page stays open. Only owners and admins see locations; families only ever see the walk drawn as a line, without a map or an address. Locations are deleted after %d days. Tell your team before turning this on.", days), icon: "shield-check")
+            // Web: a checkbox under the notice.
+            FormChoice(title: L("I’ve told my team"), icon: "users-round", hue: .teal, selected: told, multiple: true) { told.toggle() }
         }
         .presentationDetents([.medium, .large])
     }

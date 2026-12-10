@@ -128,6 +128,16 @@ struct InboxOlfatoChatGateStatus: Decodable {
     let canSend: Bool?
     let refusal: String?
     let maxMessageChars: Int?
+    /// The Free plan's Olfato questions this month (null on a paid plan).
+    let freePlan: InboxOlfatoFreePlan?
+}
+
+/// `chat.freePlan`: whether a Free business may still ask this month, and how many it has.
+struct InboxOlfatoFreePlan: Decodable {
+    let allowed: Bool?
+    let monthlyLimit: Int?
+    let used: Int?
+    let resetsAt: String?
 }
 
 struct InboxOlfatoPanel: Decodable {
@@ -148,10 +158,16 @@ struct InboxOlfatoPanel: Decodable {
 /// What stands before the chat (lib/olfato-business-refusals.ts `olfatoChatGate`).
 enum InboxOlfatoGate: Equatable {
     case loading, error, unavailable, privateSession, offForYou, notice, off, ready
+    /// The Free plan has no Olfato AI.
+    case planRequired
+    /// The Free plan's questions this month are used.
+    case planQuota(limit: Int?, used: Int?, resetsAt: String?)
 
     static func of(_ chat: InboxOlfatoChatGateStatus?, failed: Bool) -> InboxOlfatoGate {
         guard let chat else { return failed ? .error : .loading }
         switch chat.refusal {
+        case "olfato_plan_required": return .planRequired
+        case "olfato_plan_quota": return .planQuota(limit: chat.freePlan?.monthlyLimit, used: chat.freePlan?.used, resetsAt: chat.freePlan?.resetsAt)
         case "olfato_unavailable": return .unavailable
         case "olfato_private": return .privateSession
         case "olfato_chat_off_for_you": return .offForYou
@@ -162,10 +178,21 @@ enum InboxOlfatoGate: Equatable {
     }
 
     /// Earlier chats stay readable; nothing new can be asked.
-    var readable: Bool { self == .ready || self == .off || self == .offForYou || self == .unavailable }
+    var readable: Bool { self == .ready || self == .off || self == .offForYou || self == .unavailable || planRefusal != nil }
+
+    /// The plan's refusal, for the plan sheet's words and its "See plans" (PlanLimitSheet).
+    var planRefusal: PlanLimitRefusal? {
+        switch self {
+        case .planRequired: PlanLimitRefusal(code: "olfato_plan_required", plan: "free")
+        case .planQuota(let limit, let used, let resetsAt):
+            PlanLimitRefusal(code: "olfato_plan_quota", plan: "free", limit: limit.map(Double.init), used: used, resetsAt: resetsAt)
+        default: nil
+        }
+    }
 
     var sentence: String {
         switch self {
+        case .planRequired, .planQuota: planRefusal?.message ?? ""
         case .notice: InboxOlfatoRefusal.sentence("olfato_notice_required")
         case .error: L("Olfato AI could not be loaded.")
         case .unavailable: InboxOlfatoRefusal.sentence("olfato_unavailable")
@@ -496,7 +523,8 @@ struct InboxOlfatoRefusal: Error {
     let code: String
     let data: [String: JSONValue]
 
-    static let gateCodes: Set<String> = ["olfato_unavailable", "olfato_private", "olfato_chat_off_for_you", "olfato_off", "olfato_notice_required"]
+    static let gateCodes: Set<String> = ["olfato_unavailable", "olfato_private", "olfato_chat_off_for_you", "olfato_off", "olfato_notice_required",
+                                         "olfato_plan_required", "olfato_plan_quota"]
     static let formCodes: Set<String> = ["olfato_too_long", "olfato_empty"]
 
     static func network() -> InboxOlfatoRefusal { InboxOlfatoRefusal(status: 0, code: "network", data: [:]) }
@@ -515,7 +543,10 @@ struct InboxOlfatoRefusal: Error {
     static func from(_ error: Error) -> InboxOlfatoRefusal {
         if let refusal = error as? InboxOlfatoRefusal { return refusal }
         if let api = error as? APIError, !api.isOffline {
-            return InboxOlfatoRefusal(status: api.status, code: api.code ?? "olfato_failed", data: ["error": .string(api.message)])
+            // The whole body (a plan refusal's limit and resetsAt), and the sentence.
+            var data = api.body?.object ?? [:]
+            data["error"] = .string(api.message)
+            return InboxOlfatoRefusal(status: api.status, code: api.code ?? "olfato_failed", data: data)
         }
         return network()
     }
@@ -541,6 +572,9 @@ struct InboxOlfatoRefusal: Error {
         case "olfato_chat_off_for_you": return L("Your access doesn’t include Olfato AI. Ask an owner or an admin.")
         case "olfato_off": return L("Olfato AI is turned off for this business.")
         case "olfato_notice_required": return L("Your business has to accept the Olfato AI notice.")
+        case "olfato_plan_required", "olfato_plan_quota":
+            let refusal = PlanLimitRefusal(code: code, data: data)
+            return [refusal?.title, refusal?.message].compactMap { $0 }.joined(separator: ". ")
         case "olfato_empty": return L("Write a question first.")
         case "olfato_busy": return L("Olfato AI is still answering. Wait for it to finish.")
         case "olfato_chat_not_found": return L("That chat is not here any more.")

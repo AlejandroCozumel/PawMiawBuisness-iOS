@@ -59,7 +59,10 @@ struct ClientsChartBrief: View {
 
     private var status: String { brief?.status ?? "" }
     private var off: Bool { status == "disabled" || status == "off" }
-    private var paused: Bool { status == "queued" && brief?.errorCode == "daily_limit" }
+    /// Waits for room: today's limit, or (the Free plan) no Olfato summaries at all.
+    private var paused: Bool { status == "queued" && (brief?.errorCode == "daily_limit" || planRequired) }
+    /// The Free plan: the summary comes with a paid plan.
+    private var planRequired: Bool { status == "queued" && brief?.errorCode == "plan_required" }
     private var held: Bool { status == "queued" && brief?.errorCode == "visit_open" }
     private var empty: Bool { status == "empty" }
     private var queuedOrRunning: Bool { status == "queued" || status == "running" }
@@ -289,7 +292,7 @@ struct ClientsChartBrief: View {
         .padding(.horizontal, 12)
         .frame(minHeight: 32)
         .background(value == nil ? AnyShapeStyle(Color.clear) : AnyShapeStyle(Theme.wash(Theme.blue, 9)), in: Capsule())
-        .overlay { if value == nil { Capsule().strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 1, dash: [4, 3])) } }
+        .overlay { if value == nil { Capsule().strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [4, 3])) } }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(label): \(value ?? missing)")
     }
@@ -336,6 +339,7 @@ struct ClientsChartBrief: View {
         if loadFailed { return L("We could not load the summary. Try again.") }
         guard let brief else { return nil }
         if empty { return L("Nothing to summarize yet.") }
+        if planRequired { return L("Olfato's summary comes with a paid plan.") }
         if paused { return L("Today’s limit of Olfato AI summaries has been reached. This one will be written automatically once there is room again.") }
         if failed && reading { return ClientsBriefWords.failureToRead(brief.errorCode) }
         if failed { return ClientsBriefWords.failure(brief.errorCode, time: retryLater ? DateText.time(brief.retryAt) : nil) }
@@ -410,7 +414,7 @@ struct ClientsChartBrief: View {
                     Text(L("For support. It has codes and counts only, nothing from the pet’s records.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
                     Text(text).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.inkStrong).textSelection(.enabled)
                         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                        .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                     PMButton(L("Copy"), variant: .outline, size: .header) { clientsCopy(text, done: L("Copied")) }
                 }
                 .padding(.leading, 20)
@@ -745,7 +749,7 @@ struct ClientsChartBrief: View {
                             .padding(.leading, 6).padding(.trailing, 12)
                             .frame(minHeight: 32)
                             .background(Theme.surface, in: Capsule())
-                            .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1))
+                            .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(LF("Source %1$d: %2$@", index + 1, ClientsBriefWords.sourceTitle(item)))
@@ -828,6 +832,7 @@ struct ClientsChartBrief: View {
                 if status == "disabled" { return 0 }
                 if status == "off" { return 300 }
                 if !queuedOrRunning { return 30 }
+                if planRequired { return 300 }
                 if paused { return 60 }
                 if held || brief?.delayed == true { return 30 }
                 return 3
@@ -1001,23 +1006,23 @@ private struct ClientsBriefSourceSheet: View {
                 if source.kind == "document" || source.data?["unverified"]?.bool == true { Chip(text: L("Unverified document"), tone: .warn, icon: "file-exclamation-point") }
             }
             if source.kind == "document" {
-                NoticeCard(tone: .warning, title: L("Document text is automatically extracted and unverified. Check the original before using doses or lab values."))
+                FormNotice(tone: .warn, message: L("Document text is automatically extracted and unverified. Check the original before using doses or lab values."))
             }
             if let lead = ClientsBriefFields.lead(source.data) { Text(lead).font(Theme.bodyFont).foregroundStyle(Theme.inkStrong).textSelection(.enabled) }
             if fields.isEmpty && ClientsBriefFields.lead(source.data) == nil {
                 Text(L("This source has no more details.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .topLeading)], alignment: .leading, spacing: 8) {
-                ForEach(Array(fields.enumerated()), id: \.offset) { _, row in
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 4) {
-                            Text(row.label.uppercased()).font(.brandText(10.9, weight: .heavy)).tracking(1.1).foregroundStyle(Theme.inkSoft)
-                            if row.staffOnly { Chip(text: L("Staff only@brief"), tone: .warn, icon: "lock") }
+            // What the source says; a staff-only field carries its chip (web `data-internal`).
+            FormFacts(fields.map { row in
+                row.staffOnly
+                    ? FormFact(row.label, icon: "lock", hue: .peach) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Chip(text: L("Staff only@brief"), tone: .warn, icon: "lock")
+                            Text(row.value).font(Theme.text(14)).textSelection(.enabled)
                         }
-                        Text(row.value).font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
                     }
-                }
-            }
+                    : FormFact(row.label, value: row.value)
+            }, minimum: 150)
             HStack(spacing: 10) {
                 if let attachment = source.attachmentId {
                     PMButton(L("Open original"), systemImage: "file", variant: .outline, size: .compact, isWorking: opening) { openOriginal(attachment) }
@@ -1100,7 +1105,7 @@ enum ClientsBriefFields {
         return merged
     }
 
-    private static func order(_ a: String, _ b: String) -> Bool {
+    nonisolated private static func order(_ a: String, _ b: String) -> Bool {
         let first = ["name", "title", "status", "recordType", "medication_name", "medicine_name", "vaccine_name", "test_name", "condition", "trigger", "diagnosis"]
         let ia = first.firstIndex(of: a) ?? Int.max, ib = first.firstIndex(of: b) ?? Int.max
         return ia != ib ? ia < ib : a < b

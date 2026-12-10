@@ -148,11 +148,11 @@ times and Finance's day closes. A new one follows it:
 
 ### The week
 
-Every page that moves between days has the same week (`Design/WeekStrip.swift`; the owner's rule,
-30 Nov 2026): **always in sight in its own card (`WeekCard`), except on Home**, where the header's
-calendar button (`WeekButton`) shows and hides it, and it starts hidden. No page has its own arrows,
-date pill or "Hoy". (A hospital stay's sheet lists that stay's days; filters and form dates are
-something else.)
+Every page that moves between days has the same week (`Design/WeekStrip.swift`; updated 30 Nov 2026):
+**defaulting to Today with the 7-day strip tucked behind the header's calendar button (`HeaderWeek` / `WeekButton`)**,
+opening inside `ModuleHeader`'s `drawer` starting on Today on the left when tapped. No page has its own
+arrows or date pill. (A hospital stay's sheet limits `HeaderWeek` to that stay's days; filters and form
+dates such as online booking slot selection use `WeekCard(framed: false)`.)
 
 - A day is chosen with a tap. The month opens a calendar to go straight to any day. Weeks count from
   today. The arrows or a swipe turn the week and leave the chosen day alone, except where the page
@@ -169,6 +169,17 @@ something else.)
   `glidesBetweenDaysInParts` and only the parts that say `movesWithDay()` move. The week and its
   button (the header's `drawer` and `tool`) stay still, and answer while a day is being read. Other
   days have "Back to today", for when the week is hidden.
+
+### The plan's limits (the Free plan)
+
+Every refusal of the plan's limits opens one sheet, `Workspace/PlanLimitSheet.swift`: `PlanLimit.show(error)`
+(true when it was one) or `PlanLimit.show(PlanLimitRefusal(code: …))` for a check made before asking the server.
+The codes: `seat_limit_reached` (inviting, reactivating someone), `location_plan_required` / `location_limit_reached`
+(adding or reactivating a location), `storage_limit_reached` (any upload of a Free business: `API.data` opens it on
+its own, and `Toast.error(error)` stays quiet for it), `olfato_plan_required` / `olfato_plan_quota` (Olfato's gates).
+It is drawn from its own window (`.planLimitHost()` at the root, as the toast), so it opens over the sheet that
+refused. Whoever manages the plan gets "See plans" (the web's Subscription page) and "Not now"; anyone else is told
+who to ask and "OK". A Free business's `access.phase` is `free`: open, no end date, no banners.
 
 ### The iPad's sidebar
 
@@ -204,7 +215,8 @@ width, so a layout that depends on it keeps its views (`AnyLayout`), never an `i
 | `provider.store.tsx` (+ store hand-off) | `Modules/Money/StoreScreen.swift`, `CashStoreCheckout.swift`, `CashCounter.swift` | ✅ | Prefilled counter (prescription hand-over, bill with products), camera scan, quick edit. |
 | `provider.invoices.tsx` | `Modules/Money/InvoicesScreen.swift`, `InvoiceDetailScreen.swift` | ✅ | |
 | `provider.finance.tsx` | `Modules/Money/FinanceScreen.swift`, `CashFinanceExports.swift` | ✅ | CSV exports by money level. |
-| `provider.billing.tsx` | `Modules/Money/BillingScreen.swift` | ✅ | Plan state only; managing the plan opens the web (no in-app purchase). |
+| `provider.billing.tsx` | `Modules/Money/BillingScreen.swift` | ✅ | Plan state only; managing the plan opens the web (no in-app purchase). The Free plan reads "Free", "No charges", "1 user · 1 location · 1 GB" and "Choose a plan". |
+| (plans, pay first: `provider-activation-panel.tsx`) | `Onboarding/PlansScreen.swift`, `Workspace/PlanCatalog.swift` | 🟡 | **The Free plan's card is still to do** (the web has it; `TODO(free-plan)` in `PlansScreen.swift`): choosing Free there is `POST /provider-subscriptions/free`. Until then a paused business's owner moves to Free from the paused screen ("Continue on Free", `Workspace/FreePlanSheet.swift`). |
 | `provider.catalog.tsx` | `Modules/Money/CatalogScreen.swift`, `CashCatalog*.swift` | ✅ | "Receive stock" opens Inventory, not the item. |
 | `provider.inventory.tsx` | `Modules/Stock/StockInventory.swift` and sheets | ✅ | |
 | `provider.pharmacy.tsx` | `Modules/Stock/StockPharmacy*.swift`, `StockPrescription*.swift` | ✅ | |

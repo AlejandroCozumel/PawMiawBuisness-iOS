@@ -339,13 +339,15 @@ struct CashRegisterGate: View {
     @ViewBuilder private var gate: some View {
         if let register = device.register {
             if device.stale, let session = device.session {
-                NoticeCard(
-                    tone: .warning,
+                FormNotice(
+                    tone: .warn,
                     title: LF("%@ from %@ is still open — count it and close it.", register.name, CashDay.when(session.openedAt, zone: session.zone)),
-                    message: LF("Opened by %@. Today’s cash belongs in today’s shift.", session.openedByName ?? "—"),
-                    actionTitle: cashCanRunShift(workspace) ? L("Count and close") : nil,
-                    action: cashCanRunShift(workspace) ? { closing = true } : nil
-                )
+                    message: LF("Opened by %@. Today’s cash belongs in today’s shift.", session.openedByName ?? "—")
+                ) {
+                    if cashCanRunShift(workspace) {
+                        PMButton(L("Count and close"), variant: .outline, size: .small) { closing = true }
+                    }
+                }
                 .sheet(isPresented: $closing) {
                     CashCloseShiftSheet(session: session) { Task { await device.load() } }
                 }
@@ -367,7 +369,7 @@ struct CashRegisterGate: View {
                     .background(Theme.wash(Theme.mango, 16), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
                     .onAppear { openingCash = register.lastCashLeft ?? register.defaultOpeningCash; seed += 1 }
                 } else {
-                    NoticeCard(tone: .info, title: giving
+                    FormNotice(tone: .info, message: giving
                         ? L("Cash back comes out of an open register, and it’s closed. Someone who sells or takes payments can open it — card and transfer work now.")
                         : L("Cash goes into an open register, and it’s closed. Someone who sells or takes payments can open it — card and transfer work now."))
                 }
@@ -512,13 +514,19 @@ struct CashTendersView: View {
                             .accessibilityLabel(L("Remove payment"))
                         }
                     }
-                    MoneyField(label: L("Amount"), cents: $tender.amount, caps: true)
-                        .id("\(tender.id)-\(tender.method)-amount")
-                    if tender.method == "credit" {
-                        Text(LF("From their deposits: %@ available.", cashMoney(state.credit, state.currency))).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                    } else if tender.method == "cash" {
-                        MoneyField(label: L("Handed over"), cents: $tender.tendered, caps: true)
-                            .id("\(tender.id)-tendered-\(tender.revision)")
+                    FormGrid {
+                        MoneyField(label: L("Amount"), cents: $tender.amount)
+                            .id("\(tender.id)-\(tender.method)-amount")
+                        if tender.method == "credit" {
+                            FormNotice(message: LF("From their deposits: %@ available.", cashMoney(state.credit, state.currency)))
+                        } else if tender.method == "cash" {
+                            MoneyField(label: L("Handed over"), cents: $tender.tendered, icon: "banknote")
+                                .id("\(tender.id)-tendered-\(tender.revision)")
+                        } else {
+                            PMTextField(L("Terminal reference"), text: $tender.reference, prompt: L("Optional"), icon: "hash")
+                        }
+                    }
+                    if tender.method == "cash" {
                         let quick = CashTenders.quickCash(tender.amount ?? 0)
                         if !quick.isEmpty {
                             FlowLayout(spacing: 8) {
@@ -536,19 +544,16 @@ struct CashTendersView: View {
                                 }
                             }
                         }
-                    } else {
-                        PMTextField(L("Terminal reference"), text: $tender.reference, prompt: L("Optional"), caps: true)
                     }
                 }
                 .padding(16)
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 2))
+                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
             }
             if state.remaining > 0 {
                 PMButton(LF("Add another payment (%@ left)", cashMoney(state.remaining, state.currency)), systemImage: "plus", variant: .outline, fullWidth: true) { state.add() }
             }
-            VStack(alignment: .leading, spacing: 12) {
-                Text(L("Summary")).font(.brandHeading(16.8, relativeTo: .headline)).foregroundStyle(Theme.inkStrong)
+            FormBlock(question: .price, title: L("Summary"), systemImage: "receipt-text") {
                 VStack(spacing: 4) {
                     summaryLine(L("Total"), cashMoney(state.total, state.currency), bold: true)
                     summaryLine(L("Paid now"), cashMoney(state.paid, state.currency), bold: true)
@@ -567,7 +572,7 @@ struct CashTendersView: View {
                 .padding(16)
                 .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
                 if let problem = state.problem(registerOpen: registerOpen) {
-                    Text(problem).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.destructive)
+                    FormNotice(tone: .danger, message: problem)
                 }
             }
         }
@@ -602,7 +607,7 @@ struct CashMethodPill: View {
                 .padding(.horizontal, 16)
                 .frame(minHeight: 44)
                 .background(isOn ? AnyShapeStyle(Theme.blue) : AnyShapeStyle(Color.clear), in: Capsule())
-                .overlay(Capsule().strokeBorder(isOn ? Theme.blue : Theme.borderSoft, lineWidth: 2))
+                .overlay(Capsule().strokeBorder(isOn ? Theme.blue : Theme.borderSoft, lineWidth: Theme.borderWidth))
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -633,37 +638,12 @@ struct CashPrescriptionPicker: View {
             } else if loaded && items.isEmpty && selection == nil {
                 warning(L("No valid prescription for this pet — a vet prescribes it first."))
             } else {
-                Menu {
-                    Button(L("Choose the prescription")) { selection = nil }
-                    ForEach(items) { item in
-                        Button([item.folio, item.medicineName, item.remaining.map { LF("%d left", $0) }, item.prescriberName].compactMap { $0?.nonEmpty }.joined(separator: " · ")) {
-                            selection = item.prescriptionItemId
-                        }
-                    }
-                } label: {
-                    // Web: a small NativeSelect (40, radius 16, grey edge, chevron at the right).
-                    HStack {
-                        Text(chosenTitle).font(Theme.text(14)).foregroundStyle(selection == nil ? Theme.inkSoft : Theme.inkStrong).lineLimit(1)
-                        Spacer()
-                        Glyph("chevron-down", size: 16).foregroundStyle(Theme.inkSoft)
-                    }
-                    .padding(.horizontal, 16)
-                    .frame(height: 40)
-                    .background(Theme.inputFill, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
-                }
-                if let chosen = items.first(where: { $0.prescriptionItemId == selection }) {
-                    // A pack sold against a line written for what it holds counts its size.
-                    let perSale = max(1, chosen.unitsPerSale ?? 1)
-                    if let left = chosen.remaining, quantity * perSale > left {
-                        Text(perSale > 1 ? LF("Only %d left on this prescription, and each one sold counts %d.", left, perSale) : LF("Only %d left on this prescription.", left))
-                            .font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.destructive)
-                    } else if perSale > 1, let left = chosen.remaining {
-                        Text(LF("Each one sold counts %d of the %d left.", perSale, left)).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-                    } else if let valid = chosen.validUntil {
-                        Text(LF("Valid until %@", CashDay.long(String(valid.prefix(10))))).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-                    }
-                }
+                // One of the pet's prescriptions that can still fill it (web `PrescriptionPicker`); one
+                // that can't cover this sale is shown with why, and the one already chosen stays.
+                MenuField(label: L("Prescription"), options: menuOptions, selection: $selection, icon: "file-text", hint: note,
+                          none: (nil, loaded ? L("Choose the prescription") : L("Loading prescriptions…")),
+                          unavailable: short, problem: overLimit)
+                    .disabled(!loaded)
             }
         }
         .task(id: petId) { await load() }
@@ -678,11 +658,42 @@ struct CashPrescriptionPicker: View {
         .foregroundStyle(Theme.destructive)
     }
 
-    private var chosenTitle: String {
-        if !loaded { return L("Loading prescriptions…") }
-        guard let selection else { return L("Choose the prescription") }
-        guard let item = items.first(where: { $0.prescriptionItemId == selection }) else { return L("The prescription it was dispensed against") }
-        return [item.folio, item.medicineName].compactMap { $0?.nonEmpty }.joined(separator: " · ")
+    /// Each line that can still fill it; a bill line keeps the one it was dispensed against.
+    private var menuOptions: [(value: String?, title: String)] {
+        let linkedElsewhere = selection.map { chosen in !items.contains { $0.prescriptionItemId == chosen } } ?? false
+        return (linkedElsewhere ? [(selection, L("The prescription it was dispensed against"))] : [])
+            + items.map { item in
+                (Optional(item.prescriptionItemId),
+                 [item.folio, item.medicineName, item.remaining.map { LF("%d left", $0) }, item.prescriberName].compactMap { $0?.nonEmpty }.joined(separator: " · "))
+            }
+    }
+
+    /// What one sale of this line takes from a prescription line (a pack counts its size).
+    private func needs(_ item: CashDispensable) -> Int { quantity * max(1, item.unitsPerSale ?? 1) }
+
+    /// Lines that can't cover this sale, and why.
+    private var short: [String?: String] {
+        Dictionary(uniqueKeysWithValues: items.compactMap { item in
+            guard let left = item.remaining, needs(item) > left else { return nil }
+            return (Optional(item.prescriptionItemId), LF("Only %d left on this prescription.", left))
+        })
+    }
+
+    private var chosen: CashDispensable? { items.first { $0.prescriptionItemId == selection } }
+
+    /// The chosen line can't cover this sale.
+    private var overLimit: String? {
+        guard let chosen, let left = chosen.remaining, needs(chosen) > left else { return nil }
+        let perSale = max(1, chosen.unitsPerSale ?? 1)
+        return perSale > 1 ? LF("Only %d left on this prescription, and each one sold counts %d.", left, perSale) : LF("Only %d left on this prescription.", left)
+    }
+
+    /// A pack's count, or how long the prescription lasts.
+    private var note: String? {
+        guard let chosen, overLimit == nil else { return nil }
+        let perSale = max(1, chosen.unitsPerSale ?? 1)
+        if perSale > 1, let left = chosen.remaining { return LF("Each one sold counts %d of the %d left.", perSale, left) }
+        return chosen.validUntil.map { LF("Valid until %@", CashDay.long(String($0.prefix(10)))) }
     }
 
     private func load() async {

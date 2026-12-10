@@ -313,7 +313,7 @@ struct StockPrescriptionDocument: View {
         .foregroundStyle(Theme.inkStrong)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Self.paperRadius, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: Self.paperRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Self.paperRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Self.paperRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
         .overlay {
             if cancelled {
                 Text(w("cancelled").uppercased())
@@ -380,6 +380,6 @@ struct StockPrescriptionDocument: View {
             }
         }
         .padding(12)
-        .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 }

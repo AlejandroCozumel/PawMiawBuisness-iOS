@@ -44,10 +44,14 @@ private struct StaysPageView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     @State private var tab: StaysTab = .board
-    /// The board's first day on screen, with its stays.
-    @State private var fromDay = StaysDay.add(StaysDay.today(), -1)
+    /// The board's first day on screen, with its stays (starts on Today).
+    @State private var fromDay = StaysDay.today()
     /// The one chosen: it becomes `fromDay` together with its stays, never before them.
-    @State private var askedFrom = StaysDay.add(StaysDay.today(), -1)
+    @State private var askedFrom = StaysDay.today()
+    @State private var careDay: String?
+    @StateObject private var marks = DayMarks()
+    @State private var weekOpen = false
+    @State private var shownWeek: String?
     /// How many days the board on screen was read for, and where it is.
     @State private var shownDays: Int?
     @State private var shownPlace: String?
@@ -74,10 +78,10 @@ private struct StaysPageView: View {
     var body: some View {
         PageScroll(maxWidth: 1180, refresh: { await load() }) {
             header
-            controls
+            tabBar
             switch tab {
             case .board: boardTab
-            case .today: StaysCareTodayView(canCare: workspace.can(.staysCare))
+            case .today: StaysCareTodayView(canCare: workspace.can(.staysCare), day: $careDay)
             case .rooms: StaysRoomsView(canManage: canManage)
             case .requests: StaysRequestsView(held: held)
             }
@@ -91,17 +95,38 @@ private struct StaysPageView: View {
         }
         .navigationDestination(item: $pushed) { RouteView(route: $0) }
         .reloadsOnScope { await load() }
+        .onChange(of: weekOpen) { _, open in if open { shownWeek = nil } }
+        .onChange(of: tab) { _, _ in shownWeek = nil }
         .onChange(of: askedFrom) { _, _ in Task { await loadBoard() } }
         .onChange(of: days) { _, _ in Task { await loadBoard() } }
     }
 
     // MARK: Header and numbers
 
+    private var headerWeek: HeaderWeek? {
+        switch tab {
+        case .board:
+            return HeaderWeek(day: askedFrom, today: today, marks: marks, open: $weekOpen, shownWeek: $shownWeek, dots: [.stays], turnsDay: true) {
+                askedFrom = $0
+            }
+        case .today:
+            return HeaderWeek(day: careDay ?? today, today: today, marks: marks, open: $weekOpen, shownWeek: $shownWeek) {
+                careDay = $0 == today ? nil : $0
+            }
+        default:
+            return nil
+        }
+    }
+
     private var header: some View {
-        ModuleHeader(
+        let activeDay = tab == .today ? (careDay ?? today) : (tab == .board ? fromDay : today)
+        let week = headerWeek
+        return ModuleHeader(
             icon: "bed-double",
             title: L("Stays"),
-            subtitle: StaysDay.long(today).capitalizedFirst,
+            subtitle: StaysDay.long(activeDay).capitalizedFirst,
+            tool: week?.button,
+            drawer: week?.strip,
             stats: headerStats,
             storageKey: "stays"
         ) {
@@ -110,7 +135,9 @@ private struct StaysPageView: View {
                     PMButton(L("New stay"), systemImage: "plus") { booking = StaysBookingPreset(unitId: nil, day: today) }
                 }
                 if offersSitting {
-                    PMButton(L("New home stay"), systemImage: "house") { booking = StaysBookingPreset(unitId: nil, day: today, home: true) }
+                    PMButton(L("New home stay"), systemImage: "house", variant: offersRooms ? .outline : .primary) {
+                        booking = StaysBookingPreset(unitId: nil, day: today, home: true)
+                    }
                 }
             }
         }
@@ -182,17 +209,6 @@ private struct StaysPageView: View {
 
     private var tabBar: some View {
         ToneTabs(tabs: tabs, selection: $tab, look: .solid, label: L("Stays"))
-    }
-
-    /// The board starts the day before the chosen one, so what it was left with is still in sight;
-    /// the arrows move the board with the week.
-    private var controls: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            tabBar
-            if tab == .board {
-                WeekCard(day: StaysDay.add(askedFrom, 1), today: today, dots: [.stays], turnsDay: true) { askedFrom = StaysDay.add($0, -1) }
-            }
-        }
     }
 
     @ViewBuilder
@@ -275,6 +291,8 @@ private struct StaysPageView: View {
 private struct StaysTodayMovements: View {
     let stays: [StaysStay]
     let today: String
+    @State private var arrivalsFolded = false
+    @State private var departuresFolded = false
 
     // Home stays have no arrivals at the front desk: their visits are Domicilio's.
     private var arrivals: [StaysStay] {
@@ -290,33 +308,55 @@ private struct StaysTodayMovements: View {
     var body: some View {
         if !arrivals.isEmpty || !departures.isEmpty {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 16, alignment: .top)], spacing: 16) {
-                group(L("Arriving today"), arrivals, departure: false)
-                group(L("Leaving today"), departures, departure: true)
+                group(L("Arriving today"), arrivals, departure: false, folded: $arrivalsFolded)
+                group(L("Leaving today"), departures, departure: true, folded: $departuresFolded)
             }
         }
     }
 
-    private func group(_ title: String, _ list: [StaysStay], departure: Bool) -> some View {
-        Card(spacing: 8) {
-            StaysEyebrow(text: title).padding(.bottom, 4)
-            if list.isEmpty { Text(L("No one")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft) }
-            ForEach(list) { stay in
-                RouteLink(ProviderRoute.stay(stay.id)) {
-                    StaysTintedRow(tint: stay.late != nil ? ProviderState.problem.color : (departure ? Theme.mango : Theme.aqua),
-                                   edge: stay.late != nil ? ProviderState.problem.color : nil) {
-                        PetStack(pets: stay.petList.map { ($0.petName, $0.petSpecies, $0.photoUrl) }, size: 40, max: 3)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(stay.petNames).font(Theme.text(16, weight: .semibold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                            Text("\(stay.clientName ?? "") · \(stay.unitName ?? L("No room yet"))").font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
-                            StaysLateLine(stay: stay)
-                        }
-                        Spacer(minLength: 6)
-                        Text(StaysDay.clock(departure ? stay.checkOutTime : stay.checkInTime)).font(.brandHeading(18)).foregroundStyle(Theme.inkStrong)
+    private func group(_ title: String, _ list: [StaysStay], departure: Bool, folded: Binding<Bool>) -> some View {
+        let tone = departure ? Theme.mango : Theme.aqua
+        return BoardSectionCard(title: title, count: list.count, tone: tone, folded: folded) {
+            if list.isEmpty {
+                Text(L("No one"))
+                    .font(Theme.text(14))
+                    .foregroundStyle(Theme.inkSoft)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(list.enumerated()), id: \.element.id) { index, stay in
+                        if index > 0 { RowDivider() }
+                        movement(stay, departure: departure, tone: tone)
                     }
                 }
-                .buttonStyle(.plain)
             }
         }
+    }
+
+    private func movement(_ stay: StaysStay, departure: Bool, tone: Color) -> some View {
+        RouteLink(ProviderRoute.stay(stay.id)) {
+            HStack(spacing: 12) {
+                PetStack(pets: stay.petList.map { ($0.petName, $0.petSpecies, $0.photoUrl) }, size: 40, max: 3)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(stay.petNames).font(Theme.text(16, weight: .semibold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
+                    Text("\(stay.clientName ?? "") · \(stay.unitName ?? L("No room yet"))").font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                    StaysLateLine(stay: stay)
+                }
+                Spacer(minLength: 6)
+                Text(StaysDay.clock(departure ? stay.checkOutTime : stay.checkInTime)).font(.brandHeading(18)).foregroundStyle(Theme.inkStrong)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(stay.late != nil ? AnyShapeStyle(Theme.wash(ProviderState.problem.color, 8)) : AnyShapeStyle(Color.clear))
+            .overlay(alignment: .leading) {
+                if stay.late != nil { Rectangle().fill(ProviderState.problem.color).frame(width: 4) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 

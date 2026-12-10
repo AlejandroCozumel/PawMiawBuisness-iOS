@@ -24,13 +24,20 @@ struct DueScreen: View {
     @State private var reason = "all"
     @State private var bucket: String?
     @State private var list: ClientsDueList?
+    @State private var loadedWindow: Int?
+    @State private var loadedScope: Int?
+    @State private var loadID = UUID()
     @State private var error: String?
     @State private var working: String?
+    @State private var quickAction: QuickConfirmation?
     @State private var route: ProviderRoute?
 
     private static let windows = [7, 30, 60, 90]
     private static let reasons = ["all", "vaccine", "recheck", "grooming", "follow_up"]
     private static let buckets = ["overdue", "this_week", "later"]
+    private var currentList: ClientsDueList? {
+        loadedWindow == windowDays && loadedScope == workspace.scopeVersion ? list : nil
+    }
 
     private var allowed: Bool { workspace.can(.followupsView) || workspace.can(.appointmentsCreate) }
     private var canRemind: Bool { workspace.can(.followupsEdit) || workspace.can(.appointmentsCreate) }
@@ -53,6 +60,7 @@ struct DueScreen: View {
         .providerPage(L("Due"), root: true)
         .reloadsOnScope { await load() }
         .navigationDestination(item: $route) { RouteView(route: $0) }
+        .quickConfirmation($quickAction)
     }
 
     /// The visit to book for a row: its pet, the service the follow-up knows (a vaccine as a vaccination, a recheck as a
@@ -71,11 +79,20 @@ struct DueScreen: View {
 
     private func load() async {
         guard allowed else { return }
+        let window = windowDays
+        let scope = workspace.scopeVersion
+        let requestID = UUID()
+        loadID = requestID
+        error = nil
         do {
-            list = try await API.get("/provider-due", query: ["window": "\(windowDays)"])
-            error = nil
+            let fresh: ClientsDueList = try await API.get("/provider-due", query: ["window": "\(window)"])
+            guard loadID == requestID, windowDays == window, workspace.scopeVersion == scope, !Task.isCancelled else { return }
+            list = fresh
+            loadedWindow = window
+            loadedScope = scope
         } catch is CancellationError {
         } catch {
+            guard loadID == requestID, windowDays == window, workspace.scopeVersion == scope, !Task.isCancelled else { return }
             self.error = errorText(error)
         }
     }
@@ -94,14 +111,16 @@ struct DueScreen: View {
 
     /// The header's numbers are filters too: one bucket at a time.
     private var headerStats: [ModuleStat] {
-        guard let counts = list?.counts else { return [] }
-        let overdue = counts.overdue ?? 0
+        guard let list = currentList else { return [] }
+        let items = list.items.filter { reason == "all" || $0.reason == reason }
+        let counts = Dictionary(grouping: items, by: \.bucket).mapValues(\.count)
+        let overdue = counts["overdue"] ?? 0
         return [
             ModuleStat("overdue", label: bucketTitle("overdue"), value: "\(overdue)", icon: "bell-ring", accent: Theme.pink,
                        attention: overdue > 0, active: bucket == "overdue", action: { toggleBucket("overdue") }),
-            ModuleStat("week", label: bucketTitle("this_week"), value: "\(counts.thisWeek ?? 0)", icon: "calendar-plus", accent: Theme.mango,
+            ModuleStat("week", label: bucketTitle("this_week"), value: "\(counts["this_week"] ?? 0)", icon: "calendar-plus", accent: Theme.mango,
                        active: bucket == "this_week", action: { toggleBucket("this_week") }),
-            ModuleStat("later", label: bucketTitle("later"), value: "\(counts.later ?? 0)", icon: "calendar-clock", accent: Theme.aqua,
+            ModuleStat("later", label: bucketTitle("later"), value: "\(counts["later"] ?? 0)", icon: "calendar-clock", accent: Theme.aqua,
                        active: bucket == "later", action: { toggleBucket("later") }),
         ]
     }
@@ -112,10 +131,11 @@ struct DueScreen: View {
 
     /// Each reason in its own colour (a dot), with how many; then how far ahead to look.
     private var filters: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let items = currentList?.items.filter { bucket == nil || $0.bucket == bucket }
+        return VStack(alignment: .leading, spacing: 12) {
             FlowLayout(spacing: 6) {
                 ForEach(Self.reasons, id: \.self) { key in
-                    let count = list.map { key == "all" ? $0.items.count : $0.items.filter { $0.reason == key }.count }
+                    let count = items.map { key == "all" ? $0.count : $0.filter { $0.reason == key }.count }
                     FilterChip(title: reasonFilterLabel(key), count: count, isSelected: reason == key,
                                tone: key == "all" ? Theme.blue : reasonTone(key), dot: key == "all" ? nil : reasonTone(key)) { reason = key }
                 }
@@ -143,7 +163,7 @@ struct DueScreen: View {
 
     @ViewBuilder
     private var content: some View {
-        if let list {
+        if let list = currentList {
             let items = list.items.filter { (reason == "all" || $0.reason == reason) && (bucket == nil || $0.bucket == bucket) }
             if items.isEmpty {
                 if !list.items.isEmpty {
@@ -382,6 +402,13 @@ struct DueScreen: View {
 
     /// A reminder in PawMiaw (the server writes to the family), or a WhatsApp chat opened with the message.
     private func remind(_ item: ClientsDueItem, channel: String) {
+        let recipient = channel == "whatsapp" ? "WhatsApp" : "PawMiaw"
+        quickAction = QuickConfirmation(title: L("Send reminder"), message: "\(item.pet.name) · \(recipient)", icon: "bell-ring") {
+            sendReminder(item, channel: channel)
+        }
+    }
+
+    private func sendReminder(_ item: ClientsDueItem, channel: String) {
         working = item.key
         let locale = LocalizationManager.shared.currentLanguage.rawValue
         Task {
@@ -408,6 +435,12 @@ struct DueScreen: View {
 
     /// Closing a follow-up from the list: it was done somewhere else, or no longer applies.
     private func done(_ item: ClientsDueItem) {
+        quickAction = QuickConfirmation(title: L("Mark as done"), message: item.pet.name, icon: "circle-check") {
+            complete(item)
+        }
+    }
+
+    private func complete(_ item: ClientsDueItem) {
         guard let followUpId = item.followUpId else { return }
         working = item.key
         Task {
@@ -424,6 +457,12 @@ struct DueScreen: View {
 
     /// Putting a follow-up off: N days after the later of today and the day it is due (the business's calendar).
     private func snooze(_ item: ClientsDueItem, days: Int) {
+        quickAction = QuickConfirmation(title: L("Postpone"), message: "\(item.pet.name) · " + LF("%d days", days), icon: "calendar-clock") {
+            postpone(item, days: days)
+        }
+    }
+
+    private func postpone(_ item: ClientsDueItem, days: Int) {
         guard let followUpId = item.followUpId else { return }
         let calendar = DateText.calendar
         let due = DateText.parse(item.dueAt) ?? Date()

@@ -88,91 +88,83 @@ struct HospDischargeSheet: View {
     }
 
     @ViewBuilder private func result(_ done: HospDischargeDone) -> some View {
-        NoticeCard(tone: .success, title: [
-            done.records == 0 ? nil : done.records == 1 ? L("1 medicine is on the chart.") : LF("%d medicines are on the chart.", done.records),
-            done.cabinetItems == 0 ? nil : done.cabinetItems == 1 ? L("1 is in the family’s cabinet.") : LF("%d are in the family’s cabinet.", done.cabinetItems),
-            done.billAtDesk ? L("Active orders stopped, and the bill is at the front desk to be charged.") : L("Active orders stopped, and the bill stays a draft for the desk."),
-        ].compactMap { $0 }.joined(separator: " "))
-        if !onApp { NoticeCard(tone: .info, title: L("The family isn’t on PawMiaw: print the summary or send them the PDF.")) }
-        if let prescription = done.prescription {
-            if prescription.ok == true {
-                let folios = (prescription.prescriptions ?? []).compactMap { $0.folio?.nonEmpty }.joined(separator: ", ")
-                NoticeCard(tone: .success, title: L("The discharge prescription is signed.") + (folios.isEmpty ? "" : " \(folios)"))
-            } else {
-                NoticeCard(tone: .warning, title: L("The prescription isn’t signed."),
-                           message: hospRefusalText(code: prescription.code, error: prescription.error, fallback: "The prescription could not be written.")
-                            + "\n" + L("The discharge went through. Finish the prescription from the patient’s chart, under Prescriptions."))
+        FormFlow {
+            FormNotice(tone: .good, message: [
+                done.records == 0 ? nil : done.records == 1 ? L("1 medicine is on the chart.") : LF("%d medicines are on the chart.", done.records),
+                done.cabinetItems == 0 ? nil : done.cabinetItems == 1 ? L("1 is in the family’s cabinet.") : LF("%d are in the family’s cabinet.", done.cabinetItems),
+                done.billAtDesk ? L("Active orders stopped, and the bill is at the front desk to be charged.") : L("Active orders stopped, and the bill stays a draft for the desk."),
+            ].compactMap { $0 }.joined(separator: " "))
+            if !onApp { FormNotice(message: L("The family isn’t on PawMiaw: print the summary or send them the PDF.")) }
+            if let prescription = done.prescription {
+                if prescription.ok == true {
+                    let folios = (prescription.prescriptions ?? []).compactMap { $0.folio?.nonEmpty }.joined(separator: ", ")
+                    FormNotice(message: L("The discharge prescription is signed.") + (folios.isEmpty ? "" : " \(folios)"), icon: "signature")
+                } else {
+                    FormNotice(tone: .warn, title: L("The prescription isn’t signed."),
+                               message: hospRefusalText(code: prescription.code, error: prescription.error, fallback: "The prescription could not be written.")
+                                + "\n" + L("The discharge went through. Finish the prescription from the patient’s chart, under Prescriptions."))
+                }
             }
         }
     }
 
     @ViewBuilder private var fields: some View {
-        if !openDoses.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                NoticeCard(
-                    tone: .problem,
+        FormFlow {
+            if !openDoses.isEmpty {
+                FormNotice(
+                    tone: .danger,
                     title: openDoses.count == 1 ? L("1 dose on the sheet isn’t marked yet") : LF("%d doses on the sheet aren’t marked yet", openDoses.count),
                     message: ([LF("Mark each as given, or not given with the reason, before %@ goes home.", detail.petName)]
                         + openDoses.prefix(6).map { "· \($0.label ?? "") — \(HospFmt.dateTime($0.scheduledFor, detail.zone))" }
-                        + (openDoses.count > 6 ? [LF("and %d more", openDoses.count - 6)] : [])).joined(separator: "\n"),
-                    actionTitle: L("Open the sheet")
+                        + (openDoses.count > 6 ? [LF("and %d more", openDoses.count - 6)] : [])).joined(separator: "\n")
                 ) {
-                    let day = HospFmt.dayKey(openDoses[0].scheduledFor, detail.zone) ?? detail.sheet?.today ?? ""
-                    dismiss()
-                    onGoToSheet(day)
-                }
-            }
-        }
-        ModalSection(title: L("For the family")) {
-            PMTextField(L("Summary"), text: $summary, key: "summary", form: form,
-                        prompt: LF("e.g. %@ came in dehydrated with vomiting. After two days of fluids and anti-nausea medicine she is eating and drinking well.", detail.petName),
-                        multiline: true, required: true)
-            PMTextField(L("Diagnosis"), text: $diagnosis, prompt: L("e.g. Acute gastroenteritis"))
-            OptionalDateField(label: L("Recheck on"), date: $followUpAt, placeholder: L("No recheck"), zone: detail.zone, min: Calendar.current.startOfDay(for: Date()), components: [.date],
-                                  defaultDate: Date().addingTimeInterval(7 * 86_400), optional: false)
-            if followUpAt != nil {
-                // Web: a field with only its placeholder, under the day.
-                TextField(L("What the recheck is for"), text: $followUpNote).fieldChrome()
-            }
-            PMTextField(L("Care at home"), text: $instructions, prompt: L("e.g. Small bland meals for 3 days, fresh water, short walks. Call us if the vomiting comes back."), multiline: true)
-        }
-        ModalSection(title: L("Medicines to give at home"),
-                     subtitle: onApp ? L("Each one reaches the family’s medicines and cabinet, with its directions.") : L("Each one goes on the chart and the discharge summary, with its directions.")) {
-            ForEach($rows) { $row in
-                HospTakeHomeRow(row: $row) { rows.removeAll { $0.id == row.id } }
-            }
-            PMButton(L("Add a medicine"), systemImage: "plus", variant: .outline) { rows.append(HospTakeHomeDraft()) }
-                .disabled(rows.count >= 20)
-            if !rows.isEmpty {
-                // Web: a checkbox row, not a switch.
-                Button { prescribe.toggle() } label: {
-                    HStack(alignment: .top, spacing: 12) {
-                        Tick(on: prescribe).padding(.top, 2)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(L("Write the prescription")).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                            Text(L("Signs the discharge prescription with these medicines. If it can’t, the discharge still goes through."))
-                                .font(Theme.text(12)).foregroundStyle(Theme.inkSoft).fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 0)
+                    PMButton(L("Open the sheet"), variant: .outline, size: .compact) {
+                        let day = HospFmt.dayKey(openDoses[0].scheduledFor, detail.zone) ?? detail.sheet?.today ?? ""
+                        dismiss()
+                        onGoToSheet(day)
                     }
-                    .padding(.horizontal, 16).padding(.vertical, 12)
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
-                    .contentShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(prescribe ? .isSelected : [])
             }
-        }
-        // Only whoever sees the bill (money level 1) chooses where it goes; a $0 line keeps it a draft.
-        if detail.bill != nil {
-            ModalSection(title: L("The bill")) {
-                ToggleRow(
-                    title: L("Keep it a draft to adjust"),
-                    subtitle: unpriced ? L("Something has no price yet: it stays a draft until it has one.")
-                        : keepDraft ? L("It waits in Invoices › To charge until someone sends it to the front desk.") : L("Off, it goes to the front desk to be charged."),
-                    isOn: Binding(get: { keepDraft || unpriced }, set: { keepDraft = $0 })
-                )
-                .disabled(unpriced)
+            FormBlock(question: .notes, title: L("For the family")) {
+                PMTextField(L("Summary"), text: $summary, key: "summary", form: form,
+                            prompt: LF("e.g. %@ came in dehydrated with vomiting. After two days of fluids and anti-nausea medicine she is eating and drinking well.", detail.petName),
+                            multiline: true, required: true, icon: "notebook-pen")
+                FormGrid {
+                    PMTextField(L("Diagnosis"), text: $diagnosis, prompt: L("e.g. Acute gastroenteritis"), icon: "stethoscope")
+                    OptionalDateField(label: L("Recheck on"), date: $followUpAt, placeholder: L("No recheck"), zone: detail.zone, min: Calendar.current.startOfDay(for: Date()), components: [.date],
+                                      defaultDate: Date().addingTimeInterval(7 * 86_400), optional: false, icon: "calendar-days")
+                }
+                if followUpAt != nil {
+                    PMTextField(L("What the recheck is for"), text: $followUpNote, icon: "clipboard-list")
+                }
+                PMTextField(L("Care at home"), text: $instructions, prompt: L("e.g. Small bland meals for 3 days, fresh water, short walks. Call us if the vomiting comes back."), multiline: true, icon: "house")
+            }
+            FormBlock(question: .health, title: L("Medicines to give at home"),
+                      hint: onApp ? L("Each one reaches the family’s medicines and cabinet, with its directions.") : L("Each one goes on the chart and the discharge summary, with its directions."),
+                      systemImage: "pill") {
+                ForEach($rows) { $row in
+                    HospTakeHomeRow(row: $row) { rows.removeAll { $0.id == row.id } }
+                }
+                PMButton(L("Add a medicine"), systemImage: "plus", variant: .outline) { rows.append(HospTakeHomeDraft()) }
+                    .disabled(rows.count >= 20)
+                if !rows.isEmpty {
+                    // Web: a checkbox, not a switch.
+                    FormChoice(title: L("Write the prescription"),
+                               detail: L("Signs the discharge prescription with these medicines. If it can’t, the discharge still goes through."),
+                               selected: prescribe, multiple: true) { prescribe.toggle() }
+                }
+            }
+            // Only whoever sees the bill (money level 1) chooses where it goes; a $0 line keeps it a draft.
+            if detail.bill != nil {
+                FormBlock(question: .price, title: L("The bill")) {
+                    ToggleRow(
+                        title: L("Keep it a draft to adjust"),
+                        subtitle: unpriced ? L("Something has no price yet: it stays a draft until it has one.")
+                            : keepDraft ? L("It waits in Invoices › To charge until someone sends it to the front desk.") : L("Off, it goes to the front desk to be charged."),
+                        isOn: Binding(get: { keepDraft || unpriced }, set: { keepDraft = $0 })
+                    )
+                    .disabled(unpriced)
+                }
             }
         }
     }
@@ -251,33 +243,27 @@ private struct HospTakeHomeRow: View {
                             row.item = HospCatalogRef(id: entry.id, name: entry.name, itemType: entry.itemType, unitAmount: entry.defaultUnitAmount)
                             row.name = ""
                         }
-                        TextField(L("Or write its name"), text: $row.name).fieldChrome()
+                        PMTextField(L("Medicine name"), text: $row.name, prompt: L("Or write its name"), icon: "pill")
                     }
                 }
                 IconCircleButton(systemImage: "trash-2", label: L("Remove medicine"), tint: Theme.destructive, action: onRemove)
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 8)], spacing: 8) {
-                small(L("Dose"), $row.dose, .decimalPad)
-                small(L("Unit"), $row.unit, .default)
+            FormGrid(minimum: 120) {
+                PMTextField(L("Dose"), text: $row.dose, keyboard: .decimalPad)
+                PMTextField(L("Unit"), text: $row.unit)
                 MenuField(label: L("Route"), options: [("", "—")] + HospWords.homeRoutes.map { ($0, HospWords.route($0)) }, selection: $row.route)
-                small(L("Every (hours)"), $row.everyHours, .numberPad)
-                small(L("For (days)"), $row.days, .numberPad)
-                small(L("Qty"), $row.quantity, .numberPad)
+                PMTextField(L("Every (hours)"), text: $row.everyHours, keyboard: .numberPad)
+                PMTextField(L("For (days)"), text: $row.days, keyboard: .numberPad)
+                PMTextField(L("Qty"), text: $row.quantity, keyboard: .numberPad)
             }
-            TextField(L("e.g. With food; finish the whole course"), text: $row.instructions).fieldChrome()
+            PMTextField(L("Instructions"), text: $row.instructions, prompt: L("e.g. With food; finish the whole course"), icon: "notebook-pen")
             if row.item != nil {
                 ToggleRow(title: L("Add to the bill (and take it from stock)"), isOn: $row.addToBill)
             }
         }
         .padding(12)
         .background(Theme.wash(Theme.aqua, 8), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
-    }
-
-    private func small(_ label: String, _ text: Binding<String>, _ keyboard: UIKeyboardType) -> some View {
-        FormField(label: label) {
-            TextField("", text: text).keyboardType(keyboard).fieldChrome()
-        }
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 }
 
@@ -319,9 +305,11 @@ struct HospTransferSheet: View {
                 }
             }
         } content: {
-            PMTextField(L("To"), text: $destination, key: "destination", form: form, prompt: L("e.g. Hospital Veterinario del Norte, ICU"), required: true)
-            PMTextField(L("Why"), text: $reason, prompt: L("e.g. Needs 24-hour intensive care and a CT scan"), multiline: true)
-            PMTextField(L("Summary for the receiving team"), text: $summary, multiline: true)
+            FormFlow {
+                PMTextField(L("To"), text: $destination, key: "destination", form: form, prompt: L("e.g. Hospital Veterinario del Norte, ICU"), required: true, icon: "map-pin")
+                PMTextField(L("Why"), text: $reason, prompt: L("e.g. Needs 24-hour intensive care and a CT scan"), multiline: true, icon: "stethoscope")
+                PMTextField(L("Summary for the receiving team"), text: $summary, multiline: true, icon: "notebook-pen")
+            }
         }
     }
 }
@@ -373,38 +361,44 @@ struct HospDeathSheet: View {
             }
             Task { try? await submit(override: nil) }
         } content: {
-            // Web: the "Cause *" part, its choice under the title.
-            ModalSection(title: L("Cause"), required: true) {
-                PillPicker(options: HospWords.causes.map { ($0, HospWords.deathCause($0)) }, choice: Binding(get: { cause }, set: { cause = $0; needsConsent = false }))
-                    .accessibilityLabel(L("Cause"))
-            }
-            if euthanasia {
-                VStack(alignment: .leading, spacing: 8) {
-                    NoticeCard(
-                        tone: signed ? .success : .warning,
-                        title: signed ? L("The family signed the euthanasia consent.")
-                            : consent?.status == "pending" ? L("Waiting for the family’s signature on the euthanasia consent.")
-                            : consent?.status == "declined" ? L("The family declined the euthanasia consent.") : L("The family’s signed euthanasia consent is needed first."),
-                        message: needsConsent && !signed ? L("No signed euthanasia consent was found for this hospitalization.") : nil
-                    )
-                    if !signed {
-                        FlowLayout(spacing: 8) {
-                            PMButton(L("Sign here"), systemImage: "pen-line", size: .compact, isWorking: asking) {
-                                if consent?.status == "pending", let id = detail.deathConsentId { signing = id } else { Task { await ask(false) } }
-                            }
-                            if onApp {
-                                PMButton(consent?.status == "pending" ? L("Send again") : L("Send to the family"), systemImage: "send", variant: .outline, size: .compact, isWorking: asking) {
-                                    Task { await ask(true) }
+            FormFlow {
+                // Web: the "Cause *" part, its choice under the title.
+                FormBlock(question: .health, title: L("Cause"), required: true) {
+                    FormChoices(options: HospWords.causes.map { OptionCard($0, title: HospWords.deathCause($0), icon: nil, hue: .grey) },
+                                selection: Binding(get: { cause }, set: { cause = $0; needsConsent = false }), minimum: 140)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel(L("Cause"))
+                }
+                if euthanasia {
+                    VStack(alignment: .leading, spacing: 8) {
+                        FormNotice(
+                            tone: signed ? .good : .warn,
+                            title: signed ? L("The family signed the euthanasia consent.")
+                                : consent?.status == "pending" ? L("Waiting for the family’s signature on the euthanasia consent.")
+                                : consent?.status == "declined" ? L("The family declined the euthanasia consent.") : L("The family’s signed euthanasia consent is needed first."),
+                            message: needsConsent && !signed ? L("No signed euthanasia consent was found for this hospitalization.") : nil
+                        )
+                        if !signed {
+                            FlowLayout(spacing: 8) {
+                                PMButton(L("Sign here"), systemImage: "pen-line", size: .compact, isWorking: asking) {
+                                    if consent?.status == "pending", let id = detail.deathConsentId { signing = id } else { Task { await ask(false) } }
+                                }
+                                if onApp {
+                                    PMButton(consent?.status == "pending" ? L("Send again") : L("Send to the family"), systemImage: "send", variant: .outline, size: .compact, isWorking: asking) {
+                                        Task { await ask(true) }
+                                    }
                                 }
                             }
                         }
                     }
                 }
+                DateTimeField(label: L("Time"), date: $diedAt, zone: detail.zone, max: Date(), key: "diedAt", form: form, required: true, icon: "clock-3")
+                FormGrid {
+                    MenuField(label: L("Aftercare"), options: [("", L("Not decided yet"))] + HospWords.aftercares.map { ($0, HospWords.aftercare($0)) }, selection: $aftercare, icon: "flower-2")
+                    PMTextField(L("Aftercare note"), text: $aftercareNote, prompt: L("e.g. Paw print kept for the family"), icon: "notebook-pen")
+                }
+                PMTextField(L("Notes for the chart"), text: $notes, multiline: true, icon: "notebook-pen")
             }
-            DateTimeField(label: L("Time"), date: $diedAt, zone: detail.zone, max: Date(), key: "diedAt", form: form, required: true)
-            MenuField(label: L("Aftercare"), options: [("", L("Not decided yet"))] + HospWords.aftercares.map { ($0, HospWords.aftercare($0)) }, selection: $aftercare)
-            PMTextField(L("Aftercare note"), text: $aftercareNote, prompt: L("e.g. Paw print kept for the family"))
-            PMTextField(L("Notes for the chart"), text: $notes, multiline: true)
         }
         .task(id: euthanasia) { await loadConsent() }
         .sheet(item: Binding(get: { signing.map { HospSigning($0) } }, set: { signing = $0?.id })) { item in

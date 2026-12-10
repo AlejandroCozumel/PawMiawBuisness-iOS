@@ -16,6 +16,11 @@
 
 import SwiftUI
 
+// TODO(free-plan): the Free plan's card (no price, no card, "1 user · 1 location · 1 GB", no
+// Olfato AI) beside Starter, Business and Clínica, choosing it with `POST /provider-subscriptions/free`
+// (`newWorkspace` for a first business). The web's plans page has it; this screen doesn't yet
+// (PORTING.md, the plans row). Until then a paused business's owner moves to Free from the
+// paused screen ("Continue on Free", WorkspaceFreePlanSheet).
 struct OnboardPlansScreen: View {
     /// The business, or nil for someone who has none yet (the web's checkout makes it).
     let workspace: ProviderWorkspace?
@@ -72,9 +77,9 @@ struct OnboardPlansScreen: View {
             if offersTrial {
                 (Text(L("Start your")) + Text(" ") + Text(L("14-day free trial")).foregroundColor(Theme.blue))
                     .font(.brandHeading(30, relativeTo: .largeTitle)).foregroundStyle(Theme.inkStrong)
-                Text(L("Pick a plan and add a card; nothing is charged for 14 days. Then set up your business details and hours."))
+                Text(L("Pick a plan: the 14-day trial needs no card. Then set up your business details and hours."))
                     .font(Theme.text(16)).foregroundStyle(Theme.inkSoft)
-                Text(L("14 days free · card required · cancel anytime"))
+                Text(L("14 days free · no card needed · cancel anytime"))
                     .font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blue)
             } else {
                 Text(L("Choose a plan to reopen your workspace"))
@@ -90,7 +95,7 @@ struct OnboardPlansScreen: View {
 
     private func returnNotice(_ plan: PlanCatalogEntry) -> some View {
         NoticeCard(tone: .info, title: LF("Finish %@ in Safari, then come back here.", plan.name),
-                   message: L("Once the card is added, this business opens here on its own. If it doesn’t, check again."),
+                   message: L("Once you finish there, this business opens here on its own. If it doesn’t, check again."),
                    icon: "external-link", look: .banner, actionTitle: L("Check again"), actionVariant: .primary, isWorking: checking,
                    action: { Task { await check() } })
     }
@@ -123,7 +128,7 @@ struct OnboardPlansScreen: View {
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.wash(plan.accent, featured ? 30 : 16), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(featured ? Theme.blue : Theme.borderSoft, lineWidth: 2))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(featured ? Theme.blue : Theme.borderSoft, lineWidth: Theme.borderWidth))
         .cardShadow()
         .opacity(canChoose ? 1 : 0.7)
     }
@@ -150,12 +155,12 @@ struct OnboardPlansScreen: View {
                 .font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.blue)
                 .padding(.horizontal, 10).padding(.vertical, 4)
                 .background(Theme.wash(Theme.lime, 30), in: Capsule())
-                .overlay(Capsule().strokeBorder(Theme.lime, lineWidth: 1))
+                .overlay(Capsule().strokeBorder(Theme.lime, lineWidth: Theme.borderWidth))
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     private func bullet(_ text: String) -> some View {
@@ -186,7 +191,7 @@ struct OnboardPlansScreen: View {
     private var includedCard: some View {
         Card(padding: 20) {
             Text(L("Every plan has the whole workspace")).font(.brandHeading(20, relativeTo: .title3)).foregroundStyle(Theme.inkStrong)
-            Text(L("Plans differ only in locations and users.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+            Text(L("Plans differ in people, locations, storage and Olfato AI.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 8, alignment: .leading)], alignment: .leading, spacing: 8) {
                 ForEach(PlanCatalog.everyPlanIncludes, id: \.self) { bullet($0) }
             }

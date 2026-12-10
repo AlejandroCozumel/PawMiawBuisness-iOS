@@ -82,7 +82,7 @@ private struct TeamAccountProfileCard: View {
                     VStack(alignment: .leading, spacing: 16) {
                         PhotoField(label: L("Photo"), hint: L("JPG, PNG or WebP, up to 3 MB."), currentURL: profile?.image, draft: $photo, shape: .circle, allowsRemove: false)
                         PMTextField(L("Name"), text: $name, key: "name", form: form, prompt: L("Your name"), capitalization: .words)
-                        PMTextField(L("Phone"), text: $phone, key: "phone", form: form, keyboard: .phonePad, optional: true)
+                        PhoneField(L("Phone"), phone: $phone, key: "phone", form: form, optional: true)
                         FormField(label: L("Email"), hint: L("The address you sign in with.")) {
                             Text(profile?.email ?? session.user?.email ?? "—").font(Theme.bodyFont).foregroundStyle(Theme.inkSoft)
                                 .frame(maxWidth: .infinity, alignment: .leading).fieldChrome()
@@ -176,7 +176,7 @@ private struct TeamSessionsCard: View {
                 HStack(alignment: .top, spacing: 12) {
                     Glyph("shield-check", size: 18).foregroundStyle(Theme.blue)
                         .frame(width: 40, height: 40).background(Theme.surface, in: Circle())
-                        .overlay(Circle().strokeBorder(Theme.borderSoft, lineWidth: 1))
+                        .overlay(Circle().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L("Sessions").uppercased()).font(Theme.text(12, weight: .bold)).tracking(1.4).foregroundStyle(Theme.inkSoft)
                         Text(L("No active sessions were found.")).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
@@ -185,7 +185,7 @@ private struct TeamSessionsCard: View {
                 .padding(.horizontal, 16).padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 2))
+                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
             } else {
                 VStack(spacing: 12) {
                     ForEach(ordered) { item in row(item) }
@@ -231,7 +231,7 @@ private struct TeamSessionsCard: View {
                     .foregroundStyle(current ? Theme.inkOnBright : Theme.blue)
                     .frame(width: 44, height: 44)
                     .background(current ? AnyShapeStyle(Theme.lime) : AnyShapeStyle(Theme.surfaceMuted), in: Circle())
-                    .overlay(Circle().strokeBorder(current ? Theme.blue : Theme.borderSoft, lineWidth: 1))
+                    .overlay(Circle().strokeBorder(current ? Theme.blue : Theme.borderSoft, lineWidth: Theme.borderWidth))
                 VStack(alignment: .leading, spacing: 4) {
                     FlowLayout(spacing: 8) {
                         Text(name).font(.brandHeading(18, relativeTo: .headline)).foregroundStyle(Theme.inkStrong).lineLimit(2)
@@ -240,7 +240,7 @@ private struct TeamSessionsCard: View {
                                 .font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkOnBright)
                                 .padding(.horizontal, 10).frame(height: 26)
                                 .background(Theme.lime, in: Capsule())
-                                .overlay(Capsule().strokeBorder(Theme.blue, lineWidth: 1))
+                                .overlay(Capsule().strokeBorder(Theme.blue, lineWidth: Theme.borderWidth))
                         }
                     }
                     Text("\(L(browser)) · \(L(platform))".uppercased()).font(Theme.text(12, weight: .semibold)).tracking(0.5).foregroundStyle(Theme.inkSoft)
@@ -267,7 +267,7 @@ private struct TeamSessionsCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(current ? AnyShapeStyle(Theme.wash(Theme.lime, 16)) : AnyShapeStyle(Theme.surfaceMuted), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(current ? Theme.blue : Theme.borderSoft, lineWidth: 2))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(current ? Theme.blue : Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     private func meta(_ icon: String, _ text: String) -> some View {
@@ -464,13 +464,12 @@ private struct TeamSignOutAllSheet: View {
                 working = false
             }
         } content: {
-            Text(L("This will revoke every session for your account, including this device. You will need to sign in again."))
-                .font(Theme.bodyFont).foregroundStyle(Theme.inkStrong)
+            FormNotice(tone: .danger, message: L("This will revoke every session for your account, including this device. You will need to sign in again."), icon: "log-out")
             if let otherSessions {
-                VStack(spacing: 8) {
-                    FactRow(label: L("Other devices"), value: "\(otherSessions)")
-                    FactRow(label: L("This device"), value: L("Signed out too"))
-                }
+                FormFacts([
+                    FormFact(L("Other devices"), value: "\(otherSessions)", icon: "monitor-smartphone", hue: .periwinkle),
+                    FormFact(L("This device"), value: L("Signed out too"), icon: "smartphone", hue: .periwinkle),
+                ], minimum: 150)
             }
             Text(L("Active app access on web and mobile will stop the next time each device checks the backend."))
                 .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)

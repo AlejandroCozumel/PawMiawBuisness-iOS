@@ -64,7 +64,7 @@ enum CashCatalogRules {
 }
 
 /// How an item is taxed, and what a client pays at that price (web `TaxField`):
-/// the four treatments as choices, the own rate beside them, the preview on aqua.
+/// the four treatments as choices, the own rate under them, the preview as a notice.
 struct CashTaxField: View {
     @Binding var treatment: String
     @Binding var rate: String
@@ -76,44 +76,23 @@ struct CashTaxField: View {
     private var standard: Int { settings?.defaultTaxRateBps ?? 0 }
 
     var body: some View {
-        FormField(label: L("Tax"), key: key, form: form) {
-            FlowLayout(spacing: 8) {
-                ForEach([
-                    (value: "default", title: settings != nil ? LF("Standard (%@)", cashRate(standard)) : L("Standard")),
-                    (value: "standard", title: L("Own rate")),
-                    (value: "zero", title: L("Zero-rated (0%)")),
-                    (value: "exempt", title: L("Exempt")),
-                ], id: \.value) { choice in
-                    CashCatalogChoicePill(title: choice.title, isOn: treatment == choice.value) {
-                        if choice.value == "standard" && rate.isEmpty { rate = CashCatalogRules.rateText(standard) }
-                        treatment = choice.value
-                        form?.clear(key)
-                    }
-                }
-                if treatment == "standard" {
-                    HStack(spacing: 6) {
-                        TextField("", text: $rate)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                            .font(Theme.text(16, weight: .bold))
-                            .monospacedDigit()
-                            .fieldChrome(invalid: form?.error(key) != nil)
-                            .frame(width: 80)
-                            .accessibilityLabel(L("Own tax rate"))
-                            .onChange(of: rate) { _, _ in form?.clear(key) }
-                        Text("%").font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkSoft)
-                    }
-                }
-            }
+        FormField(label: L("Tax"), key: treatment == "standard" ? nil : key, form: form, icon: "percent", below: true) {
+            FormChoices(options: [
+                OptionCard("default", title: settings != nil ? LF("Standard (%@)", cashRate(standard)) : L("Standard"), icon: nil),
+                OptionCard("standard", title: L("Own rate"), icon: nil),
+                OptionCard("zero", title: L("Zero-rated (0%)"), icon: nil),
+                OptionCard("exempt", title: L("Exempt"), icon: nil),
+            ], selection: Binding(get: { treatment }, set: { next in
+                if next == "standard" && rate.isEmpty { rate = CashCatalogRules.rateText(standard) }
+                treatment = next
+                form?.clear(key)
+            }), minimum: 150)
+        }
+        if treatment == "standard" {
+            PMTextField(L("Own tax rate"), text: $rate, key: key, form: form, keyboard: .decimalPad, number: .plain, suffix: "%", icon: "percent")
         }
         if let preview {
-            Text(preview)
-                .font(Theme.text(14))
-                .foregroundStyle(Theme.inkStrong)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.wash(Theme.aqua, 14), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+            FormNotice(message: preview)
         }
     }
 
@@ -121,33 +100,6 @@ struct CashTaxField: View {
         guard let price, price > 0, settings != nil else { return nil }
         let bps = treatment == "standard" ? CashCatalogRules.rateBps(rate) ?? 0 : CashCatalogRules.effectiveRate(treatment: treatment, rateBps: nil, settings: settings)
         return CashCatalogRules.payText(price: price, bps: bps, settings: settings)
-    }
-}
-
-/// One of a row of choices where one is picked (web catalog-sheet-fields `Choice`):
-/// 40 tall, a 2 pt edge; chosen = the tone's 18% wash, a deeper edge and a tick.
-struct CashCatalogChoicePill: View {
-    let title: String
-    let isOn: Bool
-    var tone: Color = Theme.blue
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Text(title).lineLimit(1)
-                if isOn { Glyph("check", size: 16) }
-            }
-            .font(Theme.text(14, weight: .bold))
-            .foregroundStyle(isOn ? Theme.inkStrong : Theme.inkSoft)
-            .padding(.horizontal, 14)
-            .frame(minHeight: 40)
-            .background(isOn ? AnyShapeStyle(Theme.wash(tone, 18)) : AnyShapeStyle(Theme.surface), in: Capsule())
-            .overlay(Capsule().strokeBorder(isOn ? AnyShapeStyle(Theme.mix(tone, 60, with: Theme.inkStrong)) : AnyShapeStyle(Theme.borderSoft), lineWidth: 2))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 
@@ -174,8 +126,8 @@ struct CashPackField: View {
                 if on { picking = true } else { picking = false; stockItemId = nil; stockItemName = nil; units = 1 }
             }))
             if stockItemId != nil {
+                FormField(label: L("Each one takes"), icon: "package", below: true) {
                 FlowLayout(spacing: 8) {
-                    Text(L("Each one takes")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).frame(minHeight: 48)
                     TextField("1", text: Binding(get: { "\(units)" }, set: { units = max(1, Int($0.filter(\.isNumber)) ?? 1) }))
                         .keyboardType(.numberPad)
                         .multilineTextAlignment(.center)
@@ -201,8 +153,9 @@ struct CashPackField: View {
                     .padding(.trailing, 4)
                     .frame(minHeight: 40)
                     .background(Theme.wash(Theme.blue, 8), in: Capsule())
-                    .overlay(Capsule().strokeBorder(Theme.mix(Theme.blue, 55, with: Theme.borderSoft), lineWidth: 2))
+                    .overlay(Capsule().strokeBorder(Theme.mix(Theme.blue, 55, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
                     .padding(.vertical, 4)
+                }
                 }
             } else if picking {
                 VStack(alignment: .leading, spacing: 6) {
@@ -233,7 +186,7 @@ struct CashPackField: View {
                 }
                 .padding(8)
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                 .id(key)
                 if let error = form?.error(key) {
                     Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral)

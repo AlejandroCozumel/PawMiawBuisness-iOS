@@ -10,6 +10,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 // MARK: - Models
 
@@ -398,16 +399,19 @@ private struct InboxNotificationsList: View {
     @State private var summary: InboxUnreadSummary?
     @State private var pushed: ProviderRoute?
     @State private var removing: InboxNotification?
+    @State private var quickAction: QuickConfirmation?
     @State private var markingAll = false
     @State private var busyId: String?
     @StateObject private var pager = Pager<InboxNotification> { _, _ in Page(items: [], total: 0) }
 
     private var filtered: Bool { area != nil || unreadOnly || show != .active || forWhom != .all || query.nonEmpty != nil }
+    private var usesActiveWorkspaceCounts: Bool { show == .active && forWhom == .all && query.nonEmpty == nil }
 
     var body: some View {
         PageScroll(refresh: { await reload() }) {
             header
-            card
+            filterCard
+            feed
         }
         .debounced(query) { _ in await reload() }
         .task(id: workspace.scopeVersion) { await reload() }
@@ -417,6 +421,7 @@ private struct InboxNotificationsList: View {
         .onChange(of: show) { _, _ in Task { await reload() } }
         .onChange(of: forWhom) { _, _ in Task { await reload() } }
         .navigationDestination(item: $pushed) { RouteView(route: $0) }
+        .quickConfirmation($quickAction)
         .sheet(item: $removing) { notification in
             ConfirmSheet(
                 title: L("Remove this notification for the whole team?"),
@@ -460,7 +465,9 @@ private struct InboxNotificationsList: View {
         ) {
             if unread > 0 {
                 PMButton(markingAll ? L("Marking…") : L("Mark all as read"), systemImage: "check-check", isWorking: markingAll) {
-                    Task { await markAllRead() }
+                    quickAction = QuickConfirmation(title: L("Mark all as read"), icon: "check-check") {
+                        Task { await markAllRead() }
+                    }
                 }
             }
             Button { pushed = .section(.notificationSettings) } label: { Glyph("settings", size: 16) }
@@ -469,45 +476,36 @@ private struct InboxNotificationsList: View {
         }
     }
 
-    // MARK: The card: search, what and whose, the areas, the list
+    // MARK: Filters & grouped feed
 
-    private var card: some View {
-        Card(padding: 0, spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 12) {
-                    SearchField(prompt: L("Client, pet or text"), text: $query)
-                        .accessibilityLabel(L("Search notifications"))
-                    HStack(spacing: 8) {
-                        Menu {
-                            Picker(L("Show"), selection: $show) {
-                                Text(L("Active@show")).tag(InboxShow.active)
-                                Text(L("Last 30 days")).tag(InboxShow.recent)
-                                Text(L("All, including dismissed")).tag(InboxShow.all)
-                            }
-                        } label: {
-                            PillField(text: showTitle, height: 48)
-                        }
-                        .accessibilityLabel(L("Show"))
-                        Menu {
-                            Picker(L("For"), selection: $forWhom) {
-                                Text(L("Everyone@for")).tag(InboxFor.all)
-                                Text(L("Only me")).tag(InboxFor.mine)
-                                Text(L("Team queue")).tag(InboxFor.workspaceQueue)
-                            }
-                        } label: {
-                            PillField(text: forTitle, height: 48)
-                        }
-                        .accessibilityLabel(L("For"))
-                        Spacer(minLength: 0)
+    private var filterCard: some View {
+        Card(padding: 14, spacing: 12) {
+            SearchField(prompt: L("Client, pet or text"), text: $query)
+                .accessibilityLabel(L("Search notifications"))
+            HStack(spacing: 8) {
+                Menu {
+                    Picker(L("Show"), selection: $show) {
+                        Text(L("Active@show")).tag(InboxShow.active)
+                        Text(L("Last 30 days")).tag(InboxShow.recent)
+                        Text(L("All, including dismissed")).tag(InboxShow.all)
                     }
-                    chips
+                } label: {
+                    PillField(text: showTitle, height: 44)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                RowDivider()
-                feed
+                .accessibilityLabel(L("Show"))
+                Menu {
+                    Picker(L("For"), selection: $forWhom) {
+                        Text(L("Everyone@for")).tag(InboxFor.all)
+                        Text(L("Only me")).tag(InboxFor.mine)
+                        Text(L("Team queue")).tag(InboxFor.workspaceQueue)
+                    }
+                } label: {
+                    PillField(text: forTitle, height: 44)
+                }
+                .accessibilityLabel(L("For"))
+                Spacer(minLength: 0)
             }
-            .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+            chips
         }
     }
 
@@ -528,7 +526,7 @@ private struct InboxNotificationsList: View {
     }
 
     private var areaCounts: [InboxArea: Int]? {
-        guard let counts = summary?.categoryCounts else { return nil }
+        guard usesActiveWorkspaceCounts, let counts = summary?.categoryCounts else { return nil }
         var totals: [InboxArea: Int] = [:]
         for (category, count) in counts {
             totals[InboxArea.of(category), default: 0] += unreadOnly ? (count.unread ?? 0) : (count.active ?? 0)
@@ -541,11 +539,11 @@ private struct InboxNotificationsList: View {
         let counts = areaCounts
         let areas = InboxArea.allCases.filter { counts == nil || (counts?[$0] ?? 0) > 0 || area == $0 }
         return FlowLayout(spacing: 6) {
-            FilterChip(title: L("All@notification"), count: summary?.activeCount, isSelected: area == nil && !unreadOnly, solid: true) {
+            FilterChip(title: L("All@notification"), count: usesActiveWorkspaceCounts ? summary?.activeCount : nil, isSelected: area == nil && !unreadOnly, solid: true) {
                 area = nil
                 unreadOnly = false
             }
-            FilterChip(title: L("Unread"), count: summary?.unreadCount, isSelected: unreadOnly, solid: true) { unreadOnly.toggle() }
+            FilterChip(title: L("Unread"), count: usesActiveWorkspaceCounts ? summary?.unreadCount : nil, isSelected: unreadOnly, solid: true) { unreadOnly.toggle() }
             ForEach(areas) { option in
                 FilterChip(title: option.label, count: counts?[option], isSelected: area == option, solid: true) {
                     area = area == option ? nil : option
@@ -558,6 +556,14 @@ private struct InboxNotificationsList: View {
 
     // MARK: The list, by day
 
+    private func groupTone(_ group: InboxNotificationText.TimeGroup) -> Color {
+        switch group {
+        case .today: Theme.blue
+        case .yesterday, .thisWeek: Theme.aqua
+        case .earlier: Theme.lavender
+        }
+    }
+
     @ViewBuilder
     private var feed: some View {
         if !pager.loadedOnce && pager.isLoading {
@@ -566,43 +572,36 @@ private struct InboxNotificationsList: View {
             ErrorState(message: L("Could not load notifications.") + " " + error) { await reload() }
         } else if pager.items.isEmpty {
             empty
+                .listCard()
         } else {
             let now = Date()
             let groups = InboxNotificationText.TimeGroup.allCases.compactMap { group -> (InboxNotificationText.TimeGroup, [InboxNotification])? in
                 let items = pager.items.filter { InboxNotificationText.timeGroup(DateText.parse($0.createdAt) ?? now, now: now) == group }
                 return items.isEmpty ? nil : (group, items)
             }
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(groups.enumerated()), id: \.element.0) { index, entry in
-                    if index > 0 { RowDivider() }
-                    Text(entry.0.label.uppercased())
-                        .font(.brandText(12, weight: .heavy)).tracking(1.2)
-                        .foregroundStyle(Theme.inkSoft)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.surface)
-                        .overlay(alignment: .bottom) { RowDivider() }
-                    ForEach(Array(entry.1.enumerated()), id: \.element.id) { position, notification in
-                        if position > 0 { RowDivider() }
-                        InboxSwipeAway(enabled: !notification.closed && busyId != notification.id, onRemove: { remove(notification) }) {
-                            InboxNotificationRow(notification: notification, busy: busyId == notification.id, now: now,
-                                                 openChart: chartAction(notification), onRemove: notification.closed ? nil : { remove(notification) }) {
-                                open(notification)
+            VStack(alignment: .leading, spacing: 16) {
+                ForEach(groups, id: \.0) { entry in
+                    BoardSectionCard(title: entry.0.label, count: entry.1.count, tone: groupTone(entry.0)) {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(entry.1.enumerated()), id: \.element.id) { position, notification in
+                                if position > 0 { RowDivider() }
+                                InboxSwipeAway(enabled: !notification.closed && busyId != notification.id, onRemove: { remove(notification) }) {
+                                    InboxNotificationRow(notification: notification, busy: busyId == notification.id, now: now,
+                                                         openChart: chartAction(notification), onRemove: notification.closed ? nil : { remove(notification) }) {
+                                        open(notification)
+                                    }
+                                }
+                                .onAppear { pager.loadMoreIfNeeded(notification) }
                             }
                         }
-                        .onAppear { pager.loadMoreIfNeeded(notification) }
                     }
                 }
                 PagerFooter(pager: pager)
-            }
-            if let total = pager.total, total > 0 {
-                RowDivider()
-                Text(LF("%d–%d of %d", 1, pager.items.count, total))
-                    .font(Theme.text(14)).monospacedDigit().foregroundStyle(Theme.inkSoft)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
+                if let total = pager.total, total > 0 {
+                    Text(LF("%d–%d of %d", 1, pager.items.count, total))
+                        .font(Theme.text(13, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.inkSoft)
+                        .padding(.horizontal, 4)
+                }
             }
         }
     }
@@ -746,9 +745,71 @@ private struct InboxNotificationsList: View {
 
 // MARK: - Pieces
 
+/// UIKit directional pan recognizer so vertical scrolling in `PageScroll` starts immediately on the very
+/// first touch without ever competing with horizontal swipe-to-remove.
+private struct InboxHorizontalSwipe: UIGestureRecognizerRepresentable {
+    let enabled: Bool
+    let currentOffset: CGFloat
+    let onChange: (CGFloat) -> Void
+    let onEnd: (CGFloat, CGFloat) -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
+        Coordinator(enabled: enabled, currentOffset: currentOffset, onChange: onChange, onEnd: onEnd)
+    }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handle(_:)))
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        context.coordinator.enabled = enabled
+        context.coordinator.currentOffset = currentOffset
+        context.coordinator.onChange = onChange
+        context.coordinator.onEnd = onEnd
+        recognizer.isEnabled = enabled
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var enabled: Bool
+        var currentOffset: CGFloat
+        var onChange: (CGFloat) -> Void
+        var onEnd: (CGFloat, CGFloat) -> Void
+
+        init(enabled: Bool, currentOffset: CGFloat, onChange: @escaping (CGFloat) -> Void, onEnd: @escaping (CGFloat, CGFloat) -> Void) {
+            self.enabled = enabled
+            self.currentOffset = currentOffset
+            self.onChange = onChange
+            self.onEnd = onEnd
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard enabled, let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+            let v = pan.velocity(in: pan.view)
+            guard abs(v.x) > abs(v.y) * 1.25 else { return false }
+            return v.x < 0 || currentOffset < 0
+        }
+
+        @objc func handle(_ pan: UIPanGestureRecognizer) {
+            guard let view = pan.view else { return }
+            let dx = pan.translation(in: view).x
+            let vx = pan.velocity(in: view).x
+            switch pan.state {
+            case .changed:
+                onChange(min(0, dx))
+            case .ended, .cancelled, .failed:
+                onEnd(dx, vx)
+            default:
+                break
+            }
+        }
+    }
+}
+
 /// A row that leaves by a swipe to the LEFT (web `useSwipeAway`): it follows the finger over a coral
 /// "Quitar" band, and goes once past a third of its width (or on a quick flick); short of that it
-/// springs back. A vertical drag is left to the list.
+/// springs back. A vertical drag is left straight to the page's ScrollView.
 private struct InboxSwipeAway<Content: View>: View {
     let enabled: Bool
     let onRemove: () -> Void
@@ -756,7 +817,6 @@ private struct InboxSwipeAway<Content: View>: View {
 
     @State private var offset: CGFloat = 0
     @State private var width: CGFloat = 0
-    @State private var horizontal: Bool?
 
     private var armed: Bool { -offset > max(80, width * 0.35) }
 
@@ -771,7 +831,7 @@ private struct InboxSwipeAway<Content: View>: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 20)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Theme.coral)
+                .background { Rectangle().fill(Theme.coral) }
                 .animation(.easeOut(duration: 0.15), value: armed)
                 .accessibilityHidden(true)
             }
@@ -779,18 +839,13 @@ private struct InboxSwipeAway<Content: View>: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .clipped()
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 12)
-                .onChanged { value in
-                    guard enabled else { return }
-                    if horizontal == nil { horizontal = abs(value.translation.width) > abs(value.translation.height) }
-                    guard horizontal == true else { return }
-                    offset = min(0, value.translation.width)
-                }
-                .onEnded { value in
-                    defer { horizontal = nil }
-                    guard enabled, horizontal == true else { return }
-                    let flick = value.predictedEndTranslation.width < -max(160, width * 0.6)
+        .gesture(
+            InboxHorizontalSwipe(
+                enabled: enabled,
+                currentOffset: offset,
+                onChange: { dx in offset = dx },
+                onEnd: { dx, vx in
+                    let flick = vx < -480 || (dx + vx * 0.18) < -max(160, width * 0.6)
                     if armed || flick {
                         withAnimation(.easeOut(duration: 0.22)) { offset = -width }
                         Task {
@@ -804,13 +859,14 @@ private struct InboxSwipeAway<Content: View>: View {
                         withAnimation(.spring(duration: 0.3)) { offset = 0 }
                     }
                 }
+            )
         )
     }
 }
 
-/// One notification (web `NotificationRow`): what it is about (icon), what happened (title and a line),
-/// whether it needs anything (a tag only when it does), when, and the one thing to do next. The whole row
-/// is that next step; it leaves by a swipe to the left (and the ✕ on an iPad).
+/// One notification laid out with the shared `EdgeRow` + `EdgeRowBody` geometry:
+/// time and status pill on the top line, icon paired only with the title/body,
+/// and subject + action button aligned flush at the card's left edge.
 private struct InboxNotificationRow: View {
     let notification: InboxNotification
     let busy: Bool
@@ -826,15 +882,44 @@ private struct InboxNotificationRow: View {
         let status = InboxNotificationText.status(notification, now: now)
         let subject = [notification.clientName, notification.petName].compactMap { $0?.nonEmpty }.joined(separator: " · ")
         let unread = notification.unread && !notification.closed
-        let body = InboxNotificationText.body(notification)
-        HStack(alignment: .top, spacing: 12) {
-            Glyph(look.icon, size: 17.6)
-                .foregroundStyle(look.ink)
-                .frame(width: 40, height: 40)
-                .background(Theme.wash(look.accent, notification.closed ? 10 : 24), in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.mix(look.accent, 50, with: Theme.borderSoft), lineWidth: 1))
-                .padding(.top, 2)
-            VStack(alignment: .leading, spacing: 0) {
+        let text = InboxNotificationText.body(notification)
+        let phone = sizeClass != .regular
+
+        let edgeColor: Color = {
+            if notification.closed { return Theme.borderSoft }
+            if let status { return InboxNotificationText.statusAccent(status.state) }
+            if unread { return Theme.blue }
+            return Theme.borderSoft
+        }()
+
+        let statusText: String? = {
+            if let status { return status.text }
+            if notification.closed { return notification.resolvedAt != nil ? L("Done@notification") : L("Dismissed") }
+            if unread { return L("Unread") }
+            return nil
+        }()
+
+        let statusColor: Color? = {
+            if let status { return InboxNotificationText.statusAccent(status.state) }
+            if notification.closed { return Theme.inkSoft }
+            if unread { return Theme.blue }
+            return nil
+        }()
+
+        EdgeRow(
+            edge: edgeColor,
+            time: InboxNotificationText.time(notification.createdAt, now: now).nonEmpty,
+            timeNote: statusText,
+            timeNoteColor: statusColor,
+            dimmed: notification.closed
+        ) {
+            EdgeRowBody {
+                Glyph(look.icon, size: 17.6)
+                    .foregroundStyle(look.ink)
+                    .frame(width: 40, height: 40)
+                    .background(Theme.wash(look.accent, notification.closed ? 10 : 24), in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.mix(look.accent, 50, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
+            } words: {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     if unread {
                         Circle().fill(Theme.coral).frame(width: 8, height: 8).accessibilityLabel(L("Unread"))
@@ -845,66 +930,43 @@ private struct InboxNotificationRow: View {
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.trailing, sizeClass == .regular && onRemove != nil ? 32 : 0)
-                if !body.isEmpty {
-                    Text(body).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).lineLimit(3).multilineTextAlignment(.leading)
-                        .padding(.top, 2)
+                if !text.isEmpty {
+                    Text(text)
+                        .font(Theme.text(13.5))
+                        .foregroundStyle(Theme.inkSoft)
+                        .lineLimit(3)
+                        .multilineTextAlignment(.leading)
                 }
-                if status != nil || !subject.isEmpty || notification.closed {
-                    FlowLayout(spacing: 8) {
-                        if let status { Chip(text: status.text, tone: .custom(InboxNotificationText.statusAccent(status.state)), dot: InboxNotificationText.statusAccent(status.state), percent: 16, border: 55, size: .medium) }
-                        if notification.closed {
-                            Text(notification.resolvedAt != nil ? L("Done@notification") : L("Dismissed"))
-                                .font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft)
-                                .frame(minHeight: 24)
+            } facts: {
+                if !subject.isEmpty {
+                    if let openChart, let petName = notification.petName?.nonEmpty {
+                        Button(action: openChart) {
+                            Chip(text: subject, tone: .info, icon: "paw-print")
                         }
-                        if let openChart, let petName = notification.petName?.nonEmpty {
-                            HStack(spacing: 0) {
-                                if let client = notification.clientName?.nonEmpty {
-                                    Text("\(client) · ").font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft)
-                                }
-                                Button(action: openChart) {
-                                    Text(petName).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.blue)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(LF("Open %@’s chart", petName))
-                            }
-                            .lineLimit(1)
-                            .frame(minHeight: 24)
-                        } else if !subject.isEmpty {
-                            Text(subject).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft).lineLimit(1)
-                                .frame(minHeight: 24)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(LF("Open %@’s chart", petName))
+                    } else {
+                        Chip(text: subject, tone: .muted, icon: "paw-print")
+                    }
+                }
+            } step: {
+                HStack(spacing: 6) {
+                    PMButton(
+                        InboxNotificationText.actionLabel(notification),
+                        trailingIcon: "arrow-right",
+                        variant: .outline,
+                        size: .header,
+                        fullWidth: phone,
+                        isWorking: busy
+                    ) {
+                        if !busy { open() }
+                    }
+                    if !phone, let onRemove {
+                        IconCircleButton(systemImage: "x", label: LF("Remove “%@”", InboxNotificationText.title(notification))) {
+                            onRemove()
                         }
                     }
-                    .padding(.top, 8)
                 }
-                HStack(spacing: 12) {
-                    HStack(spacing: 4) {
-                        Text(InboxNotificationText.actionLabel(notification)).lineLimit(1)
-                        Glyph("arrow-right", size: 14)
-                    }
-                    .font(.brandText(13.1, weight: .heavy))
-                    .foregroundStyle(Theme.blue)
-                    Spacer(minLength: 0)
-                    Text(InboxNotificationText.time(notification.createdAt, now: now))
-                        .font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft)
-                }
-                .padding(.top, 8)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // Opaque either way: it covers the band behind it until it is swiped.
-        .background(unread ? AnyShapeStyle(Theme.wash(Theme.aqua, 13)) : AnyShapeStyle(Theme.surface))
-        .overlay(alignment: .topTrailing) {
-            if sizeClass == .regular, let onRemove {
-                Button(action: onRemove) {
-                    Glyph("x", size: 16).foregroundStyle(Theme.inkSoft).frame(width: 40, height: 40).contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .padding(6)
-                .accessibilityLabel(LF("Remove “%@”", InboxNotificationText.title(notification)))
             }
         }
         .contentShape(Rectangle())

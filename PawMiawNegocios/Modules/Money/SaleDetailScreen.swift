@@ -110,7 +110,7 @@ struct SaleDetailScreen: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                 }
             }
             .frame(maxWidth: 352)
@@ -215,7 +215,7 @@ struct CashReceiptView: View {
         .padding(20)
         .frame(maxWidth: 352)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
         .frame(maxWidth: .infinity)
     }
 
@@ -285,7 +285,8 @@ struct CashReturnSheet: View {
             if !sale.walkIn, let name = sale.customerName {
                 CashContextPills(client: name, pets: sale.petName.map { [$0] } ?? [])
             }
-            ModalSection(title: L("What comes back")) {
+            FormFlow {
+            FormBlock(question: .stock, title: L("What comes back"), systemImage: "rotate-ccw") {
                 VStack(spacing: 8) {
                     ForEach(lines) { line in lineRow(line) }
                 }
@@ -293,32 +294,28 @@ struct CashReturnSheet: View {
             }
             .id("lines")
             if refund > 0 {
-                ModalSection(title: LF("Refund %@ by", cashMoney(refund, sale.currency))) {
+                FormBlock(question: .price, title: LF("Refund %@ by", cashMoney(refund, sale.currency)), systemImage: "wallet") {
                     FlowLayout(spacing: 8) {
                         ForEach(methods, id: \.self) { option in
                             CashMethodPill(title: CashText.method(option), isOn: method == option) { method = option; form.clear("method") }
                         }
                     }
                     if method != paidBy {
-                        Text(LF("It was paid by %@: giving it back another way goes on the day’s exceptions.", CashText.method(paidBy).lowercased()))
-                            .font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft)
+                        FormNotice(tone: .warn, message: LF("It was paid by %@: giving it back another way goes on the day’s exceptions.", CashText.method(paidBy).lowercased()))
                     }
                     if let error = form.error("method") { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
                     if method != "cash" && method != "credit" {
-                        PMTextField(L("Terminal reference (optional)"), text: $reference, optional: true)
+                        PMTextField(L("Terminal reference (optional)"), text: $reference, icon: "hash")
                     }
                     CashRegisterGate(device: device, wantsCash: method == "cash", giving: true)
                 }
                 .id("method")
             } else if value > 0 {
-                Text(L("Nothing to give back: it comes off what the client still owes."))
-                    .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+                FormNotice(message: L("Nothing to give back: it comes off what the client still owes."))
             }
-            ModalSection(title: L("Why")) {
+            FormBlock(question: .notes, title: L("Why"), systemImage: "notebook-pen") {
                 CashReasonField(kind: .return, text: $reason, form: form)
+            }
             }
         }
         .modifier(CashKeepsRegister(device: device))
@@ -349,7 +346,7 @@ struct CashReturnSheet: View {
         }
         .padding(12)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(count > 0 ? Theme.blue : Theme.borderSoft, lineWidth: 2))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(count > 0 ? Theme.blue : Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     private func submit() {

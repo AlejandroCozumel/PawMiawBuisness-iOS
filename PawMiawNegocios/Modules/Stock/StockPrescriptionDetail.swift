@@ -156,28 +156,39 @@ struct StockPrescriptionScreen: View {
             if p.isDraft { NoticeCard(tone: .warning, message: L("A draft: not printed or shared until a vet signs it."), icon: "pen-line") }
 
             SectionCard(L("Medicines"), subtitle: p.isDraft ? nil : L("What is left to hand over, and what was handed out."), icon: "pill", accent: Theme.aqua) {
-                VStack(alignment: .leading, spacing: 12) {
-                    ForEach(p.items) { item in medicineCard(item, p) }
-                    if (p.isSigned && p.canLogRefill == true) || (p.isSigned && p.appointmentId != nil && p.canDispenseAtVisit == true) {
-                        FlowLayout(spacing: 8) {
-                            if p.isSigned && p.canLogRefill == true {
-                                PMButton(L("Log a refill request"), systemImage: "bell-plus", variant: .outline) { logging = true }
-                                    .disabled(busy)
-                            }
-                            if p.isSigned && p.appointmentId != nil && p.canDispenseAtVisit == true {
-                                PMButton(L("Add to the visit’s bill"), systemImage: "receipt-text", variant: .outline, isWorking: busy) { Task { await addToBill(p) } }
-                            }
-                        }
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(p.items.enumerated()), id: \.element.id) { index, item in
+                        if index > 0 { RowDivider() }
+                        medicineCard(item, p)
                     }
-                    if let reason = handOverReason(p) { Text(reason).font(Theme.text(14)).foregroundStyle(Theme.inkSoft) }
+                    let hasActions = (p.isSigned && p.canLogRefill == true) || (p.isSigned && p.appointmentId != nil && p.canDispenseAtVisit == true)
+                    let reason = handOverReason(p)
+                    if hasActions || reason != nil {
+                        if !p.items.isEmpty { RowDivider() }
+                        VStack(alignment: .leading, spacing: 8) {
+                            if hasActions {
+                                FlowLayout(spacing: 8) {
+                                    if p.isSigned && p.canLogRefill == true {
+                                        PMButton(L("Log a refill request"), systemImage: "bell-plus", variant: .outline) { logging = true }
+                                            .disabled(busy)
+                                    }
+                                    if p.isSigned && p.appointmentId != nil && p.canDispenseAtVisit == true {
+                                        PMButton(L("Add to the visit’s bill"), systemImage: "receipt-text", variant: .outline, isWorking: busy) { Task { await addToBill(p) } }
+                                    }
+                                }
+                            }
+                            if let reason { Text(reason).font(Theme.text(14)).foregroundStyle(Theme.inkSoft) }
+                        }
+                        .padding(16)
+                    }
                 }
-                .padding(16)
             }
 
             if let requests = p.refillRequests, !requests.isEmpty {
                 SectionCard(L("Refill requests"), icon: "bell-ring", accent: Theme.aqua) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(requests) { request in
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(requests.enumerated()), id: \.element.id) { index, request in
+                            if index > 0 { RowDivider() }
                             VStack(alignment: .leading, spacing: 4) {
                                 FlowLayout(spacing: 8) {
                                     StockRefillPill(status: request.status)
@@ -190,13 +201,11 @@ struct StockPrescriptionScreen: View {
                                 }
                                 Text(StockText.dateTime(request.createdAt)).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
                             }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
                         }
                     }
-                    .padding(16)
                 }
             }
 
@@ -206,7 +215,7 @@ struct StockPrescriptionScreen: View {
                 SectionCard(L("The prescription as it prints"), icon: "file-text", accent: Theme.aqua) {
                     StockPrescriptionDocument(header: StockDocHeader(snapshot: snapshot), items: (snapshot.items ?? []).map { StockDocItem($0) }, cancelled: p.status == "cancelled", integrity: p.integrity)
                         .clipShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                         .padding(16)
                 }
             }
@@ -255,23 +264,26 @@ struct StockPrescriptionScreen: View {
 
     /// Whose it is and what it is (web `ModalContextPills` and the chips under them).
     private func context(_ p: StockPrescription) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            FlowLayout(spacing: 8) {
-                StockRxStatePill(state: p.state)
-                if let client = p.clientName?.nonEmpty { Chip(text: client, tone: .muted, icon: "user-round") }
-                if let pet = p.petName?.nonEmpty { Chip(text: pet, tone: .muted, icon: "paw-print") }
-                if p.controlled == true { StockControlledChip() }
-                if let until = p.validUntil { Chip(text: LF("Valid until %@", StockText.day(until)), tone: .muted) }
-                if workspace.can(.clientsView) {
-                    StockChartLink(clientId: p.providerClientId, petId: p.providerClientPetId, canViewClients: true)
+        SectionCard(L("Prescription details"), icon: "file-text") {
+            VStack(alignment: .leading, spacing: 8) {
+                FlowLayout(spacing: 8) {
+                    StockRxStatePill(state: p.state)
+                    if let client = p.clientName?.nonEmpty { Chip(text: client, tone: .muted, icon: "user-round") }
+                    if let pet = p.petName?.nonEmpty { Chip(text: pet, tone: .muted, icon: "paw-print") }
+                    if p.controlled == true { StockControlledChip() }
+                    if let until = p.validUntil { Chip(text: LF("Valid until %@", StockText.day(until)), tone: .muted) }
+                    if workspace.can(.clientsView) {
+                        StockChartLink(clientId: p.providerClientId, petId: p.providerClientPetId, canViewClients: true)
+                    }
+                }
+                FlowLayout(spacing: 8) {
+                    if p.sharedWithFamilyAt != nil { StockRxChip(text: L("In the family’s app"), tone: Theme.blue) } else if p.familyLinked == false { StockRxChip(text: L("Family not on PawMiaw")) }
+                    if p.origin == "discharge" { StockRxChip(text: L("Hospital discharge"), tone: Hue.sky.color) }
+                    if p.origin == "renewal" { StockRxChip(text: L("Renewal"), tone: Hue.sky.color) }
+                    if p.expiresSoon == true { StockRxChip(text: L("Expires soon"), tone: Theme.mango, strong: true) }
                 }
             }
-            FlowLayout(spacing: 8) {
-                if p.sharedWithFamilyAt != nil { StockRxChip(text: L("In the family’s app"), tone: Theme.blue) } else if p.familyLinked == false { StockRxChip(text: L("Family not on PawMiaw")) }
-                if p.origin == "discharge" { StockRxChip(text: L("Hospital discharge"), tone: Hue.sky.color) }
-                if p.origin == "renewal" { StockRxChip(text: L("Renewal"), tone: Hue.sky.color) }
-                if p.expiresSoon == true { StockRxChip(text: L("Expires soon"), tone: Theme.mango, strong: true) }
-            }
+            .padding(16)
         }
     }
 
@@ -374,7 +386,7 @@ struct StockPrescriptionScreen: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                 .padding(.top, 12)
                 .accessibilityLabel(LF("Handed out of %@", item.medicineName))
             }
@@ -392,8 +404,6 @@ struct StockPrescriptionScreen: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 2))
     }
 
     // MARK: For an outside pharmacy
@@ -429,7 +439,7 @@ struct StockPrescriptionScreen: View {
                             }
                         }
                         .padding(12)
-                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                     } else {
                         PMButton(L("Create link and QR"), systemImage: "qr-code", variant: .outline, isWorking: busy) { Task { await makeLink(p) } }
                     }

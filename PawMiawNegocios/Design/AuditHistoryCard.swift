@@ -225,7 +225,7 @@ struct AuditHistoryCard: View {
                 .padding(.horizontal, 12).padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                 .padding(16)
         } else if lines.isEmpty {
             if area != nil {
@@ -558,11 +558,11 @@ struct OlfatoAccessLine: View {
 
     private func petLine(_ petName: String) -> some View {
         let pet = petName.trimmingCharacters(in: .whitespaces).nonEmpty ?? L("a pet")
-        let refused = OlfatoAccessWords.kinds(entry.refused).map(OlfatoAccessWords.words)
+        let refused = OlfatoAccessWords.kinds(entry.refused).map { OlfatoAccessWords.words($0) }
         return VStack(alignment: .leading, spacing: 4) {
             Text(entry.member?.isYou == true ? LF("You asked Olfato AI about %@", pet) : LF("%1$@ asked Olfato AI about %2$@", OlfatoAccessWords.personName(entry.member), pet))
                 .font(Theme.text(16, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-            Text(([DateText.dayTime(entry.at)] + OlfatoAccessWords.kinds(entry.tools).map(OlfatoAccessWords.words)).filter { !$0.isEmpty }.joined(separator: " · "))
+            Text(([DateText.dayTime(entry.at)] + OlfatoAccessWords.kinds(entry.tools).map { OlfatoAccessWords.words($0) }).filter { !$0.isEmpty }.joined(separator: " · "))
                 .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
             if !refused.isEmpty { HueChip(text: LF("Not open to them: %@", refused.joined(separator: ", ")), hue: .butter) }
         }
@@ -603,7 +603,7 @@ struct OlfatoAccessLine: View {
                     }
                     ForEach(kinds, id: \.self) { kind in HueChip(text: OlfatoAccessWords.words(kind), hue: .grey) }
                     if !refused.isEmpty {
-                        HueChip(text: LF("Not open to them: %@", refused.map(OlfatoAccessWords.words).joined(separator: ", ")), hue: .butter)
+                        HueChip(text: LF("Not open to them: %@", refused.map { OlfatoAccessWords.words($0) }.joined(separator: ", ")), hue: .butter)
                     }
                 }
             }

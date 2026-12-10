@@ -10,7 +10,6 @@
 //
 
 import SwiftUI
-import PhotosUI
 
 // MARK: - Words
 
@@ -65,10 +64,10 @@ enum SchedGroomWords {
     static func rows(_ wanted: SchedGroomWanted, areas: [String], note: String?) -> [(label: String, value: String)] {
         var rows: [(String, String)] = []
         let services = wanted.services ?? []
-        if !services.isEmpty { rows.append((L("Services"), services.map(service).joined(separator: ", "))) }
+        if !services.isEmpty { rows.append((L("Services"), services.map { service($0) }.joined(separator: ", "))) }
         if let cut = cut(wanted.style, wanted.styleText) { rows.append((L("Cut"), cut)) }
         if let length = wanted.length?.nonEmpty { rows.append((L("Length"), length)) }
-        if !areas.isEmpty { rows.append((L("Areas"), areas.map(area).joined(separator: ", "))) }
+        if !areas.isEmpty { rows.append((L("Areas"), areas.map { area($0) }.joined(separator: ", "))) }
         if let note = note?.nonEmpty { rows.append((L("Note"), note)) }
         return rows.map { (label: $0.0, value: $0.1) }
     }
@@ -76,7 +75,7 @@ enum SchedGroomWords {
     static func extrasText(cents: Int?, extras: [String], currency: String?) -> String? {
         guard let cents, cents > 0 else { return nil }
         let amount = Money.format(cents, currency: currency)
-        let which = extras.map(service).joined(separator: ", ")
+        let which = extras.map { service($0) }.joined(separator: ", ")
         return which.isEmpty ? LF("Up to %@ in extras", amount) : LF("Up to %@ for %@", amount, which)
     }
 
@@ -92,7 +91,7 @@ enum SchedGroomWords {
         var input = SchedGroomInput()
         input.sameAsLastTime = true
         let wanted = wanted(input, last: last)
-        return [(wanted.services ?? []).map(service).joined(separator: ", ").nonEmpty, cut(wanted.style, wanted.styleText), wanted.length?.nonEmpty]
+        return [(wanted.services ?? []).map { service($0) }.joined(separator: ", ").nonEmpty, cut(wanted.style, wanted.styleText), wanted.length?.nonEmpty]
             .compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -110,19 +109,18 @@ struct SchedGroomRequestFields: View {
     let currency: String?
     var disabled = false
 
-    @State private var photo: PhotosPickerItem?
     @State private var uploading = false
 
     private var hasLast: Bool { lastTime?.exists ?? false }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             FormField(label: L("What should the groomer do?")) {
                 // The web's mode cards: each with its icon; "same" can't be chosen before a first groom.
-                OptionCards(options: [
-                    OptionCard(true, title: L("Same as last time"), description: hasLast ? lastHint : nil, icon: "history", accent: Theme.aqua,
-                               unavailableReason: hasLast ? nil : L("No earlier groom yet — choose what they should do.")),
-                    OptionCard(false, title: L("Something different"), description: L("Choose the services, the cut and the length."), icon: "pen-line", accent: Theme.aqua),
+                FormChoices(options: [
+                    OptionCard(true, title: L("Same as last time"), description: hasLast ? lastHint : nil, icon: "history",
+                               unavailableReason: hasLast ? nil : L("No earlier groom yet — choose what they should do."), hue: .lavender),
+                    OptionCard(false, title: L("Something different"), description: L("Choose the services, the cut and the length."), icon: "pen-line", hue: .lavender),
                 ], selection: Binding(get: { value.sameAsLastTime && hasLast }, set: { same in
                     guard same != value.sameAsLastTime else { return }
                     if same && hasLast {
@@ -138,33 +136,31 @@ struct SchedGroomRequestFields: View {
                 .disabled(disabled)
             }
             if value.sameAsLastTime && hasLast, let lastTime {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(lastHint).font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
-                    Text(SchedGroomWords.lastTimeLine(lastTime).nonEmpty ?? L("Their usual cut")).font(Theme.bodyFont).foregroundStyle(Theme.inkStrong)
-                }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.wash(Theme.aqua, 14), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+                FormNotice(title: lastHint, message: SchedGroomWords.lastTimeLine(lastTime).nonEmpty ?? L("Their usual cut"), icon: "history")
             } else {
-                FormField(label: L("Services")) {
-                    pills(SvcReportText.groomServices, selected: value.services, label: SchedGroomWords.service) { toggle(&value.services, $0) }
+                FormField(label: L("Services"), icon: "scissors", below: true) {
+                    choices(SvcReportText.groomServices, selected: value.services, label: { SchedGroomWords.service($0) }) { value.services = $0 }
                 }
-                FormField(label: L("Style")) {
-                    pills(SvcReportText.styles, selected: value.style.map { [$0] } ?? [], label: SchedGroomWords.style) { value.style = value.style == $0 ? nil : $0 }
-                    TextField(L("e.g. round ears, leave the tail long"), text: $value.styleText).font(Theme.bodyFont).fieldChrome().disabled(disabled)
+                FormField(label: L("Style"), icon: "sparkles", below: true) {
+                    // One style or none: a second tap on the chosen one clears it.
+                    FormChoices(options: SvcReportText.styles.map { OptionCard($0, title: SchedGroomWords.style($0), icon: nil, hue: .lavender) },
+                                selection: $value.style, allowsClear: true, minimum: 132)
+                        .disabled(disabled)
                 }
-                PMTextField(L("Length"), text: $value.length, prompt: L("Blade number or cm, e.g. #7 or 2 cm"), optional: true).disabled(disabled)
+                PMTextField(L("Style details"), text: $value.styleText, prompt: L("e.g. round ears, leave the tail long"), optional: true, icon: "sparkles").disabled(disabled)
+                PMTextField(L("Length"), text: $value.length, prompt: L("Blade number or cm, e.g. #7 or 2 cm"), optional: true, icon: "ruler").disabled(disabled)
             }
-            FormField(label: L("Areas")) {
-                pills(SchedGroomWords.areas, selected: value.areas, label: SchedGroomWords.area) { toggle(&value.areas, $0) }
+            FormField(label: L("Areas"), icon: "paw-print", below: true) {
+                choices(SchedGroomWords.areas, selected: value.areas, label: { SchedGroomWords.area($0) }) { value.areas = $0 }
             }
-            FormField(label: L("Reference photo")) { photos }
-            PMTextField(L("Note"), text: $value.note, prompt: L("Anything else the groomer should know"), optional: true, multiline: true).disabled(disabled)
+            FormField(label: L("Reference photo"), icon: "camera", below: true) {
+                FormPhotos(label: L("Reference photo"), items: value.photoUrls.map { FormPhotoItem(id: $0, url: $0) }, max: SchedGroomWords.photoLimit,
+                           adding: uploading, disabled: disabled,
+                           onAdd: { datas in Task { await upload(datas) } },
+                           onRemove: { url in value.photoUrls.removeAll { $0 == url } })
+            }
+            PMTextField(L("Note"), text: $value.note, prompt: L("Anything else the groomer should know"), optional: true, multiline: true, icon: "notebook-pen").disabled(disabled)
             extrasFields
-        }
-        .onChange(of: photo) { _, picked in
-            guard let picked else { return }
-            Task { await upload(picked) }
         }
     }
 
@@ -175,75 +171,38 @@ struct SchedGroomRequestFields: View {
 
     private var extrasFields: some View {
         VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) { Glyph("banknote", size: 16); Text(L("Extras the owner authorizes")) }.font(Theme.text(15, weight: .bold)).foregroundStyle(Theme.inkStrong)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 8) { Glyph("hand-coins", size: 16).foregroundStyle(Theme.blue); Text(L("Extras the owner authorizes")) }.font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
                 Text(L("The groomer can add these without calling, up to this amount.")).font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
-                MoneyField(label: L("Up to"), cents: $value.extrasUpToCents, optional: true).disabled(disabled)
-                pills(SchedGroomWords.extras, selected: value.extras, label: SchedGroomWords.service) { toggle(&value.extras, $0) }
             }
-            .padding(12)
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
-            MenuField(label: L("Pickup time"), options: [(nil, L("No pickup time"))] + stride(from: 7 * 60, through: 21 * 60, by: 15).map { (Optional($0), SchedDay.timeLabel($0)) },
-                      selection: $value.pickupMinute, optional: true)
+            MoneyField(label: L("Up to"), cents: $value.extrasUpToCents, optional: true, currency: currency, icon: "hand-coins").disabled(disabled)
+            choices(SchedGroomWords.extras, selected: value.extras, label: { SchedGroomWords.service($0) }) { value.extras = $0 }
+            TimeField(label: L("Pickup time"), value: Binding(get: { value.pickupTime ?? "" }, set: { value.pickupMinute = TimeField.minutes($0) }),
+                      from: "07:00", to: "21:00", allowsEmpty: true, emptyTitle: L("No pickup time"), optional: true, icon: "clock-3")
                 .disabled(disabled)
         }
     }
 
-    @ViewBuilder private var photos: some View {
-        FlowLayout(spacing: 8) {
-            ForEach(value.photoUrls, id: \.self) { url in
-                ZStack(alignment: .topTrailing) {
-                    AsyncImage(url: APIConfig.assetURL(url)) { phase in
-                        if let image = phase.image { image.resizable().scaledToFill() } else { Theme.surfaceMuted }
-                    }
-                    .frame(width: 76, height: 76)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
-                    if !disabled {
-                        IconCircleButton(systemImage: "x", label: L("Remove photo"), tint: Theme.destructive) { value.photoUrls.removeAll { $0 == url } }
-                            .scaleEffect(0.8)
-                    }
-                }
-            }
-            if !disabled && value.photoUrls.count < SchedGroomWords.photoLimit {
-                PhotosPicker(selection: $photo, matching: .images) {
-                    VStack(spacing: 4) {
-                        if uploading { ProgressView() } else { Glyph("camera", size: 20) }
-                        Text(L("Add a photo")).font(Theme.text(11, weight: .bold))
-                    }
-                    .foregroundStyle(Theme.inkSoft)
-                    .frame(width: 76, height: 76)
-                    .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
-                }
-                .disabled(uploading)
-            }
-        }
+    /// Any of the options as checkbox cards, kept in the options' order.
+    private func choices(_ options: [String], selected: [String], label: @escaping (String) -> String, set: @escaping ([String]) -> Void) -> some View {
+        FormChoices(options: options.map { OptionCard($0, title: label($0), icon: nil, hue: .lavender) },
+                    selection: Binding(get: { Set(selected) }, set: { chosen in set(options.filter { chosen.contains($0) }) }),
+                    minimum: 132)
+            .disabled(disabled)
     }
 
-    private func pills(_ options: [String], selected: [String], label: @escaping (String) -> String, toggle: @escaping (String) -> Void) -> some View {
-        FlowLayout(spacing: 6) {
-            ForEach(options, id: \.self) { option in
-                FilterChip(title: label(option), isSelected: selected.contains(option)) { toggle(option) }
-            }
-        }
-        .disabled(disabled)
-    }
-
-    private func toggle(_ list: inout [String], _ item: String) {
-        if list.contains(item) { list.removeAll { $0 == item } } else { list.append(item) }
-    }
-
-    private func upload(_ picked: PhotosPickerItem) async {
+    /// One at a time, in the order chosen: each lands in the request as it is then.
+    private func upload(_ datas: [Data]) async {
         uploading = true
-        defer { uploading = false; photo = nil }
-        do {
-            guard let jpeg = await ImageUpload.load(picked) else { return }
-            struct Uploaded: Decodable { let url: String }
-            let result: Uploaded = try await ImageUpload.upload(jpeg, to: "/provider-groom-requests/photo")
-            // A photo lands after the upload: added to the request as it is now.
-            if value.photoUrls.count < SchedGroomWords.photoLimit { value.photoUrls.append(result.url) }
-        } catch {
-            Toast.error(L("The photo did not upload. Try again."))
+        defer { uploading = false }
+        for jpeg in datas {
+            do {
+                struct Uploaded: Decodable { let url: String }
+                let result: Uploaded = try await ImageUpload.upload(jpeg, to: "/provider-groom-requests/photo")
+                if value.photoUrls.count < SchedGroomWords.photoLimit { value.photoUrls.append(result.url) }
+            } catch {
+                Toast.error(L("The photo did not upload. Try again."))
+            }
         }
     }
 }
@@ -298,9 +257,9 @@ struct SchedBookingGroomRequests: View {
     let familyOnApp: Bool
 
     var body: some View {
-        ModalSection(title: L("What the owner asked for"), subtitle: familyOnApp
-                     ? L("The groomer sees it on the visit; the family sees it in their app and can change it until the pet arrives.")
-                     : L("The groomer sees it on the visit. The family isn’t on PawMiaw: confirm it with them when the pet arrives.")) {
+        FormBlock(question: .what, title: L("What the owner asked for"), hint: familyOnApp
+                  ? L("The groomer sees it on the visit; the family sees it in their app and can change it until the pet arrives.")
+                  : L("The groomer sees it on the visit. The family isn’t on PawMiaw: confirm it with them when the pet arrives."), systemImage: "scissors") {
             ForEach(pets, id: \.id) { pet in
                 SchedBookingGroomPet(petId: pet.id, name: pets.count > 1 ? pet.name : nil, value: Binding(get: { values[pet.id] }, set: { values[pet.id] = $0 }))
             }
@@ -384,7 +343,7 @@ struct SchedGroomRequestCard: View {
                     rows: SchedGroomWords.rows(wanted, areas: request.areas ?? [], note: request.note),
                     photoUrls: request.photoUrls ?? [],
                     extras: SchedGroomWords.extrasText(cents: request.extrasUpToCents, extras: request.extras ?? [], currency: currency),
-                    pickup: request.pickupTime.flatMap { SchedHours.startMinutes($0) }.map(SchedDay.timeLabel),
+                    pickup: request.pickupTime.flatMap { SchedHours.startMinutes($0) }.map { SchedDay.timeLabel($0) },
                     byline: SchedGroomWords.byline(request)
                 )
                 if let extras = view.extras {
@@ -432,7 +391,11 @@ struct SchedGroomRequestSheet: View {
             save()
         } content: {
             if prepared {
-                SchedGroomRequestFields(value: $draft, lastTime: view.lastTime, currency: view.extras?.currency)
+                FormFlow {
+                    FormBlock(question: .what, title: L("What the owner asked for"), systemImage: "scissors") {
+                        SchedGroomRequestFields(value: $draft, lastTime: view.lastTime, currency: view.extras?.currency)
+                    }
+                }
             }
         }
         .onAppear {

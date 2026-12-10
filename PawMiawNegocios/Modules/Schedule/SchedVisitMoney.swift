@@ -80,7 +80,7 @@ struct SchedAdmitSheet: View {
         } content: {
             ContextPills(client: preset.clientName, pets: [preset.petName]) {
                 if step == 1 {
-                    if emergency { contextPill(priority.map(HospWords.triage) ?? L("Emergency"), icon: "siren") }
+                    if emergency { contextPill(priority.map { HospWords.triage($0) } ?? L("Emergency"), icon: "siren") }
                     if let place = [room?.name, cageLabel.nonEmpty].compactMap({ $0?.nonEmpty }).joined(separator: " · ").nonEmpty { contextPill(place, icon: "bed-double") }
                     if let vet = vets.first(where: { $0.id == attendingId }) { contextPill(vet.label, icon: "stethoscope") }
                 }
@@ -102,47 +102,57 @@ struct SchedAdmitSheet: View {
     }
 
     @ViewBuilder private var whyStep: some View {
-        ModalSection(title: L("Why"), required: true) {
-            SchedBareField(prompt: L("e.g. Gastroenteritis, dehydrated — IV fluids and monitoring"), text: $reason, key: "reason", form: form)
-            ToggleRow(title: L("Emergency"), subtitle: L("A critical emergency is never held back by the deposit."), isOn: $emergency)
-            if emergency {
-                PillPicker(options: HospWords.priorities.map { ($0, HospWords.triage($0)) }, choice: $priority)
-            }
-        }
-        ModalSection(title: L("Where and who")) {
-            if wards.isEmpty {
-                NoticeCard(tone: .info, title: L("No wards set up yet"), message: L("Admit them without a place and place them from the ward later. Write the cage or bed below if you know it."), icon: "bed-double")
-            } else {
-                MenuField(label: L("Ward or cage"), options: [("", L("Not placed yet"))] + wards.map { ward in
-                    (ward.id, LF("%@ · %@ of %@", ward.name ?? "", String(occupied[ward.id] ?? 0), String(ward.capacity ?? 0)))
-                }, selection: $roomId)
-                if let room, (occupied[room.id] ?? 0) >= (room.capacity ?? 0) {
-                    Text(LF("%@ is full.", room.name ?? "")).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.goldText)
+        FormFlow {
+            FormBlock(question: .health, title: L("Why"), required: true) {
+                PMTextField(L("Why"), text: $reason, key: "reason", form: form, prompt: L("e.g. Gastroenteritis, dehydrated — IV fluids and monitoring"), multiline: true, icon: "stethoscope")
+                // An emergency is a switch; the triage opens under it.
+                ToggleRow(title: L("Emergency"), subtitle: L("A critical emergency is never held back by the deposit."), isOn: $emergency, icon: "siren", hue: .peach)
+                if emergency {
+                    FormChoices(options: HospWords.priorities.map { OptionCard($0, title: HospWords.triage($0), icon: nil, accent: HospTone.triage($0)) },
+                                selection: $priority, minimum: 96)
                 }
             }
-            PMTextField(L("Cage or bed"), text: $cageLabel, prompt: L("e.g. C3"))
-            MenuField(label: L("Attending vet"), options: attendingOptions, selection: $attendingId)
+            FormBlock(question: .where, title: L("Where and who")) {
+                if wards.isEmpty {
+                    FormNotice(tone: .info, title: L("No wards set up yet"), message: L("Admit them without a place and place them from the ward later. Write the cage or bed below if you know it."), icon: "bed-double")
+                }
+                FormGrid {
+                    if !wards.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            MenuField(label: L("Ward or cage"), options: [("", L("Not placed yet"))] + wards.map { ward in
+                                (ward.id, LF("%@ · %@ of %@", ward.name ?? "", String(occupied[ward.id] ?? 0), String(ward.capacity ?? 0)))
+                            }, selection: $roomId, icon: "bed-double")
+                            if let room, (occupied[room.id] ?? 0) >= (room.capacity ?? 0) {
+                                Text(LF("%@ is full.", room.name ?? "")).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.goldText)
+                            }
+                        }
+                    }
+                    PMTextField(L("Cage or bed"), text: $cageLabel, prompt: L("e.g. C3"), icon: "bed-double")
+                    MenuField(label: L("Attending vet"), options: attendingOptions, selection: $attendingId, icon: "user-round")
+                }
+            }
         }
     }
 
     @ViewBuilder private var moneyStep: some View {
-        ModalSection(title: L("Estimate and deposit"), subtitle: L("The family signs the estimate before the patient is admitted; the deposit stays as credit and is spent on the bill.")) {
-            MoneyField(label: L("Estimate"), cents: $estimate, key: "estimate", form: form)
-            MoneyField(label: L("Deposit"), cents: $deposit, key: "deposit", form: form)
-            if hasEstimate {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(LF("The family signs an estimate of %@.", Money.format(estimate ?? 0, currency: nil))).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-                    PillPicker(
-                        options: (preset.familyOnApp ? [("family", L("Send it to the family’s app"))] : []) + [("here", L("Sign here, on this device"))],
-                        choice: Binding(get: { signHere ? "here" : "family" }, set: { signHere = $0 == "here" })
-                    )
+        FormFlow {
+            FormBlock(question: .price, title: L("Estimate and deposit"), hint: L("The family signs the estimate before the patient is admitted; the deposit stays as credit and is spent on the bill.")) {
+                FormGrid {
+                    MoneyField(label: L("Estimate"), cents: $estimate, key: "estimate", form: form)
+                    MoneyField(label: L("Deposit"), cents: $deposit, key: "deposit", form: form)
                 }
-            } else {
-                Text(L("No estimate: nothing to sign.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                if hasEstimate {
+                    Text(LF("The family signs an estimate of %@.", Money.format(estimate ?? 0, currency: nil))).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                    FormChoices(options: (preset.familyOnApp ? [OptionCard("family", title: L("Send it to the family’s app"), icon: "send", hue: .peach)] : [])
+                                    + [OptionCard("here", title: L("Sign here, on this device"), icon: "pen-line", hue: .peach)],
+                                selection: Binding(get: { signHere ? "here" : "family" }, set: { signHere = $0 == "here" }))
+                } else {
+                    Text(L("No estimate: nothing to sign.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                }
             }
+            ToggleRow(title: L("Admit now"), subtitle: admitNowHint, isOn: $admitNow, icon: "bed-double")
+            PMTextField(L("Internal note"), text: $internalNote, prompt: L("Only the team sees it."), multiline: true, icon: "notebook-pen")
         }
-        ToggleRow(title: L("Admit now"), subtitle: admitNowHint, isOn: $admitNow)
-        PMTextField(L("Internal note"), text: $internalNote, prompt: L("Only the team sees it."), multiline: true)
     }
 
     /// A soft pill after the client and the pet (the triage, the place, the vet), as ContextPills draws them.
@@ -156,7 +166,7 @@ struct SchedAdmitSheet: View {
         .padding(.horizontal, 12)
         .frame(minHeight: 32)
         .background(Theme.surfaceMuted, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     private var primaryTitle: String {

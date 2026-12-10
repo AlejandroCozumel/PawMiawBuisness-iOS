@@ -89,13 +89,15 @@ struct PlacesLocationSheet: View {
             primaryIcon: !editing && step == .place ? nil : (editing ? "save" : "plus"),
             onPrimary: primaryAction
         ) {
-            if editing {
-                place
-                clock
-            } else if step == .place {
-                place
-            } else {
-                clock
+            FormFlow {
+                if editing {
+                    place
+                    clock
+                } else if step == .place {
+                    place
+                } else {
+                    clock
+                }
             }
         }
         .sheet(isPresented: $choosingZone) {
@@ -107,25 +109,31 @@ struct PlacesLocationSheet: View {
 
     @ViewBuilder
     private var place: some View {
-        PMTextField(L("Name"), text: $draft.name, key: "name", form: form, prompt: L("e.g. Downtown, North branch"), capitalization: .words, required: true)
-        PMTextField(L("Address"), text: $draft.address, key: "address", form: form, prompt: L("Street and number, neighbourhood, city"), hint: L("Families see it on their visit, their stay and their receipt."))
-        PMTextField(L("Phone or WhatsApp"), text: $draft.phone, key: "phone", form: form, keyboard: .phonePad)
-        PMTextField(L("Email"), text: $draft.email, key: "email", form: form, keyboard: .emailAddress)
-
-        PhotoField(
-            label: L("Photo"),
-            hint: L("The building or the entrance: families see it when they choose where to book."),
-            currentURL: location?.photoUrl,
-            draft: $photo,
-            addTitle: L("Add a photo"),
-            changeTitle: L("Change photo"),
-            removedNote: L("The photo is removed when you save.")
-        )
-        .disabled(saving)
+        FormBlock(question: .where, title: L("The place")) {
+            FormGrid {
+                PMTextField(L("Name"), text: $draft.name, key: "name", form: form, prompt: L("e.g. Downtown, North branch"), capitalization: .words, required: true, icon: "tag")
+                PMTextField(L("Address"), text: $draft.address, key: "address", form: form, prompt: L("Street and number, neighbourhood, city"),
+                            hint: L("Families see it on their visit, their stay and their receipt."), icon: "map-pin")
+                PhoneField(L("Phone or WhatsApp"), phone: $draft.phone, key: "phone", form: form)
+                PMTextField(L("Email"), text: $draft.email, key: "email", form: form, keyboard: .emailAddress, icon: "mail")
+            }
+            PhotoField(
+                label: L("Photo"),
+                hint: L("The building or the entrance: families see it when they choose where to book."),
+                currentURL: location?.photoUrl,
+                draft: $photo,
+                addTitle: L("Add a photo"),
+                changeTitle: L("Change photo"),
+                removedNote: L("The photo is removed when you save.")
+            )
+            .disabled(saving)
+        }
 
         if several {
-            ModalSection(title: L("Its receipts"), subtitle: L("Optional. Leave them empty and this sede’s receipts carry the business’s name and logo. The legal details are always the business’s."), systemImage: "receipt-text", tint: Theme.borderSoft) {
-                PMTextField(L("Name on receipts"), text: $draft.receiptName, prompt: Workspace.shared.current?.name ?? L("The business’s name"), hint: L("When this sede goes by its own name, e.g. a second brand."))
+            FormBlock(question: .settings, title: L("Its receipts"), hint: L("Optional. Leave them empty and this sede’s receipts carry the business’s name and logo. The legal details are always the business’s."),
+                      systemImage: "receipt-text") {
+                PMTextField(L("Name on receipts"), text: $draft.receiptName, prompt: Workspace.shared.current?.name ?? L("The business’s name"),
+                            hint: L("When this sede goes by its own name, e.g. a second brand."), icon: "receipt-text")
                 PhotoField(
                     label: L("Logo on receipts"),
                     hint: L("Without one, this sede’s receipts print the business’s logo."),
@@ -146,11 +154,21 @@ struct PlacesLocationSheet: View {
 
     @ViewBuilder
     private var clock: some View {
-        ModalSection(title: L("Its clock"), subtitle: L("“Today”, opening hours and the day’s totals at this location follow it."), systemImage: "earth", tint: Theme.aqua) {
-            // The web's TimezonePicker under the section's line, its label read aloud only.
-            FormField(label: "", key: "timezone", form: form) {
-                PlacesTimeZoneButton(zone: draft.timezone, invalid: form.error("timezone") != nil) { choosingZone = true }
-                    .disabled(saving)
+        FormBlock(question: .when, title: L("Its clock"), hint: L("“Today”, opening hours and the day’s totals at this location follow it."), systemImage: "earth") {
+            // The web's TimezonePicker as a field that opens the list.
+            FormField(label: L("Time zone"), key: "timezone", form: form, icon: "earth", picks: true) {
+                Button { choosingZone = true } label: {
+                    Text(PlacesTimeZones.label(draft.timezone))
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .fieldChrome(invalid: form.error("timezone") != nil)
+                }
+                .buttonStyle(.plain)
+                .opensOnTileTap { choosingZone = true }
+                .accessibilityLabel(L("Time zone"))
+                .accessibilityValue(PlacesTimeZones.label(draft.timezone))
+                .disabled(saving)
             }
             if zoneChanged, let old = location?.timezone {
                 let shift = PlacesLocationRules.shiftMinutes(from: old, to: draft.timezone)
@@ -169,13 +187,12 @@ struct PlacesLocationSheet: View {
         }
 
         if !editing {
-            ModalSection(title: L("Hours and booking rules"), systemImage: "clock-3", tint: Theme.butter) {
+            FormBlock(question: .when, title: L("Hours and booking rules"),
+                      hint: active.count > 1 ? L("It starts with a copy; change them afterwards in Availability.")
+                        : LF("It starts with the hours and booking rules of %@; change them afterwards in Availability.", primary?.name ?? L("the main location")),
+                      systemImage: "clock-3") {
                 if active.count > 1 {
-                    Text(L("It starts with a copy; change them afterwards in Availability.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                    ChoiceCards(options: active.map { (value: $0.id, title: LF("Same as %@", $0.name), subtitle: nil) }, selection: $draft.copyFrom)
-                } else {
-                    Text(LF("It starts with the hours and booking rules of %@; change them afterwards in Availability.", primary?.name ?? L("the main location")))
-                        .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                    FormChoices(options: active.map { OptionCard($0.id, title: LF("Same as %@", $0.name), icon: "clock-3", hue: .butter) }, selection: $draft.copyFrom)
                 }
             }
         }
@@ -239,11 +256,11 @@ struct PlacesLocationSheet: View {
                         _ = form.check([("timezone", L("Choose a valid time zone."))])
                         return
                     }
-                    // Past the plan's locations: close and show what to do, in the page's own words.
+                    // Past the plan's locations: close, and the plan sheet says what to do (PlanLimitSheet).
                     if api.code == "location_plan_required" || api.code == "location_limit_reached" {
-                        Toast.error(PlacesLocationRules.errorText(error))
                         dismiss()
                         onPlanRequired()
+                        PlanLimit.show(error)
                         return
                     }
                 }
@@ -283,28 +300,6 @@ struct PlacesLocationSheet: View {
 }
 
 // MARK: - Time zone
-
-/// The web's TimezonePicker trigger: a 48 field with the blue globe, the zone and a chevron.
-struct PlacesTimeZoneButton: View {
-    let zone: String
-    var invalid = false
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Glyph("earth", size: 16).foregroundStyle(Theme.blue)
-                Text(PlacesTimeZones.label(zone)).font(Theme.text(14)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                Spacer(minLength: 0)
-                Glyph("chevron-down", size: 16).foregroundStyle(Theme.inkSoft)
-            }
-            .fieldChrome(invalid: invalid)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(L("Time zone"))
-        .accessibilityValue(PlacesTimeZones.label(zone))
-    }
-}
 
 /// Choose a time zone (web `TimezonePicker`): the zone in use, the suggestions (the main
 /// location's, this device's), the common ones, or a search. A location's clock and the

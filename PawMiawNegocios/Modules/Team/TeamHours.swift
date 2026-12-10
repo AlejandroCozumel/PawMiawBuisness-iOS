@@ -302,7 +302,7 @@ struct TeamWeekEditor: View {
         }
         .background(Theme.surface)
         .clipShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     private func setRanges(_ key: String, _ ranges: [TeamTimeRange]) {
@@ -382,20 +382,12 @@ private struct TeamCopyPanel: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(LF("Give these days %1$@’s hours (%2$@):", TeamHours.dayName(from.day), from.enabled ? TeamHours.rangesLabel(TeamHours.ranges(from)) : L("Closed")))
                 .font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-            HStack(spacing: 8) {
-                FilterChip(title: L("Weekdays"), isSelected: false) { targets = Set(TeamHours.weekdays.filter { $0 != from.day }) }
-                FilterChip(title: L("Every day"), isSelected: false) { targets = Set(others) }
-                FilterChip(title: L("None"), isSelected: false) { targets = [] }
+            FlowLayout(spacing: 8) {
+                PMButton(L("Weekdays"), variant: .outline, size: .small) { targets = Set(TeamHours.weekdays.filter { $0 != from.day }) }
+                PMButton(L("Every day"), variant: .outline, size: .small) { targets = Set(others) }
+                PMButton(L("None"), variant: .outline, size: .small) { targets = [] }
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(others, id: \.self) { day in
-                        FilterChip(title: TeamHours.dayShort(day), isSelected: targets.contains(day)) {
-                            if targets.contains(day) { targets.remove(day) } else { targets.insert(day) }
-                        }
-                    }
-                }
-            }
+            FormChoices(options: others.map { OptionCard($0, title: TeamHours.dayShort($0), icon: nil, hue: .butter) }, selection: $targets, minimum: 96)
             HStack {
                 Spacer()
                 PMButton(L("Cancel"), variant: .outline, size: .compact, action: onCancel)
@@ -405,7 +397,7 @@ private struct TeamCopyPanel: View {
         }
         .padding(12)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 }
 
@@ -471,21 +463,21 @@ struct TeamTimeMenu: View {
 
     var body: some View {
         Menu {
-            Picker("", selection: $value) {
-                ForEach(options, id: \.self) { Text(label($0)).tag($0) }
+            ForEach(options, id: \.self) { option in
+                Button { value = option } label: {
+                    if option == value { GlyphLabel(label(option), icon: "check") } else { Text(label(option)) }
+                }
             }
         } label: {
-            // The web's NativeSelect: 16 corners, a grey border (coral when wrong), the chevron at the right.
+            // The kit's field chrome (web NativeSelect): coral when wrong, the chevron at the right.
             HStack(spacing: 4) {
-                Text(label(value)).font(Theme.text(14)).foregroundStyle(Theme.inkStrong).lineLimit(1).minimumScaleFactor(0.8)
+                Text(label(value)).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
                 Glyph("chevron-down", size: 16).foregroundStyle(Theme.inkSoft)
             }
-            .padding(.leading, 12)
-            .padding(.trailing, 10)
-            .frame(maxWidth: 160, minHeight: 40)
-            .background(Theme.inputFill, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous).strokeBorder(invalid ? Theme.coral : Theme.borderSoft, lineWidth: 1))
+            .contentShape(Rectangle())
+            .fieldChrome(invalid: invalid)
+            .frame(maxWidth: 160)
         }
     }
 }

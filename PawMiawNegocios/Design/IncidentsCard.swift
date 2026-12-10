@@ -224,8 +224,11 @@ struct IncidentsCard: View {
             Text(L("No incidents. If something happens — a bite, an injury, an escape — record it here and the family and the owners are told."))
                 .font(Theme.smallFont).foregroundStyle(Theme.inkSoft)
         } else {
-            ForEach(items) { incident in
-                IncidentItem(incident: incident, showPet: pets.count > 1, canFollowUp: canRecord) { sheet = .resolve(incident) }
+            VStack(spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, incident in
+                    if index > 0 { RowDivider() }
+                    IncidentItem(incident: incident, showPet: pets.count > 1, canFollowUp: canRecord) { sheet = .resolve(incident) }
+                }
             }
         }
     }
@@ -321,10 +324,8 @@ struct IncidentItem: View {
                 }
             }
         }
-        .padding(12)
+        .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(incident.status == "open" ? Theme.pink : Theme.borderSoft, lineWidth: incident.status == "open" ? 2 : 1))
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
             pickerItem = nil
@@ -422,7 +423,6 @@ struct IncidentRecordSheet: View {
     @State private var whatHappened = ""
     @State private var actionsTaken = ""
     @State private var involved = ""
-    @State private var pickerItems: [PhotosPickerItem] = []
     @State private var photos: [Data] = []
     @State private var confirming = false
     @State private var working = false
@@ -461,7 +461,7 @@ struct IncidentRecordSheet: View {
                                     .padding(12)
                                     .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                                     .background(type == value ? Theme.pink.opacity(0.18) : Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(type == value ? Theme.pink : Theme.borderSoft, lineWidth: 2))
+                                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(type == value ? Theme.pink : Theme.borderSoft, lineWidth: Theme.borderWidth))
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -483,7 +483,7 @@ struct IncidentRecordSheet: View {
                                 .padding(12)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .background(severity == value ? state.color.opacity(0.14) : Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(severity == value ? state.color : Theme.borderSoft, lineWidth: 2))
+                                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(severity == value ? state.color : Theme.borderSoft, lineWidth: Theme.borderWidth))
                             }
                             .buttonStyle(.plain)
                         }
@@ -505,27 +505,14 @@ struct IncidentRecordSheet: View {
                 PMTextField(L("Who was involved or there"), text: $involved, prompt: L("e.g. Ana (walker), another guest: Rocky"), hint: L("For your team only."), optional: true)
                 ModalSection(title: L("Photos"), subtitle: L("Up to 6. They go to the family with the report.")) {
                     FormField(label: "", key: "photos", form: form) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            if !photos.isEmpty {
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 8)], spacing: 8) {
-                                    ForEach(Array(photos.enumerated()), id: \.offset) { index, data in
-                                        ZStack(alignment: .topTrailing) {
-                                            if let image = UIImage(data: data) {
-                                                Image(uiImage: image).resizable().scaledToFill().frame(height: 84).frame(maxWidth: .infinity).clipped()
-                                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                            }
-                                            IconCircleButton(systemImage: "xmark", label: L("Remove photo")) { photos.remove(at: index) }.padding(4)
-                                        }
-                                    }
-                                }
-                            }
-                            if photos.count < IncidentWords.photoMax {
-                                PhotosPicker(selection: $pickerItems, maxSelectionCount: IncidentWords.photoMax - photos.count, matching: .images) {
-                                    Label(L("Add photos"), systemImage: "camera.fill")
-                                }
-                                .buttonStyle(.pm(.outline, size: .compact))
-                            }
-                        }
+                        FormPhotos(label: L("Photo"),
+                                   items: photos.enumerated().map { FormPhotoItem(id: "\($0.offset)", image: UIImage(data: $0.element)) },
+                                   max: IncidentWords.photoMax,
+                                   onAdd: { added in
+                                       photos.append(contentsOf: added.prefix(Swift.max(0, IncidentWords.photoMax - photos.count)))
+                                       form.clear("photos")
+                                   },
+                                   onRemove: { id in if let index = Int(id), photos.indices.contains(index) { photos.remove(at: index) } })
                     }
                 }
             }
@@ -533,17 +520,6 @@ struct IncidentRecordSheet: View {
             .opacity(confirming ? 0.6 : 1)
         }
         .onAppear { if petId == nil { petId = pets.count == 1 ? pets.first?.id : (initialPetId.flatMap { id in pets.contains { $0.id == id } ? id : nil }) } }
-        .onChange(of: pickerItems) { _, items in
-            guard !items.isEmpty else { return }
-            pickerItems = []
-            Task {
-                for item in items {
-                    if photos.count >= IncidentWords.photoMax { break }
-                    if let jpeg = await ImageUpload.load(item) { photos.append(jpeg) }
-                }
-                form.clear("photos")
-            }
-        }
     }
 
     private func review() {

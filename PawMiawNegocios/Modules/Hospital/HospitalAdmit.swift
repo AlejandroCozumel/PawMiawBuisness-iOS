@@ -95,10 +95,10 @@ struct HospAdmitSheet: View {
                 }
             }
             if let existingId {
-                NoticeCard(tone: .warning, title: L("This patient is already in the hospital."), actionTitle: L("Open it")) {
+                NoticeCard(tone: .warning, title: L("This patient is already in the hospital."), actionTitle: L("Open it"), action: {
                     dismiss()
                     onCreated(HospOpened(id: existingId))
-                }
+                })
             }
             switch step {
             case .patient: patientStep
@@ -150,51 +150,65 @@ struct HospAdmitSheet: View {
     }
 
     @ViewBuilder private var whyStep: some View {
-        // The web's "Why *" part: the reason under the title (no label of its own), then the
-        // emergency switch with its triage.
-        ModalSection(title: L("Why"), required: true) {
-            StaysPlainField(prompt: L("e.g. Gastroenteritis, dehydrated — IV fluids and monitoring"), text: $reason, key: "reason", form: form, multiline: true)
-                .accessibilityLabel(L("Why"))
-            ToggleRow(title: L("Emergency"), subtitle: L("A critical emergency is never held back by the deposit."), isOn: $emergency)
-            if emergency {
-                FormField(label: L("Triage")) {
-                    PillPicker(options: HospWords.priorities.map { ($0, HospWords.triage($0)) }, choice: $priority)
+        FormFlow {
+            // The web's "Why *" part: the reason, then the emergency switch with its triage.
+            FormBlock(question: .health, title: L("Why"), required: true) {
+                PMTextField(L("Why"), text: $reason, key: "reason", form: form, prompt: L("e.g. Gastroenteritis, dehydrated — IV fluids and monitoring"),
+                            multiline: true, icon: "stethoscope")
+                ToggleRow(title: L("Emergency"), subtitle: L("A critical emergency is never held back by the deposit."), isOn: $emergency, icon: "siren", hue: .peach)
+                if emergency {
+                    FormChoices(options: HospWords.priorities.map { OptionCard($0, title: HospWords.triage($0), icon: nil, accent: HospTone.triage($0)) },
+                                selection: $priority, minimum: 140)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel(L("Triage"))
                 }
             }
-        }
-        ModalSection(title: L("Where and who")) {
-            if wards.isEmpty {
-                NoticeCard(tone: .info, title: L("No wards set up yet"),
-                           message: L("Admit them without a place and place them from the ward later. Write the cage or bed below if you know it."))
-            } else {
-                MenuField(label: L("Ward or cage"), options: [("", L("Not placed yet"))] + wards.map { ward in
-                    (ward.id, LF("%@ · %d of %d", ward.name ?? "", occupied[ward.id] ?? 0, ward.capacity ?? 0))
-                }, selection: $roomId)
-                if let room, (occupied[room.id] ?? 0) >= (room.capacity ?? 0) {
-                    Text(LF("%@ is full.", room.name ?? "")).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.mango)
+            FormBlock(question: .where, title: L("Where and who")) {
+                if wards.isEmpty {
+                    FormNotice(title: L("No wards set up yet"),
+                               message: L("Admit them without a place and place them from the ward later. Write the cage or bed below if you know it."),
+                               icon: "bed-double")
+                }
+                FormGrid {
+                    if !wards.isEmpty {
+                        MenuField(label: L("Ward or cage"), options: [("", L("Not placed yet"))] + wards.map { ward in
+                            (ward.id, LF("%@ · %d of %d", ward.name ?? "", occupied[ward.id] ?? 0, ward.capacity ?? 0))
+                        }, selection: $roomId, icon: "door-open", hint: roomFullHint)
+                    }
+                    PMTextField(L("Cage or bed"), text: $cageLabel, prompt: L("e.g. C3"), icon: "bed-double")
+                    MenuField(label: L("Attending vet"), options: attendingOptions, selection: $attendingId, icon: "user-round")
                 }
             }
-            PMTextField(L("Cage or bed"), text: $cageLabel, prompt: L("e.g. C3"))
-            MenuField(label: L("Attending vet"), options: attendingOptions, selection: $attendingId)
         }
     }
 
+    /// "Ward 2 is full." under the ward's field.
+    private var roomFullHint: String? {
+        guard let room, (occupied[room.id] ?? 0) >= (room.capacity ?? 0) else { return nil }
+        return LF("%@ is full.", room.name ?? "")
+    }
+
     @ViewBuilder private var moneyStep: some View {
-        ModalSection(title: L("Estimate and deposit"), subtitle: L("The family signs the estimate before the patient is admitted; the deposit stays as credit and is spent on the bill.")) {
-            MoneyField(label: L("Estimate"), cents: $estimate, key: "estimate", form: form, optional: true)
-            MoneyField(label: L("Deposit"), cents: $deposit, key: "deposit", form: form, optional: true)
-            if hasEstimate {
-                HospHint(text: LF("The family signs an estimate of %@.", Money.format(estimate, currency: workspace.currency)))
-                PillPicker(
-                    options: (clientOnApp ? [("family", L("Send it to the family’s app"))] : []) + [("here", L("Sign here, on this device"))],
-                    choice: Binding(get: { signHere ? "here" : "family" }, set: { signHere = $0 == "here" })
-                )
-            } else {
-                HospHint(text: L("No estimate: nothing to sign."))
+        FormFlow {
+            FormBlock(question: .price, title: L("Estimate and deposit"), hint: L("The family signs the estimate before the patient is admitted; the deposit stays as credit and is spent on the bill.")) {
+                FormGrid {
+                    MoneyField(label: L("Estimate"), cents: $estimate, key: "estimate", form: form, optional: true)
+                    MoneyField(label: L("Deposit"), cents: $deposit, key: "deposit", form: form, optional: true)
+                }
+                if hasEstimate {
+                    HospHint(text: LF("The family signs an estimate of %@.", Money.format(estimate, currency: workspace.currency)))
+                    FormChoices(
+                        options: (clientOnApp ? [OptionCard("family", title: L("Send it to the family’s app"), icon: "send", hue: .sky)] : [])
+                            + [OptionCard("here", title: L("Sign here, on this device"), icon: "pen-line", hue: .sky)],
+                        selection: Binding(get: { signHere ? "here" : "family" }, set: { signHere = $0 == "here" })
+                    )
+                } else {
+                    HospHint(text: L("No estimate: nothing to sign."))
+                }
             }
+            ToggleRow(title: L("Admit now"), subtitle: admitNowHint, isOn: $admitNow, icon: "bed-double")
+            PMTextField(L("Internal note"), text: $internalNote, prompt: L("Only the team sees it."), multiline: true, icon: "notebook-pen")
         }
-        ToggleRow(title: L("Admit now"), subtitle: admitNowHint, isOn: $admitNow)
-        PMTextField(L("Internal note"), text: $internalNote, prompt: L("Only the team sees it."), multiline: true)
     }
 
     private var admitNowHint: String {

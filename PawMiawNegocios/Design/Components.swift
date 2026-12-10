@@ -15,6 +15,7 @@ import SwiftUI
 struct PageScroll<Content: View>: View {
     var spacing: CGFloat = 20
     var maxWidth: CGFloat = 820
+    var ground: Color = Theme.canvas
     var refresh: (() async -> Void)? = nil
     @ViewBuilder let content: () -> Content
 
@@ -27,7 +28,7 @@ struct PageScroll<Content: View>: View {
                 .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Theme.canvas.ignoresSafeArea())
+        .background(ground.ignoresSafeArea())
         .refreshable { await refresh?() }
     }
 }
@@ -47,16 +48,45 @@ struct Card<Content: View>: View {
         VStack(alignment: .leading, spacing: spacing) { content() }
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(tint.map { AnyShapeStyle(Theme.wash($0, 14)) } ?? AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(tint?.opacity(0.75) ?? Theme.borderSoft, lineWidth: tint == nil ? 1 : 2))
-            .modifier(CardShadowUnlessFlat(flat: flat))
+            .cardSurface(fill: tint.map { AnyShapeStyle(Theme.rowGround($0)) } ?? AnyShapeStyle(Theme.surface), accent: tint, elevated: !flat)
     }
 }
 
-private struct CardShadowUnlessFlat: ViewModifier {
-    let flat: Bool
+extension View {
+    /// Shared frame for padded cards and edge-to-edge sections. Boxes use the same frame at a smaller radius.
+    func cardSurface(fill: AnyShapeStyle = AnyShapeStyle(Theme.surface), accent: Color? = nil, box: Bool = false, elevated: Bool = true, bordered: Bool = true) -> some View {
+        modifier(CardSurface(fill: fill, accent: accent, box: box, elevated: elevated, bordered: bordered))
+    }
+}
+
+private struct CardSurface: ViewModifier {
+    let fill: AnyShapeStyle
+    let accent: Color?
+    let box: Bool
+    let elevated: Bool
+    let bordered: Bool
+
     func body(content: Content) -> some View {
-        if flat { content } else { content.cardShadow() }
+        let shape = RoundedRectangle(cornerRadius: box ? Theme.boxRadius : Theme.cardRadius, style: .continuous)
+        return content
+            .containerShape(Rectangle())
+            .background(fill, in: shape)
+            .clipShape(shape)
+            .overlay {
+                if bordered {
+                    shape.strokeBorder(accent ?? (elevated && !box ? Theme.cardOutline : Theme.borderSoft),
+                                       lineWidth: Theme.borderWidth)
+                        .allowsHitTesting(false)
+                }
+            }
+            .modifier(CardElevation(elevated: elevated))
+    }
+}
+
+private struct CardElevation: ViewModifier {
+    let elevated: Bool
+    func body(content: Content) -> some View {
+        if elevated { content.cardShadow() } else { content }
     }
 }
 
@@ -190,28 +220,64 @@ struct StatusChip: View {
     }
 
     var body: some View {
-        Text(text.uppercased())
-            .font(.brandText(small ? 9.9 : 11.5, weight: .bold))
-            .tracking(small ? 1.2 : 1.4)
-            .lineLimit(1)
-            .padding(.horizontal, small ? 8 : 12)
-            .padding(.vertical, small ? 1 : 4)
-            .foregroundStyle(brand != nil ? Theme.inkOnBright : outlined ? Theme.inkStrong : state.ink)
-            .background(fill, in: Capsule())
-            .overlay {
-                if let brand {
-                    Capsule().strokeBorder(brand == Theme.blue ? Theme.lime : Theme.blueFixed, lineWidth: 2)
-                } else if outlined {
-                    Capsule().strokeBorder(state.color, style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
-                } else {
-                    Capsule().strokeBorder(state.color, lineWidth: 2)
-                }
-            }
+        HStack(spacing: 6) {
+            if brand == nil { ChipDot(state.color, size: small ? 6 : 8) }
+            Text(text).lineLimit(1)
+        }
+        .font(.brandText(small ? 11.2 : 12.8, weight: .bold))
+        .padding(.horizontal, small ? 8 : 12)
+        .padding(.vertical, small ? 2 : 4)
+        .foregroundStyle(brand != nil ? Theme.inkOnBright : Theme.inkStrong)
+        .chipSurface(fill, edge: edge, dashed: outlined)
     }
 
     private var fill: AnyShapeStyle {
         if let brand { return AnyShapeStyle(brand) }
-        return outlined ? AnyShapeStyle(state.wash) : AnyShapeStyle(state.color)
+        return AnyShapeStyle(Theme.surface)
+    }
+
+    private var edge: Color {
+        guard let brand else { return state.color }
+        return brand == Theme.blue ? Theme.lime : Theme.blueFixed
+    }
+}
+
+struct ChipDot: View {
+    let color: Color
+    var size: CGFloat
+
+    init(_ color: Color, size: CGFloat = 8) {
+        self.color = color
+        self.size = size
+    }
+
+    var body: some View {
+        Circle().fill(color).frame(width: size, height: size).accessibilityHidden(true)
+    }
+}
+
+extension View {
+    func chipSurface(_ fill: some ShapeStyle, edge: Color? = nil, dashed: Bool = false) -> some View {
+        chipSurface(fill, stroke: edge.map { AnyShapeStyle($0) }, dashed: dashed)
+    }
+
+    func chipSurface(_ fill: some ShapeStyle, stroke: AnyShapeStyle?, dashed: Bool = false) -> some View {
+        background(fill, in: Capsule())
+            .overlay {
+                if let stroke {
+                    Capsule()
+                        .strokeBorder(stroke, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: dashed ? [4, 3] : []))
+                        .allowsHitTesting(false)
+                }
+            }
+    }
+
+    /// Filters use a semantic outline at rest and a solid fill when selected.
+    func filterChipSurface(selected: Bool, accent: Color? = nil, selectedFill: Color? = nil, onSelected: Color? = nil) -> some View {
+        foregroundStyle(selected ? (onSelected ?? Theme.surface) : Theme.inkStrong)
+            .chipSurface(selected ? (selectedFill ?? Theme.inkStrong) : Theme.surface,
+                         edge: selected ? nil : (accent ?? Theme.borderStrong))
+            .contentShape(Capsule())
     }
 }
 
@@ -231,7 +297,7 @@ struct HueChip: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 4)
         .foregroundStyle(hue.ink)
-        .background(hue.color.opacity(0.22), in: Capsule())
+        .chipSurface(Theme.rowGround(hue.color))
     }
 }
 
@@ -239,7 +305,7 @@ struct HueChip: View {
 /// `Pill`, inventory `TonePill`, record `StatusPill`/`RecordTypeChip`, hospital `PILL`,
 /// grooming `StagePill`, `RxChip`, `StatusTag`, home-visit `StatePill`, `RoleChip`): a capsule,
 /// the tone's wash, navy words. The fixed tones are §9.3's; `.custom` takes any colour at
-/// `percent` (24 unless told). A 6 dot, an icon, a count, a 1 pt edge, a dashed "pending"
+/// `percent` (24 unless told). A 6 dot, an icon, a count, an outline, a dashed "pending"
 /// edge, or the triage ring may join it. Sizes: `.small` 11.2 (a row's chip), `.medium` 12
 /// at 24 tall (a tag beside a title), `.large` 12.8 at 28 (a state pill), `.wide` 14 at 28,
 /// `.header` 14 at 36 (a state shown among a module header's actions: the Store's register).
@@ -268,11 +334,11 @@ struct Chip: View {
     var iconInk: AnyShapeStyle? = nil
     var iconSize: CGFloat? = nil
     var weight: Font.Weight = .bold
-    /// A 1 pt edge of the tone at this percent over the border colour.
+    /// An outline of the tone at this percent over the border colour.
     var border: Double? = nil
     /// No fill, a 1 pt grey outline (an email that is only a link).
     var outlined: Bool = false
-    /// The triage badge: a 1 pt ring of the tone, extrabold uppercase, tracked.
+    /// The triage badge: an outline in the tone, extrabold uppercase, tracked.
     var ring: Bool = false
     var size: Size = .small
     /// Faint words after the text (a source's day and page). They stay whole; the text truncates first.
@@ -313,7 +379,7 @@ struct Chip: View {
 
     var body: some View {
         HStack(spacing: size == .small ? 4 : size == .header ? 8 : 6) {
-            if let dot { Circle().fill(dot).frame(width: 6, height: 6) }
+            if let dot { ChipDot(dot, size: size == .small ? 6 : 8) }
             if let icon {
                 Glyph(icon, size: iconSize ?? (size == .small ? 12 : size == .header ? 16 : 14))
                     .modifier(ChipIconInk(color: iconInk))
@@ -335,18 +401,14 @@ struct Chip: View {
         .padding(.horizontal, size == .small ? 8 : size == .wide ? 12 : size == .header ? 14 : 10)
         .padding(.vertical, size == .small ? 2 : 0)
         .frame(minHeight: size == .medium ? 24 : size == .small ? nil : size == .header ? 36 : 28)
-        .background(pending || outlined ? AnyShapeStyle(Color.clear) : fill, in: Capsule())
-        .overlay {
-            if pending {
-                Capsule().strokeBorder(ProviderState.waiting.color, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-            } else if outlined {
-                Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1)
-            } else if ring {
-                Capsule().strokeBorder(color, lineWidth: 1)
-            } else if let border {
-                Capsule().strokeBorder(Theme.mix(color, border, with: Theme.borderSoft), lineWidth: size == .large || size == .header ? 1.5 : 1)
-            }
-        }
+        .chipSurface(pending || outlined ? AnyShapeStyle(Color.clear) : fill, stroke: edge, dashed: pending)
+    }
+
+    private var edge: AnyShapeStyle? {
+        if pending { return AnyShapeStyle(ProviderState.waiting.color) }
+        if outlined { return AnyShapeStyle(Theme.borderSoft) }
+        if ring { return AnyShapeStyle(color) }
+        return border.map { AnyShapeStyle(Theme.mix(color, $0, with: Theme.borderSoft)) }
     }
 
     /// The tone's own colour (its dot, edge and ring).
@@ -416,8 +478,7 @@ struct TagChip: View {
         .padding(.horizontal, size == .xs ? 8 : size == .sm ? 10 : 12)
         .padding(.vertical, size == .xs ? 2 : size == .sm ? 4 : 0)
         .frame(minHeight: size == .header ? 32 : nil)
-        .background(fill, in: Capsule())
-        .overlay(Capsule().strokeBorder(edge, lineWidth: 1))
+        .chipSurface(fill, stroke: edge)
     }
 
     private var fontSize: CGFloat {
@@ -458,7 +519,7 @@ struct CountBadge: View {
 }
 
 /// A filter in a row of filters (web `FilterChip`, the wash chip): 36 tall,
-/// 1.5 pt border, 14 bold. Off: white, grey border, grey text. On: the chip's
+/// a shared outline, 14 bold. Off: white, grey border, grey text. On: the chip's
 /// colour at 26% with a deeper border of it and navy text. A dot, an icon or a
 /// face may lead; a count (12 extrabold, grey) may follow. `solid` is the
 /// notification feed's filter (a 2 pt edge, solid PAW Blue when on). With `onRemove`
@@ -512,25 +573,23 @@ struct FilterChip: View {
             .foregroundStyle(Theme.inkStrong)
             .padding(.leading, face == nil ? 12 : 4)
             .padding(.trailing, 4)
-            .frame(height: 36)
-            .background(Theme.wash(tone, 26), in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.mix(tone, 75, with: Theme.inkStrong), lineWidth: 1.5))
+            .frame(minHeight: 36)
+            .chipSurface(Theme.rowGround(tone), edge: tone)
             .accessibilityElement(children: .contain)
         } else {
+            let selectedInk = solid ? Theme.onBlue : Theme.surface
             Button(action: action) {
                 HStack(spacing: 6) {
-                    if let dot { Circle().fill(dot).frame(width: 8, height: 8) }
-                    if let icon { Glyph(icon, size: 14).foregroundStyle(solid ? AnyShapeStyle(.foreground) : AnyShapeStyle(Theme.mix(tone, 70, with: Theme.inkStrong))) }
+                    if let dot { ChipDot(isSelected ? selectedInk : dot) }
+                    if let icon { Glyph(icon, size: 14) }
                     Text(title).lineLimit(1)
                     if let count { countView(count) }
                 }
                 .font(.brandText(14, weight: .bold))
                 .padding(.horizontal, 12)
-                .frame(height: 36)
-                .foregroundStyle(ink)
-                .background(fill, in: Capsule())
-                .overlay(Capsule().strokeBorder(edge, lineWidth: solid ? 2 : 1.5))
-                .contentShape(Capsule())
+                .frame(minHeight: 36)
+                .filterChipSurface(selected: isSelected, accent: dot ?? (tone == Theme.blue ? nil : tone),
+                                   selectedFill: solid ? Theme.blue : nil, onSelected: selectedInk)
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -547,24 +606,10 @@ struct FilterChip: View {
                 .padding(.horizontal, 6)
                 .background(isSelected ? Theme.onBlue.opacity(0.2) : Theme.inkSoft.opacity(0.12), in: Capsule())
         } else if count > 0 {
-            Text(count > 99 ? "99+" : "\(count)").font(.brandText(12, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.inkSoft)
+            Text(count > 99 ? "99+" : "\(count)").font(.brandText(12, weight: .heavy)).monospacedDigit()
         }
     }
 
-    private var ink: Color {
-        if solid { return isSelected ? Theme.onBlue : Theme.inkSoft }
-        return isSelected ? Theme.inkStrong : Theme.inkSoft
-    }
-
-    private var fill: AnyShapeStyle {
-        if solid { return isSelected ? AnyShapeStyle(Theme.blue) : AnyShapeStyle(Theme.surface) }
-        return isSelected ? AnyShapeStyle(Theme.wash(tone, 26)) : AnyShapeStyle(Theme.surface)
-    }
-
-    private var edge: AnyShapeStyle {
-        if solid { return isSelected ? AnyShapeStyle(Theme.blue) : AnyShapeStyle(Theme.borderSoft) }
-        return isSelected ? AnyShapeStyle(Theme.mix(tone, 75, with: Theme.inkStrong)) : AnyShapeStyle(Theme.borderSoft)
-    }
 }
 
 // MARK: - Toned chips (web catalog-bits.tsx, §5.3 B and C)
@@ -614,7 +659,7 @@ struct ToneCount: View {
 }
 
 /// A filter that is on or off in its own colour (web `CatalogFilterChip`, §5.3): 40 tall,
-/// 1 pt edge, 14 bold. Toned (B): quiet it is white with only its icon chip tinted; on, the
+/// the shared outline, 14 bold. Toned (B): quiet it is white with only its icon chip tinted; on, the
 /// tone's deep shade under white. Plain (C, `plain:`): on = the colour's edge, its 12% wash and
 /// navy words, the count on the colour.
 struct ToneChip: View {
@@ -674,18 +719,15 @@ struct ToneChip: View {
             if let count, count > 0 { ToneCount(count: count, tone: tone, selected: isOn) }
         }
         .font(.brandText(14, weight: .bold))
-        .foregroundStyle(isOn ? Color.white : Theme.inkSoft)
         .padding(.leading, icon == nil ? 14 : 8)
         .padding(.trailing, 14)
-        .frame(height: 40)
-        .background(isOn ? AnyShapeStyle(tone.fill) : AnyShapeStyle(Theme.surface), in: Capsule())
-        .overlay(Capsule().strokeBorder(isOn ? AnyShapeStyle(tone.fill) : AnyShapeStyle(Theme.borderSoft), lineWidth: 1))
-        .shadow(color: isOn ? Theme.navy.opacity(0.1) : .clear, radius: 1.5, y: 1)
+        .frame(minHeight: 40)
+        .filterChipSurface(selected: isOn, accent: tone.color, selectedFill: tone.fill, onSelected: .white)
     }
 
     private func plainBody(_ color: Color) -> some View {
         HStack(spacing: 6) {
-            if let plainDot { Circle().fill(plainDot).frame(width: 8, height: 8) }
+            if let plainDot { ChipDot(isOn ? Theme.surface : plainDot) }
             if let icon { Glyph(icon, size: 16) }
             Text(title).lineLimit(1)
             if let count, count > 0 {
@@ -697,11 +739,9 @@ struct ToneChip: View {
             }
         }
         .font(.brandText(14, weight: .bold))
-        .foregroundStyle(isOn ? Theme.inkStrong : Theme.inkSoft)
         .padding(.horizontal, 14)
-        .frame(height: 40)
-        .background(isOn ? AnyShapeStyle(Theme.wash(color, 12)) : AnyShapeStyle(Theme.surface), in: Capsule())
-        .overlay(Capsule().strokeBorder(isOn ? AnyShapeStyle(color) : AnyShapeStyle(Theme.borderSoft), lineWidth: 1))
+        .frame(minHeight: 40)
+        .filterChipSurface(selected: isOn, accent: color)
     }
 }
 
@@ -719,12 +759,10 @@ struct ToneMenuLabel: View {
             Glyph("chevron-down", size: 14).opacity(0.8)
         }
         .font(.brandText(14, weight: .bold))
-        .foregroundStyle(isOn ? Color.white : Theme.inkSoft)
         .padding(.leading, icon == nil ? 14 : 8)
         .padding(.trailing, 12)
-        .frame(height: 40)
-        .background(isOn ? AnyShapeStyle(tone.fill) : AnyShapeStyle(Theme.surface), in: Capsule())
-        .overlay(Capsule().strokeBorder(isOn ? AnyShapeStyle(tone.fill) : AnyShapeStyle(Theme.borderSoft), lineWidth: 1))
+        .frame(minHeight: 40)
+        .filterChipSurface(selected: isOn, accent: tone.color, selectedFill: tone.fill, onSelected: .white)
     }
 }
 
@@ -749,37 +787,42 @@ struct FilterMenuLabel: View {
         .padding(.leading, 14)
         .padding(.trailing, 12)
         .frame(height: 36)
-        .background(selected ? AnyShapeStyle(Theme.wash(Theme.blue, 12)) : AnyShapeStyle(Theme.surface), in: Capsule())
-        .overlay(Capsule().strokeBorder(selected ? Theme.blue : Theme.borderSoft, lineWidth: 1))
+        .chipSurface(selected ? AnyShapeStyle(Theme.rowGround(Theme.blue)) : AnyShapeStyle(Theme.surface),
+                     edge: selected ? Theme.blue : Theme.borderStrong)
     }
 }
 
-/// The status tabs of a board (web: "Todo 0 · En espera 0 …"): 32 tall, 12
-/// bold; the chosen one filled navy (white in dark) with the surface's ink.
+/// The status tabs of a board (web: "Todo 0 · En espera 0 …"): 34 tall, 13
+/// bold, each edged in the colour of what it holds; the chosen one filled
+/// with its deep shade (navy, white in dark, for "Todo").
 struct StatusTabs<Value: Hashable>: View {
     let options: [(value: Value, title: String, count: Int?)]
     @Binding var selection: Value
+    /// The colour of what a tab holds: its dot, its edge and, chosen, its fill.
+    var tones: [Value: ChipTone] = [:]
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 4) {
+            HStack(spacing: 8) {
                 ForEach(options, id: \.value) { option in
                     let chosen = option.value == selection
+                    let tone = tones[option.value]
                     Button { selection = option.value } label: {
                         HStack(spacing: 6) {
+                            if let tone { ChipDot(chosen ? .white : tone.color) }
                             Text(option.title)
                             if let count = option.count {
-                                Text("\(count)").monospacedDigit().foregroundStyle(chosen ? Theme.surface.opacity(0.8) : Theme.inkStrong)
+                                Text("\(count)").monospacedDigit()
                             }
                         }
-                        .font(.brandText(12, weight: .bold))
-                        .foregroundStyle(chosen ? Theme.surface : Theme.inkSoft)
+                        .font(.brandText(13, weight: .bold))
                         .padding(.horizontal, 12)
-                        .frame(height: 32)
-                        .background(chosen ? Theme.inkStrong : Color.clear, in: Capsule())
-                        .contentShape(Capsule())
+                        .frame(minHeight: 34)
+                        .filterChipSurface(selected: chosen, accent: tone?.color, selectedFill: tone?.fill,
+                                           onSelected: tone == nil ? nil : .white)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(chosen ? .isSelected : [])
                 }
             }
             .padding(.horizontal, 16)
@@ -878,24 +921,49 @@ struct EmptyState: View {
         .background {
             if panel {
                 RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).fill(Theme.surface)
-                RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 2, dash: [6, 5]))
+                RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [6, 5]))
             }
         }
     }
 }
 
+/// The shared recovery card for a failed load. Screens give it their retry so it can
+/// show the working state while the request runs.
 struct ErrorState: View {
     let message: String
+    var title: String? = nil
     var retry: (() async -> Void)? = nil
+    @State private var retrying = false
 
     var body: some View {
-        VStack(spacing: 12) {
-            Glyph("triangle-alert", size: 24).foregroundStyle(Theme.coral)
-            Text(message).font(Theme.bodyFont).foregroundStyle(Theme.inkStrong).multilineTextAlignment(.center)
-            if let retry { PMButton(L("Try again"), variant: .outline, size: .compact) { Task { await retry() } } }
-        }
-        .padding(24)
+        // Screen models carry localized error text, sometimes with extra context.
+        let offlineMessage = APIError.offline().message
+        let offline = message.contains(offlineMessage)
+        let details = offline
+            ? message.replacingOccurrences(of: offlineMessage, with: L("Check your Wi-Fi or mobile data, then try again."))
+            : message
+        NoticeCard(
+            tone: offline ? .custom(Theme.aqua) : .problem,
+            title: offline ? L("You’re offline") : title ?? L("Couldn’t load this"),
+            message: details,
+            icon: offline ? "wifi-off" : "triangle-alert",
+            look: .banner,
+            actionTitle: retry == nil ? nil : L("Try again"),
+            actionIcon: "refresh-cw",
+            isWorking: retrying,
+            action: retry.map { work in { runRetry(work) } }
+        )
+        .frame(maxWidth: 520)
         .frame(maxWidth: .infinity)
+    }
+
+    private func runRetry(_ work: @escaping () async -> Void) {
+        guard !retrying else { return }
+        retrying = true
+        Task {
+            defer { retrying = false }
+            await work()
+        }
     }
 }
 
@@ -909,7 +977,7 @@ struct NoAccessState: View {
 
 /// A notice (web `Notice` of inventory-bits / pharmacy, `RxNotice`, Home's page banners,
 /// the hospital page's notice). Three looks:
-/// - `.inline` (§3.5): 16 corners, a 1.5 pt edge of the state at 55%, its wash at 10%, 14 type.
+/// - `.inline` (§3.5): 16 corners, an outline of the state at 55%, its wash at 10%, 14 type.
 ///   With a title the icon sits on the title's line and the message runs below; without one
 ///   the icon leads the message (or the custom content).
 /// - `.banner` (§3.5 page banner, the clock check, families' requests, a legal note): a 1 pt
@@ -929,37 +997,49 @@ struct NoticeCard: View {
 
     let tone: Tone
     var title: String? = nil
+    var count: Int? = nil
     var message: String? = nil
     var icon: String? = ""
     var look: Look = .inline
     /// Who did it, after the title (`.page`).
     var byline: String? = nil
     var actionTitle: String? = nil
-    var actionVariant: ButtonVariant = .outline
+    private var explicitActionVariant: ButtonVariant? = nil
+    var actionIcon: String? = nil
     var isWorking: Bool = false
     var action: (() -> Void)? = nil
+    var onDismiss: (() -> Void)? = nil
+    var dismissLabel: String? = nil
     var content: AnyView? = nil
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
-    init(tone: Tone, title: String? = nil, message: String? = nil, icon: String? = "", look: Look = .inline, byline: String? = nil, actionTitle: String? = nil, actionVariant: ButtonVariant = .outline, isWorking: Bool = false, action: (() -> Void)? = nil) {
+    init(tone: Tone, title: String? = nil, count: Int? = nil, message: String? = nil, icon: String? = "", look: Look = .inline, byline: String? = nil, actionTitle: String? = nil, actionVariant: ButtonVariant? = nil, actionIcon: String? = nil, isWorking: Bool = false, onDismiss: (() -> Void)? = nil, dismissLabel: String? = nil, action: (() -> Void)? = nil) {
         self.tone = tone
         self.title = title
+        self.count = count
         self.message = message
         self.icon = icon
         self.look = look
         self.byline = byline
         self.actionTitle = actionTitle
-        self.actionVariant = actionVariant
+        self.explicitActionVariant = actionVariant
+        self.actionIcon = actionIcon
         self.isWorking = isWorking
+        self.onDismiss = onDismiss
+        self.dismissLabel = dismissLabel
         self.action = action
     }
 
     /// A notice with its own content (a list, a button row) under or beside the title.
-    init<Content: View>(tone: Tone, title: String? = nil, icon: String? = "", look: Look = .inline, byline: String? = nil, @ViewBuilder content: () -> Content) {
+    init<Content: View>(tone: Tone, title: String? = nil, count: Int? = nil, icon: String? = "", look: Look = .inline, byline: String? = nil, onDismiss: (() -> Void)? = nil, dismissLabel: String? = nil, @ViewBuilder content: () -> Content) {
         self.tone = tone
         self.title = title
+        self.count = count
         self.icon = icon
         self.look = look
         self.byline = byline
+        self.onDismiss = onDismiss
+        self.dismissLabel = dismissLabel
         self.content = AnyView(content())
     }
 
@@ -1003,7 +1083,7 @@ struct NoticeCard: View {
     @ViewBuilder
     private var actionButton: some View {
         if let actionTitle, let action {
-            PMButton(actionTitle, variant: actionVariant, size: .compact, isWorking: isWorking, action: action)
+            PMButton(actionTitle, trailingIcon: actionIcon?.nonEmpty, variant: explicitActionVariant ?? .outline, size: .compact, isWorking: isWorking, action: action)
         }
     }
 
@@ -1033,53 +1113,100 @@ struct NoticeCard: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.wash(color, 10), in: box)
-        .overlay(box.strokeBorder(Theme.mix(color, 55, with: Theme.borderSoft), lineWidth: 1.5))
+        .overlay(box.strokeBorder(Theme.mix(color, 55, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
     }
 
     private var banner: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 8) {
-                if let glyph { Glyph(glyph, size: 16).foregroundStyle(Theme.inkStrong).padding(.top, 2) }
-                VStack(alignment: .leading, spacing: 4) {
-                    (Text(title ?? "").font(Theme.text(14, weight: .bold)) + Text((title?.nonEmpty != nil && message?.nonEmpty != nil ? " " : "") + (message ?? "")).font(Theme.text(14)))
-                        .foregroundStyle(Theme.inkStrong)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let content { content.font(Theme.text(14)).foregroundStyle(Theme.inkStrong) }
+        let trailing = actionIcon == nil ? "arrow-right" : actionIcon?.nonEmpty
+        return VStack(alignment: .leading, spacing: 0) {
+            if let headerTitle = title?.nonEmpty {
+                CardBandHeader(
+                    title: headerTitle,
+                    icon: glyph,
+                    count: count,
+                    tone: color,
+                    onDismiss: onDismiss,
+                    dismissLabel: dismissLabel
+                )
+                RowDivider(color: color)
+            }
+            Group {
+                if sizeClass == .regular, content == nil, let actionTitle, let action {
+                    HStack(alignment: .center, spacing: 16) {
+                        bannerBodyCopy(showsInlineGlyph: title?.nonEmpty == nil)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        PMButton(actionTitle, trailingIcon: trailing, variant: explicitActionVariant ?? .primary, size: .compact, isWorking: isWorking, action: action)
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 12) {
+                        bannerBodyCopy(showsInlineGlyph: title?.nonEmpty == nil)
+                        if let content {
+                            content.font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                        }
+                        if let actionTitle, let action {
+                            PMButton(actionTitle, trailingIcon: trailing, variant: explicitActionVariant ?? .primary, size: .compact, fullWidth: sizeClass != .regular, isWorking: isWorking, action: action)
+                        }
+                    }
                 }
             }
-            if let actionTitle, let action {
-                PMButton(actionTitle, size: .compact, isWorking: isWorking, action: action)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface(
+            fill: AnyShapeStyle(Theme.surface),
+            accent: color,
+            elevated: true
+        )
+    }
+
+    @ViewBuilder
+    private func bannerBodyCopy(showsInlineGlyph: Bool) -> some View {
+        if let message = message?.nonEmpty {
+            if showsInlineGlyph, let glyph {
+                HStack(alignment: .top, spacing: 10) {
+                    Glyph(glyph, size: 16).foregroundStyle(Theme.inkStrong).padding(.top, 2)
+                    Text(message)
+                        .font(Theme.text(14))
+                        .foregroundStyle(Theme.inkSoft)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                Text(message)
+                    .font(Theme.text(14))
+                    .foregroundStyle(Theme.inkSoft)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.wash(color, 14), in: box)
-        .overlay(box.strokeBorder(Theme.mix(color, 45, with: Theme.borderSoft), lineWidth: 1))
     }
 
     private var page: some View {
-        HStack(alignment: .top, spacing: 12) {
-            if let glyph {
-                Glyph(glyph, size: 20)
-                    .foregroundStyle(Theme.inkStrong)
-                    .frame(width: 40, height: 40)
-                    .background(Theme.surface, in: Circle())
-                    .shadow(color: Theme.navy.opacity(0.08), radius: 1.5, y: 1)
-            }
-            VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 12) {
+                if let glyph {
+                    Glyph(glyph, size: 20)
+                        .foregroundStyle(Theme.inkStrong)
+                        .frame(width: 40, height: 40)
+                        .background(Theme.surface, in: Circle())
+                        .shadow(color: Theme.navy.opacity(0.08), radius: 1.5, y: 1)
+                }
                 (Text(title ?? "").font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
                     + Text(byline.map { " · \($0)" } ?? "").font(Theme.text(14)).foregroundStyle(Theme.inkSoft))
                     .fixedSize(horizontal: false, vertical: true)
-                if let message = message?.nonEmpty { Text(message).font(Theme.text(14)).foregroundStyle(Theme.inkStrong) }
-                if let content { content.font(Theme.text(14)) }
-                actionButton
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            if let message = message?.nonEmpty {
+                Text(message)
+                    .font(Theme.text(14))
+                    .foregroundStyle(Theme.inkStrong)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let content { content.font(Theme.text(14)) }
+            actionButton
         }
         .padding(16)
-        .background(Theme.wash(color, 10), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.mix(color, 45, with: Theme.borderSoft), lineWidth: 2))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface(fill: AnyShapeStyle(Theme.rowGround(color)), accent: color)
     }
 }
 
@@ -1197,7 +1324,7 @@ struct Tick: View {
         let shape = RoundedRectangle(cornerRadius: style == .checkbox ? Theme.tickRadius : min(Theme.boxRadius, size / 2), style: .continuous)
         ZStack {
             shape.fill(on || mixed ? AnyShapeStyle(Theme.blue) : AnyShapeStyle(Theme.surface))
-            shape.strokeBorder(edge, lineWidth: style == .checkbox ? 1.5 : 2)
+            shape.strokeBorder(edge, lineWidth: Theme.borderWidth)
             if on {
                 Glyph("check", size: style == .radio ? 12 : 14).foregroundStyle(Theme.onBlue)
             } else if mixed {
@@ -1250,7 +1377,10 @@ struct PetAvatar: View {
     var photoURL: String? = nil
     var size: CGFloat = 40
 
-    private var glyph: String {
+    private var glyph: String { Self.glyph(for: species) }
+
+    /// The species' line icon (a paw when unknown).
+    static func glyph(for species: String?) -> String {
         switch species?.lowercased() {
         case "cat": "cat"
         case "bird": "bird"
@@ -1295,7 +1425,7 @@ struct PetChip: View {
         .padding(.trailing, 10)
         .padding(.vertical, 2)
         .background(highlighted ? AnyShapeStyle(Theme.wash(Theme.blue, 12)) : AnyShapeStyle(Theme.surface), in: Capsule())
-        .overlay(Capsule().strokeBorder(highlighted ? Theme.blue : Theme.borderSoft, lineWidth: 1))
+        .overlay(Capsule().strokeBorder(highlighted ? Theme.blue : Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 }
 
@@ -1375,11 +1505,11 @@ struct SearchField: View {
         .padding(.horizontal, 16)
         .frame(height: height)
         .background(Theme.inputFill, in: outline)
-        .overlay(outline.stroke(focused ? Theme.mango : Theme.borderSoft, lineWidth: 1))
+        .overlay(outline.stroke(focused ? Theme.mango : Theme.borderSoft, lineWidth: Theme.borderWidth))
         .overlay {
             if focused {
                 (shape == .capsule ? AnyShape(Capsule()) : AnyShape(RoundedRectangle(cornerRadius: Theme.boxRadius + 3, style: .continuous)))
-                    .stroke(Theme.mango.opacity(0.5), lineWidth: 3)
+                    .stroke(Theme.mango.opacity(0.5), lineWidth: Theme.borderWidth)
                     .padding(-3)
             }
         }
@@ -1464,14 +1594,12 @@ struct SectionCard<Trailing: View, Content: View>: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
-            Rectangle().fill(Theme.borderSoft).frame(height: 1)
+            .sectionBand(accent)
+            RowDivider(color: accent)
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
-        .cardShadow()
+        .cardSurface()
     }
 }
 
@@ -1487,10 +1615,8 @@ struct RowDivider: View {
     var body: some View { Rectangle().fill(color).frame(height: 1) }
 }
 
-/// A "Te necesita" block (web `Block`, today-board.tsx): a 28 disc and a
-/// 14 extrabold title, the count at the right, rows between tinted hairlines,
-/// a "Ver todo · 3 más" link. Amber or red attention washes the card in its
-/// colour with a 2 pt border.
+/// A "Needs you" card on Home: shares the exact same `CardBandHeader` + `22pt` white surface +
+/// edge-to-edge `RowDivider` rows as `BoardSectionCard` and `NoticeCard(.banner)`.
 struct NeedsCard<Content: View>: View {
     enum Attention { case none, amber, red }
     let title: String
@@ -1512,79 +1638,161 @@ struct NeedsCard<Content: View>: View {
         }
     }
 
+    private var headerTone: Color { attentionColor ?? tone }
+
+    private var borderAccent: Color? {
+        if let attentionColor { return attentionColor }
+        return tone == Theme.blue ? nil : tone
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-                Glyph(icon, size: 16)
-                    .foregroundStyle(Theme.inkStrong)
-                    .frame(width: 28, height: 28)
-                    .background(Theme.wash(attentionColor ?? tone, attentionColor == nil ? 20 : 35), in: Circle())
-                Text(title).font(Theme.text(14, weight: .heavy)).foregroundStyle(Theme.inkStrong).lineLimit(2)
-                Spacer(minLength: 8)
-                if let count { Text("\(count)").font(Theme.text(14, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.inkStrong) }
-            }
+        VStack(alignment: .leading, spacing: 0) {
+            CardBandHeader(title: title, icon: icon, count: count, tone: headerTone)
+            RowDivider(color: headerTone)
             if let hint = hint?.nonEmpty {
-                Text(hint).font(Theme.text(12, weight: attention == .red ? .bold : .regular))
-                    .foregroundStyle(attention == .red ? Theme.destructive : Theme.inkSoft)
+                Text(hint)
+                    .font(Theme.text(13.5, weight: attention == .red ? .semibold : .regular))
+                    .foregroundStyle(attention == .red ? Theme.coralText : Theme.inkSoft)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background { Rectangle().fill(Theme.wash(headerTone, 8)) }
+                RowDivider()
             }
-            content()
-                .environment(\.needsDivider, attentionColor.map { $0.opacity(0.35) } ?? Theme.borderSoft)
+            VStack(alignment: .leading, spacing: 0) {
+                content()
+            }
+            .environment(\.needsDivider, Theme.borderSoft)
             if more > 0 {
+                RowDivider()
                 if let seeAll {
                     Button(action: seeAll) {
-                        Text("\(L("See all")) · \(LF("%@ more", String(more)))").font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.blue)
+                        HStack(spacing: 6) {
+                            Text("\(L("See all")) · \(LF("%@ more", String(more)))")
+                                .font(Theme.text(13.5, weight: .bold))
+                                .foregroundStyle(Theme.blue)
+                            Spacer(minLength: 8)
+                            Glyph("arrow-right", size: 15).foregroundStyle(Theme.blue)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 11)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .padding(.top, 8)
                 } else {
-                    Text(LF("%@ more", String(more))).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).padding(.top, 8)
+                    Text(LF("%@ more", String(more)))
+                        .font(Theme.text(13))
+                        .foregroundStyle(Theme.inkSoft)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
                 }
             }
         }
-        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(attentionColor.map { AnyShapeStyle(Theme.wash($0, 12)) } ?? AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(attentionColor?.opacity(0.7) ?? Theme.borderSoft, lineWidth: attentionColor == nil ? 1 : 2))
-        .cardShadow()
+        .cardSurface(fill: AnyShapeStyle(Theme.surface), accent: borderAccent, elevated: true)
     }
 }
 
 private struct NeedsDividerKey: EnvironmentKey { static let defaultValue: Color = Theme.borderSoft }
 extension EnvironmentValues {
-    /// The divider colour inside a `NeedsCard` (tinted under attention).
+    /// The divider colour inside a `NeedsCard`.
     var needsDivider: Color {
         get { self[NeedsDividerKey.self] }
         set { self[NeedsDividerKey.self] = newValue }
     }
 }
 
-/// One row of a `NeedsCard`: a 14 bold title, a 12 hint, a trailing control,
-/// over the card's divider.
+/// One edge-to-edge row of a `NeedsCard`: full-width untruncated title & hint on iPhone with
+/// actions underneath, inline trailing on iPad.
 struct NeedsRow<Trailing: View>: View {
     let title: String
     var hint: String? = nil
+    var icon: String? = nil
+    var iconTone: Color = Theme.blue
+    var attention: Bool = false
     var first: Bool = false
+    var showsChevron: Bool = false
     @ViewBuilder var trailing: () -> Trailing
-    @Environment(\.needsDivider) private var divider
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    private var hasTrailing: Bool { Trailing.self != EmptyView.self }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if !first { Rectangle().fill(divider).frame(height: 1) }
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                    if let hint = hint?.nonEmpty { Text(hint).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(2) }
+        VStack(alignment: .leading, spacing: 0) {
+            if !first { RowDivider() }
+            Group {
+                if !hasTrailing || sizeClass == .regular {
+                    HStack(alignment: .center, spacing: 12) {
+                        iconView
+                        wordsView.frame(maxWidth: .infinity, alignment: .leading)
+                        if hasTrailing {
+                            HStack(spacing: 8) { trailing() }
+                        }
+                        if showsChevron {
+                            Glyph("chevron-right", size: 16).foregroundStyle(Theme.inkSoft)
+                        }
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(alignment: .center, spacing: 12) {
+                            iconView
+                            wordsView.frame(maxWidth: .infinity, alignment: .leading)
+                            if showsChevron {
+                                Glyph("chevron-right", size: 16).foregroundStyle(Theme.inkSoft)
+                            }
+                        }
+                        HStack(spacing: 8) {
+                            trailing()
+                            Spacer(minLength: 0)
+                        }
+                    }
                 }
-                Spacer(minLength: 8)
-                trailing()
             }
-            .padding(.vertical, 6)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                Rectangle().fill(attention ? AnyShapeStyle(Theme.rowGround(Theme.destructive)) : AnyShapeStyle(Theme.surface))
+            }
+            .overlay(alignment: .leading) {
+                if attention { Rectangle().fill(Theme.destructive).frame(width: 5) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var iconView: some View {
+        if let icon = icon?.nonEmpty {
+            let shape = RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous)
+            let accent = attention ? Theme.destructive : iconTone
+            Glyph(icon, size: 16)
+                .foregroundStyle(attention ? Theme.destructive : Theme.inkStrong)
+                .frame(width: 34, height: 34)
+                .background(Theme.wash(accent, 24), in: shape)
+                .overlay(shape.strokeBorder(Theme.mix(accent, 50, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
+        }
+    }
+
+    private var wordsView: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.brandHeading(15.5, relativeTo: .subheadline))
+                .foregroundStyle(Theme.inkStrong)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            if let hint = hint?.nonEmpty {
+                Text(hint)
+                    .font(Theme.text(13.5, weight: attention ? .semibold : .regular))
+                    .foregroundStyle(attention ? Theme.coralText : Theme.inkSoft)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }
 
-/// A one-line card that opens a page (web `LinkLine`): a 32 disc, a 14 bold
-/// title, a 12 hint (red and bold when it needs someone).
+/// A standalone one-line link card, aligned to the same `NeedsRow` + `22pt` card visual family.
 struct LinkLine: View {
     let title: String
     let icon: String
@@ -1592,43 +1800,58 @@ struct LinkLine: View {
     var attention: Bool = false
 
     var body: some View {
-        HStack(spacing: 12) {
-            Glyph(icon, size: 16)
-                .foregroundStyle(attention ? Theme.destructive : Theme.blue)
-                .frame(width: 32, height: 32)
-                .background(attention ? AnyShapeStyle(Theme.wash(Theme.destructive, 12)) : AnyShapeStyle(Theme.surfaceMuted), in: Circle())
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                if let hint = hint?.nonEmpty {
-                    Text(hint).font(Theme.text(12, weight: attention ? .bold : .regular)).foregroundStyle(attention ? Theme.destructive : Theme.inkSoft)
-                }
-            }
-            Spacer(minLength: 0)
+        NeedsRow(title: title, hint: hint, icon: icon, iconTone: Theme.blue, attention: attention, first: true, showsChevron: true) {
+            EmptyView()
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
-        .cardShadow()
+        .cardSurface(fill: AnyShapeStyle(Theme.surface), accent: attention ? Theme.destructive : nil, elevated: true)
         .contentShape(Rectangle())
     }
 }
 
-/// A band that opens a section of a board (web `HomeStrip`): an 8 dot, the
-/// label and count in 11.2 extrabold uppercase, an optional link, a chevron.
-struct BoardStrip: View {
+extension View {
+    func sectionBand(_ tone: Color) -> some View {
+        frame(maxWidth: .infinity, alignment: .leading)
+            .background { Rectangle().fill(Theme.rowGround(tone, times: 2)) }
+    }
+}
+
+/// Shared tinted header band for Home & module section cards: optional 32pt squircle icon badge,
+/// Fredoka 17 title, count pill, optional link, and collapsible chevron or dismiss button.
+struct CardBandHeader: View {
     let title: String
+    var icon: String? = nil
     var count: Int? = nil
-    var dot: Color = Theme.blue
+    var tone: Color = Theme.blue
     var linkTitle: String? = nil
     var link: (() -> Void)? = nil
+    var accessory: AnyView? = nil
     var folded: Binding<Bool>? = nil
+    var onDismiss: (() -> Void)? = nil
+    var dismissLabel: String? = nil
 
     var body: some View {
-        HStack(spacing: 8) {
-            Circle().fill(dot).frame(width: 8, height: 8)
-            Text(title.uppercased()).tracking(1.3)
-            if let count { Text("\(count)").monospacedDigit() }
+        let iconShape = RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous)
+        return HStack(spacing: 10) {
+            if let icon = icon?.nonEmpty {
+                Glyph(icon, size: 16)
+                    .foregroundStyle(tone == Theme.destructive ? Theme.destructive : Theme.inkStrong)
+                    .frame(width: 32, height: 32)
+                    .background(Theme.wash(tone, 28), in: iconShape)
+                    .overlay(iconShape.strokeBorder(Theme.mix(tone, 55, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
+            }
+            Text(title)
+                .font(.brandHeading(17, relativeTo: .headline))
+                .foregroundStyle(Theme.inkStrong)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            if let count {
+                Text("\(count)").monospacedDigit()
+                    .font(.brandText(13, weight: .heavy))
+                    .foregroundStyle(tone == Theme.blue || tone == Theme.destructive ? Theme.onBlue : Theme.inkOnBright)
+                    .padding(.horizontal, 8)
+                    .frame(minWidth: 26, minHeight: 24)
+                    .chipSurface(tone)
+            }
             if let linkTitle, let link {
                 Button(action: link) {
                     HStack(spacing: 2) {
@@ -1636,29 +1859,59 @@ struct BoardStrip: View {
                         Glyph("chevron-right", size: 14)
                     }
                     .font(Theme.text(12, weight: .bold))
-                    .foregroundStyle(Theme.blue)
-                    .padding(.horizontal, 8)
+                    .foregroundStyle(Theme.blueStrong)
+                    .padding(.horizontal, 6)
                 }
                 .buttonStyle(.plain)
             }
             Spacer(minLength: 0)
+            if let accessory { accessory }
+            if let onDismiss {
+                IconCircleButton(systemImage: "x", label: dismissLabel ?? L("Dismiss"), action: onDismiss)
+            }
             if let folded {
-                Glyph("chevron-down", size: 16).rotationEffect(.degrees(folded.wrappedValue ? -90 : 0)).foregroundStyle(Theme.inkSoft)
+                Glyph("chevron-down", size: 16)
+                    .rotationEffect(.degrees(folded.wrappedValue ? -90 : 0))
+                    .foregroundStyle(Theme.inkStrong)
             }
         }
-        .font(.brandText(11.2, weight: .heavy))
-        .foregroundStyle(Theme.inkSoft)
         .padding(.horizontal, 16)
-        .padding(.vertical, 6)
-        .frame(minHeight: 29)
-        .background(Theme.wash(Theme.surfaceMuted, 55))
+        .padding(.vertical, 10)
+        .frame(minHeight: 48)
+        .sectionBand(tone)
         .contentShape(Rectangle())
         .onTapGesture { if let folded { withAnimation(.easeOut(duration: 0.2)) { folded.wrappedValue.toggle() } } }
+        .accessibilityAddTraits(folded == nil ? .isHeader : .isButton)
+        .accessibilityHint(folded.map { $0.wrappedValue ? LF("Show %@", title) : LF("Hide %@", title) } ?? "")
     }
 }
 
-/// A row of a board or list with a 3 pt edge in its state's colour (web
-/// `VisitRow` geometry): an 84 pt time column (Fredoka 15.2 time, an 11.2 bold
+/// A board group with a tinted heading and its own rows. Supply a binding for collapsible groups.
+struct BoardSectionCard<Content: View>: View {
+    let title: String
+    var icon: String? = nil
+    var count: Int? = nil
+    var tone: Color = Theme.blue
+    var linkTitle: String? = nil
+    var link: (() -> Void)? = nil
+    var accessory: AnyView? = nil
+    var folded: Binding<Bool>? = nil
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ListCard {
+            CardBandHeader(title: title, icon: icon, count: count, tone: tone, linkTitle: linkTitle, link: link,
+                           accessory: accessory, folded: folded)
+            if folded?.wrappedValue != true {
+                RowDivider(color: tone)
+                content()
+            }
+        }
+    }
+}
+
+/// A row of a board or list on a wash of its state's colour with a 5 pt edge of it (plain
+/// once it is over; web `VisitRow` geometry): an 84 pt time column (Fredoka 15.2 time, an 11.2 bold
 /// state word), then the rest, then an optional chevron.
 struct EdgeRow<Content: View>: View {
     var edge: Color = Theme.borderSoft
@@ -1671,26 +1924,36 @@ struct EdgeRow<Content: View>: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
+        Group {
             if sizeClass == .regular {
-                if time != nil || timeNote != nil { column }
-                content()
-            } else {
-                // A phone (owner, 29 Nov 2026): the time and the state on a line of their own,
-                // so everything under it starts at the edge.
-                VStack(alignment: .leading, spacing: 10) {
-                    if time != nil || timeNote != nil { line }
+                HStack(alignment: .center, spacing: 12) {
+                    if time != nil || timeNote != nil { column }
                     content()
+                    if showsChevron { Glyph("chevron-right", size: 16).foregroundStyle(Theme.inkSoft) }
+                }
+            } else {
+                // A phone (owner, 29 Nov 2026): the time and the state span edge-to-edge on their own line,
+                // so the status chip sits flush at the right end and everything under it starts at the left edge.
+                VStack(alignment: .leading, spacing: 10) {
+                    if time != nil || timeNote != nil {
+                        line.frame(maxWidth: .infinity)
+                    }
+                    HStack(alignment: .center, spacing: 12) {
+                        content()
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if showsChevron { Glyph("chevron-right", size: 16).foregroundStyle(Theme.inkSoft) }
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if showsChevron { Glyph("chevron-right", size: 16).foregroundStyle(Theme.inkSoft) }
         }
         .padding(.leading, sizeClass == .regular ? 13 : 16)
         .padding(.trailing, sizeClass == .regular ? 12 : 16)
         .padding(.vertical, sizeClass == .regular ? 12 : 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .leading) { Rectangle().fill(edge).frame(width: 3) }
+        // A rectangle of its own: given the bare style, a row that is a link rounds it.
+        .background { Rectangle().fill(edge == Theme.borderSoft ? AnyShapeStyle(Theme.surface) : AnyShapeStyle(Theme.rowGround(edge))) }
+        .overlay(alignment: .leading) { Rectangle().fill(edge).frame(width: 5) }
         .opacity(dimmed ? 0.75 : 1)
         .contentShape(Rectangle())
     }
@@ -1698,9 +1961,16 @@ struct EdgeRow<Content: View>: View {
     private var column: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(time ?? "—").font(.brandHeading(15.2)).monospacedDigit().foregroundStyle(Theme.inkStrong).lineLimit(1)
-            if let timeNote { Text(timeNote).font(Theme.text(11.2, weight: .bold)).foregroundStyle(timeNoteColor ?? edge).lineLimit(2) }
+            // Only the deep colours are read as words; the pale ones stay on the edge and the ground.
+            if let timeNote { Text(timeNote).font(Theme.text(11.2, weight: .bold)).foregroundStyle(noteInk).lineLimit(2) }
         }
         .frame(width: 84, alignment: .leading)
+    }
+
+    private var noteInk: Color {
+        let tone = timeNoteColor ?? edge
+        if tone == Theme.destructive { return Theme.coralText }
+        return tone == Theme.blue ? Theme.blueStrong : Theme.inkStrong
     }
 
     private var line: some View {
@@ -1718,7 +1988,8 @@ struct EdgeRow<Content: View>: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 4)
-                .background(Theme.wash(tone, 14), in: Capsule())
+                // White on the row's wash, edged in its colour.
+                .chipSurface(Theme.surface, edge: tone)
             }
         }
         .accessibilityElement(children: .combine)
@@ -1756,6 +2027,7 @@ struct EdgeRowBody<Picture: View, Words: View, Facts: View, Step: View>: View {
                 facts()
                 step()
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }

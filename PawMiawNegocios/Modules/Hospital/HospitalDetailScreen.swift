@@ -29,21 +29,46 @@ final class HospDetailModel: ObservableObject {
     @Published var detail: HospDetail?
     @Published var error: String?
     @Published var notFound = false
-    /// The sheet's day (nil = today).
+    /// The sheet's day (nil = default day: today while in, the last day once ended).
     @Published var day: String?
+    private var asking = 0
+    private var answered = 0
 
     init(id: String) { self.id = id }
 
+    func defaultDay(for detail: HospDetail) -> String {
+        let stayDays = detail.sheet?.days ?? []
+        let today = detail.sheet?.today ?? DateText.dayKey(Date(), zone: detail.zone)
+        return stayDays.contains(today) ? today : (stayDays.last ?? today)
+    }
+
+    func askedDay(for detail: HospDetail) -> String {
+        day ?? defaultDay(for: detail)
+    }
+
     func load() async {
+        let wantedDay = day
+        asking += 1
+        let turn = asking
         do {
-            let loaded: HospDetail = try await API.get(HospAPI.detailPath(id), query: ["day": day])
+            let loaded: HospDetail = try await API.get(HospAPI.detailPath(id), query: ["day": wantedDay])
+            guard !Task.isCancelled, wantedDay == day, turn > answered else { return }
+            answered = turn
             detail = loaded
             error = nil
         } catch is CancellationError {
         } catch {
+            guard wantedDay == day else { return }
             if detail == nil {
                 notFound = (error as? APIError)?.code == "not_found" || (error as? APIError)?.status == 404
                 self.error = errorText(error)
+            } else if let current = detail {
+                let shown = current.sheet?.day ?? defaultDay(for: current)
+                let fallback = shown == defaultDay(for: current) ? nil : shown
+                if wantedDay != fallback {
+                    Toast.error(error, fallback: L("Could not load this day."))
+                    day = fallback
+                }
             }
         }
     }
@@ -84,7 +109,10 @@ struct HospDetailPage: View {
     @EnvironmentObject private var workspace: Workspace
     @Environment(\.horizontalSizeClass) private var sizeClass
     @StateObject private var model: HospDetailModel
+    @StateObject private var marks = DayMarks()
     @State private var tab: HospDetailTab = .sheet
+    @State private var weekOpen = false
+    @State private var shownWeek: String?
     @State private var sheet: HospDetailSheet?
     /// A PDF downloaded for Quick Look (the same way DocumentButton opens one: share and print from there).
     @State private var pdf: URL?
@@ -121,6 +149,7 @@ struct HospDetailPage: View {
         .providerPage(model.detail?.petName ?? L("Hospitalization"))
         .reloadsOnScope { await model.load() }
         .modifier(HospEveryMinute { await model.load() })
+        .onChange(of: weekOpen) { _, open in if open { shownWeek = nil } }
         .onChange(of: model.day) { _, _ in Task { await model.load() } }
         .onChange(of: model.detail?.id) { _, _ in
             if let signFirst, !openedSign { openedSign = true; sheet = .sign(signFirst, admitAfter: admitAfterSigning) }
@@ -163,7 +192,7 @@ struct HospDetailPage: View {
     }
 
     private func sheetPDF(_ detail: HospDetail) {
-        let day = detail.sheet?.day ?? detail.sheet?.today ?? DateText.dayKey(Date(), zone: detail.zone)
+        let day = model.askedDay(for: detail)
         openPDF(HospAPI.detailPath(detail.id) + "/sheet/pdf", query: ["day": day], fileName: "\(L("Sheet")) \(detail.petName) \(day)")
     }
 
@@ -183,9 +212,29 @@ struct HospDetailPage: View {
 
     // MARK: Page
 
+    private func sheetWeek(_ detail: HospDetail) -> HeaderWeek? {
+        guard tab == .sheet, detail.status != "cancelled" else { return nil }
+        let stayDays = detail.sheet?.days ?? []
+        let today = detail.sheet?.today ?? DateText.dayKey(Date(), zone: detail.zone)
+        let defaultDay = model.defaultDay(for: detail)
+        let askedDay = model.askedDay(for: detail)
+        return HeaderWeek(
+            day: askedDay,
+            today: today,
+            marks: marks,
+            open: $weekOpen,
+            shownWeek: $shownWeek,
+            first: stayDays.first,
+            last: stayDays.last ?? today,
+            endsToday: true
+        ) { chosen in
+            model.day = chosen == defaultDay ? nil : chosen
+        }
+    }
+
     private func content(_ detail: HospDetail) -> some View {
         PageScroll(maxWidth: 1100, refresh: { await model.load() }) {
-            HospDetailHeader(detail: detail, canOpenChart: workspace.can(.clientsView)) { headerActions(detail) }
+            HospDetailHeader(detail: detail, canOpenChart: workspace.can(.clientsView), week: sheetWeek(detail)) { headerActions(detail) }
             if detail.isPending {
                 HospGatePanel(model: model, detail: detail, canManage: canManage, canOverride: canOverride,
                               canTakeDeposit: workspace.can(.billingRecordPayment)) { sheet = $0 }
@@ -198,11 +247,19 @@ struct HospDetailPage: View {
                         tone: .problem,
                         title: missed == 1 ? LF("Missed treatment: %@", detail.petName) : LF("%d treatments not marked: %@", missed, detail.petName),
                         message: missed == 1 ? L("Mark it or note why it wasn’t given.") : L("Mark them or note why they weren’t given."),
-                        actionTitle: tab == .sheet ? nil : L("Open the sheet")
-                    ) { tab = .sheet }
+                        actionTitle: tab == .sheet ? nil : L("Open the sheet"),
+                        action: { tab = .sheet }
+                    )
                 }
             }
             HospEndBanner(detail: detail)
+            if let client = detail.client {
+                SectionCard(L("Family"), icon: "user-round") {
+                    DetailContact(name: client.name, phone: client.phone,
+                                  route: workspace.can(.clientsView) ? .client(client.id) : nil)
+                        .padding(16)
+                }
+            }
             if detail.status != "cancelled" {
                 ToneTabs(tabs: tabs, selection: $tab, look: .solid)
                 switch tab {
@@ -237,7 +294,7 @@ struct HospDetailPage: View {
         switch which {
         case .discharge:
             HospDischargeSheet(model: model, detail: detail) { day in
-                model.day = day == detail.sheet?.today ? nil : day
+                model.day = day == model.defaultDay(for: detail) ? nil : day
                 tab = .sheet
             } onPDF: { dischargePDF(detail) }
         case .transfer:
@@ -267,9 +324,9 @@ struct HospDetailPage: View {
                 let owed = max(0, (gate?.amount ?? 0) - (gate?.paid ?? 0))
                 DepositSheet(clientId: client.id, clientName: client.name ?? "", hospitalizationId: detail.id, owed: owed > 0 ? owed : nil,
                              currency: detail.money, label: LF("Hospitalization deposit · %@", detail.petName),
-                             explanation: L("It stays as credit on their account and is used when they pay the hospital bill.")) {
+                             explanation: L("It stays as credit on their account and is used when they pay the hospital bill."), onTaken: {
                     await model.load()
-                }
+                })
             } else {
                 ProviderModal(title: L("Take a deposit"), systemImage: "hand-coins", accent: .lime) {
                     ErrorState(message: L("This hospitalization was not found.")) { await model.load() }
@@ -304,6 +361,7 @@ struct HospDetailPage: View {
 private struct HospDetailHeader<Actions: View>: View {
     let detail: HospDetail
     let canOpenChart: Bool
+    var week: HeaderWeek? = nil
     @ViewBuilder let actions: () -> Actions
     @Environment(\.horizontalSizeClass) private var sizeClass
 
@@ -339,6 +397,8 @@ private struct HospDetailHeader<Actions: View>: View {
                 PetAvatar(name: detail.petName, species: detail.patient?.species, photoURL: detail.patient?.photoUrl, size: sizeClass == .regular ? 56 : 36)
                     .grayscale(detail.status == "deceased" ? 1 : 0)
             }),
+            tool: week?.button,
+            drawer: week?.strip,
             stats: stats,
             storageKey: "hospital-patient",
             actions: actions,
@@ -351,7 +411,7 @@ private struct HospDetailHeader<Actions: View>: View {
         let reason = detail.reason?.nonEmpty
         let allergies = detail.patient?.allergies ?? []
         let petId = canOpenChart ? detail.patient?.providerClientPetId : nil
-        if triage != nil || reason != nil || detail.client != nil || !allergies.isEmpty || petId != nil {
+        if triage != nil || reason != nil || !allergies.isEmpty || petId != nil {
             VStack(alignment: .leading, spacing: 10) {
                 if triage != nil || reason != nil {
                     VStack(alignment: .leading, spacing: 6) {
@@ -359,43 +419,13 @@ private struct HospDetailHeader<Actions: View>: View {
                         if let reason { Text(reason).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(2) }
                     }
                 }
-                if detail.client != nil || !allergies.isEmpty {
-                    FlowLayout(spacing: 8) {
-                        if let client = detail.client {
-                            clientName(client)
-                            if let phone = client.phone?.nonEmpty, let url = URL(string: "tel:\(phone.filter { $0.isNumber || $0 == "+" })") {
-                                Link(destination: url) {
-                                    HStack(spacing: 6) {
-                                        Glyph("phone", size: 14)
-                                        Text(phone).monospacedDigit()
-                                    }
-                                }
-                                .buttonStyle(.pm(.outline, size: .compact))
-                            }
-                        }
-                        HospAllergyChip(allergies: allergies)
-                    }
-                }
+                if !allergies.isEmpty { HospAllergyChip(allergies: allergies) }
                 if let petId { PetHistoryButton(petName: detail.petName, clientId: detail.client?.id, petId: petId) }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .top) { RowDivider() }
-        }
-    }
-
-    @ViewBuilder private func clientName(_ client: HospClientRef) -> some View {
-        let label = HStack(spacing: 6) {
-            Glyph("user-round", size: 16).foregroundStyle(Theme.inkSoft)
-            Text(client.name ?? "").font(Theme.text(14, weight: .bold)).lineLimit(1)
-        }
-        if canOpenChart {
-            RouteLink(ProviderRoute.client(client.id)) { label.foregroundStyle(Theme.blue) }
-                .buttonStyle(.plain)
-                .frame(minHeight: 40)
-        } else {
-            label.foregroundStyle(Theme.inkStrong).frame(minHeight: 40)
         }
     }
 
@@ -505,7 +535,7 @@ private struct HospGatePanel: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.wash(Theme.mango, 8), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.mix(Theme.mango, 60, with: Theme.borderSoft), style: StrokeStyle(lineWidth: 2, dash: [7, 5])))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.mix(Theme.mango, 60, with: Theme.borderSoft), style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [7, 5])))
         .cardShadow()
         .sheet(isPresented: $overriding) {
             let consentOK = consent?.satisfied == true, depositOK = deposit?.satisfied == true
@@ -561,7 +591,7 @@ private struct HospGatePanel: View {
                                 .foregroundStyle(.white)
                                 .frame(width: 16, height: 16)
                                 .background(ProviderState.done.color, in: Circle())
-                                .overlay(Circle().strokeBorder(Theme.surface, lineWidth: 2))
+                                .overlay(Circle().strokeBorder(Theme.surface, lineWidth: Theme.borderWidth))
                                 .offset(x: 2, y: 2)
                         }
                     }
@@ -575,7 +605,7 @@ private struct HospGatePanel: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(tone, ok ? 45 : 60, with: Theme.borderSoft), lineWidth: 1.5))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(tone, ok ? 45 : 60, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
     }
 
     private func ask(notify: Bool) async {

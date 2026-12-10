@@ -26,7 +26,7 @@ struct SignaturePad: View {
             GeometryReader { proxy in
                 ZStack {
                     RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white)
-                    RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.borderStrong, lineWidth: 1.5)
+                    RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.borderStrong, lineWidth: Theme.borderWidth)
                     if strokes.isEmpty {
                         Text(placeholder).font(Theme.text(14)).foregroundStyle(Color(red: 102 / 255, green: 117 / 255, blue: 138 / 255))
                     }

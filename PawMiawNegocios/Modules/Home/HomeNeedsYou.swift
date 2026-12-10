@@ -35,28 +35,38 @@ struct HomeNeedsYou: View {
         let view: AnyView
     }
 
-    private func line(_ icon: String, _ title: String, hint: String?, attention: Bool, route: ProviderRoute) -> some View {
-        RouteLink(route) {
-            LinkLine(title: title, icon: icon, hint: hint, attention: attention)
-        }
-        .buttonStyle(.plain)
+    private struct LinkItem: Identifiable {
+        let id: String
+        let icon: String
+        let title: String
+        let hint: String?
+        let attention: Bool
+        let route: ProviderRoute
     }
 
     private var blocks: [Block] {
         var list: [Block] = []
+        var urgentLinks: [LinkItem] = []
+        var summaryLinks: [LinkItem] = []
+
         func push(_ id: String, _ view: some View) { list.append(Block(id: id, view: AnyView(view))) }
         func lead(_ id: String, _ view: some View) { list.insert(Block(id: id, view: AnyView(view)), at: 0) }
+        func addLink(_ id: String, _ icon: String, _ title: String, hint: String?, attention: Bool, route: ProviderRoute) {
+            let entry = LinkItem(id: id, icon: icon, title: title, hint: hint, attention: attention, route: route)
+            if attention { urgentLinks.append(entry) } else { summaryLinks.append(entry) }
+        }
 
         // A home visit nobody has reached past its time leads, in red: someone calls the family or goes.
         if !lateHome.isEmpty {
             let names = lateHome.flatMap { ($0.pets ?? []).compactMap(\.name) }
-            push("home-late", line(
+            addLink(
+                "home-late",
                 "house",
                 lateHome.count == 1 ? LF("Home visit running late: %@", names.joined(separator: ", ")) : LF("%d home visits running late", lateHome.count),
                 hint: lateHome.count == 1 ? LF("%d min past its time, nobody there yet", lateHome[0].lateMinutes ?? 0) : names.prefix(3).joined(separator: ", "),
                 attention: true,
                 route: .section(.homeVisits)
-            ))
+            )
         }
 
         // Grooms that need someone lead, in red, until each pet goes home or its family is told.
@@ -67,13 +77,14 @@ struct HomeNeedsYou: View {
                 kinds("not_told") > 0 ? LF("%d ready, family not told", kinds("not_told")) : nil,
                 kinds("late_pickup") > 0 ? LF("%d not picked up", kinds("late_pickup")) : nil,
             ].compactMap { $0 }.joined(separator: " · ")
-            push("grooming", line(
+            addLink(
+                "grooming",
                 "scissors",
                 grooms.count == 1 ? LF("Grooming: %@ needs you", grooms[0].pet?.name ?? "—") : LF("Grooming: %d need you", grooms.count),
                 hint: hint,
                 attention: true,
                 route: .section(.grooming)
-            ))
+            )
         }
 
         // A register shift left open from an earlier day comes first: today's cash must not go into it.
@@ -94,7 +105,6 @@ struct HomeNeedsYou: View {
         }
 
         // "Sí fuimos": families who say the pet did come to a visit recorded as a no-show (docs/family-money.md §5).
-        // Amber like the visits left open: the business decides — forgive the fee or dismiss — and nothing changes by itself.
         if let disputes = needs?.disputes, (disputes.count ?? 0) > 0 {
             let items = disputes.items ?? []
             let more = (disputes.count ?? 0) - items.count
@@ -143,7 +153,8 @@ struct HomeNeedsYou: View {
                     NeedsRow(
                         title: "\(item.petName ?? "—") · \(HomeText.confirmationWord(item.kind))",
                         hint: [DateText.dayTime(item.startsAt), item.preferredTime].compactMap { $0?.nonEmpty }.joined(separator: " · "),
-                        first: index == 0
+                        first: index == 0,
+                        showsChevron: true
                     ) { EmptyView() }
                     .contentShape(Rectangle())
                     .onTapGesture { open(.appointment(item.id)) }
@@ -165,7 +176,7 @@ struct HomeNeedsYou: View {
 
         // The job itself, on Records › To complete — not the notices about it.
         if let documentation = needs?.followUps?.documentation, documentation > 0 {
-            push("docs", line("clipboard-pen", LF("%d finished visits still missing their note or report", documentation), hint: nil, attention: false, route: .section(.records)))
+            addLink("docs", "clipboard-pen", LF("%d finished visits still missing their note or report", documentation), hint: nil, attention: false, route: .section(.records))
         }
 
         // "Te deben": what clients owe, every bill out of draft with a balance.
@@ -176,18 +187,17 @@ struct HomeNeedsYou: View {
                 (money.promisesDue ?? 0) > 0 ? LF("%d promises due today", money.promisesDue ?? 0) : nil,
                 (money.promisesBroken ?? 0) > 0 ? LF("%d broken", money.promisesBroken ?? 0) : nil,
             ].compactMap { $0 }.joined(separator: " · ")
-            push("money", line("hand-coins", LF("%@ owed to you", Money.format(money.owed, currency: currency)), hint: hint.nonEmpty, attention: (money.overdue ?? 0) > 0, route: .section(.finance)))
+            addLink("money", "hand-coins", LF("%@ owed to you", Money.format(money.owed, currency: currency)), hint: hint.nonEmpty, attention: (money.overdue ?? 0) > 0, route: .section(.finance))
         }
 
         // "Excepciones de ayer (N)": what business finances read after a day away.
         if let exceptions = today.exceptionsYesterday, exceptions > 0, Workspace.shared.moneyLevel >= .finances {
-            push("exceptions", line("triangle-alert", LF("Exceptions yesterday (%d)", exceptions), hint: L("Refunds, discounts and other moves to look at."), attention: false, route: .section(.finance)))
+            addLink("exceptions", "triangle-alert", LF("Exceptions yesterday (%d)", exceptions), hint: L("Refunds, discounts and other moves to look at."), attention: false, route: .section(.finance))
         }
 
         if let stays = needs?.stays, (stays.arriving ?? 0) + (stays.leaving ?? 0) + (stays.inHouse ?? 0) + (stays.lateArrivals ?? 0) > 0 {
             let lateOut = stays.lateDepartures ?? 0
             let lateIn = stays.lateArrivals ?? 0
-            // A pet still here past its day, or one that never came, leads the list, in red, until it is dealt with.
             let late = lateOut + lateIn > 0
             let hint = [
                 lateOut > 0 ? LF("%d still here past check-out", lateOut) : nil,
@@ -195,8 +205,7 @@ struct HomeNeedsYou: View {
                 (stays.arriving ?? 0) > 0 ? LF("%d arriving", stays.arriving ?? 0) : nil,
                 (stays.leaving ?? 0) > 0 ? LF("%d leaving", stays.leaving ?? 0) : nil,
             ].compactMap { $0 }.joined(separator: " · ")
-            let card = line("bed-double", LF("Stays: %d in house", stays.inHouse ?? 0), hint: hint.nonEmpty, attention: late, route: .section(.stays))
-            if late { lead("stays", card) } else { push("stays", card) }
+            addLink("stays", "bed-double", LF("Stays: %d in house", stays.inHouse ?? 0), hint: hint.nonEmpty, attention: late, route: .section(.stays))
         }
 
         // The hospital: patients in, and the doses needing someone now. A dose missed or late leads, in red.
@@ -210,8 +219,7 @@ struct HomeNeedsYou: View {
                 (hospital.pending ?? 0) > 0 ? LF("%d waiting for admission", hospital.pending ?? 0) : nil,
             ].compactMap { $0 }.joined(separator: " · ")
             let admitted = hospital.admitted ?? 0
-            let card = line("hospital", admitted == 1 ? L("Hospital: 1 in") : LF("Hospital: %d in", admitted), hint: hint.nonEmpty, attention: urgent, route: .section(.hospital))
-            if urgent { lead("hospital", card) } else { push("hospital", card) }
+            addLink("hospital", "hospital", admitted == 1 ? L("Hospital: 1 in") : LF("Hospital: %d in", admitted), hint: hint.nonEmpty, attention: urgent, route: .section(.hospital))
         }
 
         if let due = needs?.due, (due.overdue ?? 0) + (due.thisWeek ?? 0) > 0 {
@@ -219,7 +227,7 @@ struct HomeNeedsYou: View {
                 (due.overdue ?? 0) > 0 ? LF("Overdue: %d", due.overdue ?? 0) : nil,
                 (due.thisWeek ?? 0) > 0 ? LF("This week: %d", due.thisWeek ?? 0) : nil,
             ].compactMap { $0 }.joined(separator: " · ")
-            push("due", line("scissors", L("Due for grooming"), hint: hint, attention: (due.overdue ?? 0) > 0, route: .section(.due)))
+            addLink("due", "scissors", L("Due for grooming"), hint: hint, attention: (due.overdue ?? 0) > 0, route: .section(.due))
         }
 
         if let stock = needs?.stock, (stock.low ?? 0) + (stock.out ?? 0) + (stock.expiring ?? 0) + (stock.expired ?? 0) > 0 {
@@ -229,8 +237,35 @@ struct HomeNeedsYou: View {
                 (stock.expired ?? 0) > 0 ? LF("%d expired", stock.expired ?? 0) : nil,
                 (stock.expiring ?? 0) > 0 ? LF("%d expiring", stock.expiring ?? 0) : nil,
             ].compactMap { $0 }.joined(separator: " · ")
-            push("stock", line("boxes", L("Stock needs you"), hint: hint, attention: (stock.out ?? 0) > 0 || (stock.expired ?? 0) > 0, route: .section(.inventory)))
+            addLink("stock", "boxes", L("Stock needs you"), hint: hint, attention: (stock.out ?? 0) > 0 || (stock.expired ?? 0) > 0, route: .section(.inventory))
         }
+
+        if !urgentLinks.isEmpty {
+            lead("urgent-links", NeedsCard(title: L("Needs attention now"), icon: "bell-ring", count: urgentLinks.count, tone: Theme.destructive, attention: .red) {
+                ForEach(Array(urgentLinks.enumerated()), id: \.element.id) { index, entry in
+                    RouteLink(entry.route) {
+                        NeedsRow(title: entry.title, hint: entry.hint, icon: entry.icon, iconTone: Theme.destructive, attention: true, first: index == 0, showsChevron: true) {
+                            EmptyView()
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            })
+        }
+
+        if !summaryLinks.isEmpty {
+            push("summary-links", NeedsCard(title: L("Across your business"), icon: "layout-grid", count: summaryLinks.count, tone: Theme.blue) {
+                ForEach(Array(summaryLinks.enumerated()), id: \.element.id) { index, entry in
+                    RouteLink(entry.route) {
+                        NeedsRow(title: entry.title, hint: entry.hint, icon: entry.icon, iconTone: Theme.blue, first: index == 0, showsChevron: true) {
+                            EmptyView()
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            })
+        }
+
         return list
     }
 
@@ -254,41 +289,55 @@ enum HomeOpenSince {
     }
 }
 
-/// A block's footer link (web: "Ver todo · 3 más", "Todos los seguimientos"): 12 bold blue.
+/// Edge-to-edge footer bar inside a `NeedsCard` ("See everything", "All follow-ups").
 private struct HomeNeedsFooterLink: View {
     let title: String
     let route: ProviderRoute
 
     var body: some View {
-        RouteLink(route) {
-            Text(title).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.blue)
+        VStack(spacing: 0) {
+            RowDivider()
+            RouteLink(route) {
+                HStack(spacing: 6) {
+                    Text(title).font(Theme.text(13.5, weight: .bold)).foregroundStyle(Theme.blue)
+                    Spacer(minLength: 8)
+                    Glyph("arrow-right", size: 15).foregroundStyle(Theme.blue)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 11)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
-        .padding(.top, 4)
     }
 }
 
-/// A register shift still open from an earlier day (web register/open-shift-card.tsx): "Caja principal abierta por
-/// Ana desde ayer 8:02", with the close right here for whoever may close it. It never closes on its own.
+/// A register shift still open from an earlier day: shares the same `NoticeCard(.banner)` design.
 private struct HomeOpenShiftCard: View {
     let shift: HomeRegisterShift
     let canClose: Bool
     @Environment(HomeActions.self) private var actions: HomeActions?
 
     var body: some View {
-        NeedsCard(title: LF("%@ open by %@ %@", shift.registerName ?? L("The register"), shift.openedByName ?? "—", HomeOpenSince.text(shift.openedAt)),
-                  icon: "wallet", hint: L("Count the cash and close it before today’s cash goes in."), tone: Theme.mango, attention: .amber) {
+        NoticeCard(
+            tone: .custom(Theme.mango),
+            title: LF("%@ open by %@ %@", shift.registerName ?? L("The register"), shift.openedByName ?? "—", HomeOpenSince.text(shift.openedAt)),
+            icon: "wallet",
+            look: .banner
+        ) {
+            Text(L("Count the cash and close it before today’s cash goes in."))
+                .font(Theme.text(14))
+                .foregroundStyle(Theme.inkSoft)
+                .fixedSize(horizontal: false, vertical: true)
             FlowLayout(spacing: 8) {
                 if canClose, let actions {
                     PMButton(L("Count and close"), systemImage: "lock", size: .compact, isWorking: actions.isBusy("shift-\(shift.sessionId)")) {
                         actions.closeShift(shift.sessionId)
                     }
                 }
-                RouteLink(ProviderRoute.section(.store)) { PMButtonContent(title: L("Open the register"), variant: .link, size: .slim) }
-                    .buttonStyle(.pm(.link, size: .slim))
-                    .frame(minHeight: 40)
+                RouteLink(ProviderRoute.section(.store)) { PMButtonContent(title: L("Open the register"), trailingIcon: "arrow-right", variant: .outline, size: .compact) }
+                    .buttonStyle(.pm(.outline, size: .compact))
             }
-            .padding(.top, 4)
         }
     }
 }
@@ -433,9 +482,9 @@ private struct HomeFollowUpRow: View {
             first: first
         ) {
             if canRemind {
-                IconCircleButton(systemImage: "smartphone", label: L("Remind in PawMiaw"), tint: Theme.blue) { remind("app") }
+                PMButton(L("Remind in PawMiaw"), systemImage: "smartphone", variant: .outline, size: .header) { remind("app") }
                     .disabled(sending)
-                IconCircleButton(systemImage: "message-circle", label: "WhatsApp", tint: Theme.blue) { remind("whatsapp") }
+                PMButton("WhatsApp", systemImage: "message-circle", variant: .outline, size: .header) { remind("whatsapp") }
                     .disabled(sending)
             }
         }
@@ -500,31 +549,27 @@ private struct HomeDisputeRow: View {
     var body: some View {
         let owed = item.fee.flatMap { fee in (fee.balance ?? 0) > 0 ? Money.format(fee.balance, currency: fee.currency) : nil }
         let forgive = canForgive ? item.feeInvoiceId : nil
-        VStack(alignment: .leading, spacing: 0) {
-            NeedsRow(
-                title: "\(item.petName ?? "—") · \(item.serviceLabel ?? "")",
-                hint: [
-                    [DateText.day(item.startsAt), item.clientName, owed.map { LF("fee %@", $0) }].compactMap { $0?.nonEmpty }.joined(separator: " · "),
-                    item.disputedAt.map { LF("said so %@", DateText.day($0)) },
-                ].compactMap { $0 }.joined(separator: "\n"),
-                first: first
-            ) { Glyph("chevron-right", size: 16).foregroundStyle(Theme.inkSoft) }
-            .contentShape(Rectangle())
-            .onTapGesture { open(.appointment(item.appointmentId)) }
-            .accessibilityAddTraits(.isButton)
-            // The actions under the row, as the web: forgive the fee (when one is charged) or dismiss.
+        NeedsRow(
+            title: "\(item.petName ?? "—") · \(item.serviceLabel ?? "")",
+            hint: [
+                [DateText.day(item.startsAt), item.clientName, owed.map { LF("fee %@", $0) }].compactMap { $0?.nonEmpty }.joined(separator: " · "),
+                item.disputedAt.map { LF("said so %@", DateText.day($0)) },
+            ].compactMap { $0 }.joined(separator: "\n"),
+            first: first,
+            showsChevron: true
+        ) {
             if let actions, forgive != nil || canDismiss {
-                HStack(spacing: 6) {
-                    if let forgive {
-                        PMButton(L("Forgive the fee"), systemImage: "hand-heart", variant: .outline, size: .compact) { actions.forgiveFee(forgive) }
-                    }
-                    if canDismiss {
-                        PMButton(L("Dismiss"), variant: .ghost, size: .compact, isWorking: actions.isBusy("dispute-\(item.appointmentId)")) { actions.dismissDispute(item.appointmentId) }
-                    }
+                if let forgive {
+                    PMButton(L("Forgive the fee"), systemImage: "hand-heart", variant: .outline, size: .compact) { actions.forgiveFee(forgive) }
                 }
-                .padding(.bottom, 6)
+                if canDismiss {
+                    PMButton(L("Dismiss"), variant: .ghost, size: .compact, isWorking: actions.isBusy("dispute-\(item.appointmentId)")) { actions.dismissDispute(item.appointmentId) }
+                }
             }
         }
+        .contentShape(Rectangle())
+        .onTapGesture { open(.appointment(item.appointmentId)) }
+        .accessibilityAddTraits(.isButton)
     }
 }
 

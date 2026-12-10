@@ -95,55 +95,63 @@ struct ClientsPetFields: View {
 
     var body: some View {
         if linked {
-            ModalSection(title: L("Linked household profile"), systemImage: "link-2", tint: Theme.aqua) {
+            FormBlock(question: .who, title: L("Linked household profile"), systemImage: "link-2") {
                 let synced = linkedPet?.profileLastSyncedAt?.nonEmpty.map { LF("Last synced %@.", DateText.date($0)) }
-                Text([L("Name, species and photo come from the family. Breed, sex, birthday, weight and microchip are your clinic’s own record: the family’s profile only fills what you leave empty."), synced].compactMap { $0 }.joined(separator: " "))
-                    .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                FormNotice(message: [L("Name, species and photo come from the family. Breed, sex, birthday, weight and microchip are your clinic’s own record: the family’s profile only fills what you leave empty."), synced].compactMap { $0 }.joined(separator: " "))
                 if let linkedPet {
-                    FactRow(label: L("Name"), value: linkedPet.petName)
-                    FactRow(label: L("Species"), value: ClientsText.species(linkedPet.petSpecies))
+                    FormFacts([
+                        FormFact(L("Name"), value: linkedPet.petName.nonEmpty ?? "—", icon: "paw-print"),
+                        FormFact(L("Species"), value: ClientsText.species(linkedPet.petSpecies).nonEmpty ?? "—", icon: "shapes"),
+                    ])
                 }
                 if let linkedExtra { linkedExtra }
             }
         }
-        ModalSection(title: L("Pet profile"), systemImage: "paw-print", tint: Theme.pink) {
+        FormBlock(question: .who, title: L("Pet profile"), systemImage: "paw-print") {
             if !linked {
-                PhotoField(label: L("Pet photo"), hint: L("Optional, but useful for recognition."), currentURL: currentPhotoURL, draft: $draft.photo, shape: .circle, optional: false, allowsRemove: false, addTitle: L("Upload photo"))
-                PMTextField(L("Pet name"), text: $draft.name, key: "petName", form: form, prompt: namePrompt, capitalization: .words, required: true)
-                if let nameWarning, form.error("petName") == nil {
-                    NoticeCard(tone: .warning, message: nameWarning, icon: nil)
-                }
-                MenuField(label: L("Pet species"), options: ClientsText.speciesOptions, selection: $draft.species, required: true)
+                FormPhoto(label: L("Pet photo"), currentURL: currentPhotoURL, draft: $draft.photo, placeholder: .species(draft.species), allowsRemove: false)
             }
-            PMTextField(L("Breed"), text: $draft.breed, prompt: L("Optional breed or type"), capitalization: .words)
-            OptionalDateField(
-                label: L("Birthday"),
-                date: Binding(get: { draft.hasBirthday ? draft.birthday : nil }, set: { day in
-                    draft.hasBirthday = day != nil
-                    if let day { draft.birthday = day }
-                }),
-                placeholder: L("Add birthday"), zone: .current, max: Date(), optional: false
-            )
-            FormField(label: L("Sex")) {
+        } content: {
+            FormGrid {
+                if !linked {
+                    VStack(alignment: .leading, spacing: 12) {
+                        PMTextField(L("Pet name"), text: $draft.name, key: "petName", form: form, prompt: namePrompt, capitalization: .words, required: true, icon: "paw-print")
+                        if let nameWarning, form.error("petName") == nil {
+                            FormNotice(tone: .warn, message: nameWarning)
+                        }
+                    }
+                    MenuField(label: L("Pet species"), options: ClientsText.speciesOptions, selection: $draft.species, required: true, icon: "shapes")
+                }
+                PMTextField(L("Breed"), text: $draft.breed, prompt: L("Optional breed or type"), capitalization: .words, icon: "tag")
+                OptionalDateField(
+                    label: L("Birthday"),
+                    date: Binding(get: { draft.hasBirthday ? draft.birthday : nil }, set: { day in
+                        draft.hasBirthday = day != nil
+                        if let day { draft.birthday = day }
+                    }),
+                    placeholder: L("Add birthday"), zone: .current, max: Date(), optional: false, icon: "calendar-days"
+                )
+            }
+            FormField(label: L("Sex"), icon: "venus", below: true) {
                 ChoiceCards(tiles: [
                     (value: "female", title: L("Female"), icon: "venus"),
                     (value: "male", title: L("Male"), icon: "mars"),
                     (value: "unknown", title: L("Add later"), icon: "minus"),
                 ], selection: $draft.sex)
             }
-            HStack(alignment: .top, spacing: 12) {
-                PMTextField(L("Weight"), text: $draft.weight, key: "weight", form: form, prompt: draft.unit == "kg" ? L("e.g. 12.5") : L("e.g. 27.5"), keyboard: .decimalPad)
-                FormField(label: L("Unit")) {
+            FormGrid {
+                PMTextField(L("Weight"), text: $draft.weight, key: "weight", form: form, prompt: draft.unit == "kg" ? L("e.g. 12.5") : L("e.g. 27.5"), keyboard: .decimalPad, icon: "weight")
+                FormField(label: L("Unit"), icon: "scale", below: true) {
                     ChoiceCards(tiles: [(value: "kg", title: "KG", icon: nil), (value: "lb", title: "LB", icon: nil)], selection: $draft.unit)
                 }
+                PMTextField(L("Microchip number"), text: $draft.microchip, prompt: L("Optional chip number"), keyboard: .numbersAndPunctuation, capitalization: .never, icon: "scan-barcode")
+                if let preferredVet { preferredVet }
             }
-            PMTextField(L("Microchip number"), text: $draft.microchip, prompt: L("Optional chip number"), keyboard: .numbersAndPunctuation, capitalization: .never)
-            if let preferredVet { preferredVet }
             // A linked pet's neuter status is the family's (web: no switch for it).
             if !linked {
-                ToggleRow(title: L("Neutered or spayed"), subtitle: L("Save this now if it is already known."), isOn: $draft.neutered)
+                ToggleRow(title: L("Neutered or spayed"), subtitle: L("Save this now if it is already known."), isOn: $draft.neutered, icon: "heart-pulse")
             }
-            PMTextField(L("Pet notes"), text: $draft.notes, prompt: notesPrompt, multiline: true)
+            PMTextField(L("Pet notes"), text: $draft.notes, prompt: notesPrompt, multiline: true, icon: "notebook-pen")
         }
     }
 }
@@ -184,7 +192,7 @@ private struct ClientsSelfLinkCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.wash(Theme.aqua, 14), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.blue, lineWidth: 2))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.blue, lineWidth: Theme.borderWidth))
         .id("selfLink")
     }
 }
@@ -210,26 +218,30 @@ private struct ClientsContactFields: View {
     var choosing = false
 
     var body: some View {
-        ModalSection(title: L("Client profile"), systemImage: "contact-round", tint: Theme.aqua) {
-            PhotoField(label: L("Client photo"), hint: L("Optional, but useful for recognition."), currentURL: currentPhotoURL, draft: $photo, shape: .circle, optional: false, allowsRemove: false, addTitle: L("Upload photo"))
-            PMTextField(L("First name"), text: $firstName, key: "ownerFirstName", form: form, prompt: L("e.g. Alejandro"), capitalization: .words, required: true)
-            PMTextField(L("Last name"), text: $lastName, prompt: L("Optional last name"), capitalization: .words)
+        FormBlock(question: .who, title: L("Client profile"), systemImage: "contact-round") {
+            FormPhoto(label: L("Client photo"), currentURL: currentPhotoURL, draft: $photo, placeholder: .initials("\(firstName) \(lastName)"), allowsRemove: false)
+        } content: {
+            FormGrid {
+                PMTextField(L("First name"), text: $firstName, key: "ownerFirstName", form: form, prompt: L("e.g. Alejandro"), capitalization: .words, required: true, icon: "user-round")
+                PMTextField(L("Last name"), text: $lastName, prompt: L("Optional last name"), capitalization: .words, icon: "user-round")
+            }
         }
-        ModalSection(title: L("Contact details"), systemImage: "message-square-text", tint: Theme.butter) {
-            PMTextField(L("Client email"), text: $email, key: "ownerEmail", form: form, prompt: "azamora@example.com", keyboard: .emailAddress)
+        FormBlock(question: .contact, title: L("Contact details"), systemImage: "message-square-text") {
+            FormGrid {
+                PMTextField(L("Client email"), text: $email, key: "ownerEmail", form: form, prompt: "azamora@example.com", keyboard: .emailAddress, icon: "mail")
+                PhoneField(L("Client phone"), phone: $phone, key: "ownerPhone", form: form)
+            }
             // Someone on file already has this phone or email: open them instead of adding a second.
-            // In the phone's own stack, so an empty notice leaves no gap (its search needs a view to run on).
+            // In its own stack, so an empty notice leaves no gap (its search needs a view to run on).
             VStack(alignment: .leading, spacing: 0) {
-                PMTextField(L("Client phone"), text: $phone, key: "ownerPhone", form: form, prompt: "+52 55 1234 5678", keyboard: .phonePad)
                 ClientsExistingClientNotice(phone: phone, email: email, excludeClientId: clientId, onOpenClient: onOpenClient, choosing: choosing)
             }
-            VStack(alignment: .leading, spacing: 8) {
-                MenuField(label: L("Language to write to this client in"), options: [("", L("Automatic")), ("en", L("English")), ("es", L("Spanish"))], selection: $language)
-                Text(L("Emails and ready-made messages to this client go out in it. Automatic uses the business’s language; someone with a PawMiaw account gets emails in their account’s language.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-            }
+            .padding(.top, -12)
+            MenuField(label: L("Language to write to this client in"), options: [("", L("Automatic")), ("en", L("English")), ("es", L("Spanish"))], selection: $language, icon: "languages",
+                      hint: L("Emails and ready-made messages to this client go out in it. Automatic uses the business’s language; someone with a PawMiaw account gets emails in their account’s language."))
         }
-        ModalSection(title: L("Client notes"), systemImage: "notebook-pen", tint: Theme.borderSoft) {
-            PMTextField(L("Client notes"), text: $notes, prompt: L("Anything the clinic should remember about this client contact."), multiline: true)
+        FormBlock(question: .notes, title: L("Client notes"), systemImage: "notebook-pen") {
+            PMTextField(L("Client notes"), text: $notes, prompt: L("Anything the clinic should remember about this client contact."), multiline: true, icon: "notebook-pen")
         }
     }
 }
@@ -407,13 +419,17 @@ struct ClientsCreateSheet: View {
             onPrimary: step == 1 && selfLinkAsk ? nil : { if step == 0 { next() } else { save(selfLink: nil) } }
         ) {
             if step == 0 {
-                ClientsContactFields(photo: $clientPhoto, firstName: $firstName, lastName: $lastName, email: $email, phone: $phone, language: $language, notes: $notes, form: form, onOpenClient: openExisting, choosing: choosing)
+                FormFlow {
+                    ClientsContactFields(photo: $clientPhoto, firstName: $firstName, lastName: $lastName, email: $email, phone: $phone, language: $language, notes: $notes, form: form, onOpenClient: openExisting, choosing: choosing)
+                }
                 clientsQuietNote(L("Their first pet comes next. The client and the pet are saved together at the end."))
             } else {
                 // Said again before saving: on the first step it is under the phone, easy to miss.
                 VStack(spacing: 0) { ClientsExistingClientNotice(phone: phone, email: email, onOpenClient: openExisting, choosing: choosing) }
                     .padding(.top, -16) // its own gap above, and none when there is nothing to say
-                ClientsPetFields(draft: pet, form: form, notesPrompt: L("Anything the clinic should remember about this pet intake."))
+                FormFlow {
+                    ClientsPetFields(draft: pet, form: form, notesPrompt: L("Anything the clinic should remember about this pet intake."))
+                }
                 clientsQuietNote(L("“Add client” saves the client and this pet together. You can add more pets later."))
                 if selfLinkAsk {
                     ClientsSelfLinkCard(email: email.trimmingCharacters(in: .whitespaces), working: saving) { save(selfLink: $0) }
@@ -525,7 +541,9 @@ struct ClientsEditClientSheet: View {
 
     var body: some View {
         ProviderModal(title: L("Edit client"), subtitle: L("Update the main contact details that the provider workspace uses for this client."), systemImage: "users-round", accent: .butter, isDirty: dirty, form: form, primaryTitle: saving ? L("Saving client") : L("Save changes"), isWorking: saving, primaryIcon: "pencil", onPrimary: selfLinkAsk ? nil : { save(selfLink: nil) }) {
-            ClientsContactFields(photo: $photo, currentPhotoURL: client.photoUrl, firstName: $firstName, lastName: $lastName, email: $email, phone: $phone, language: $language, notes: $notes, form: form, clientId: client.id, onOpenClient: onOpenClient.map { open in { id in dismiss(); open(id) } })
+            FormFlow {
+                ClientsContactFields(photo: $photo, currentPhotoURL: client.photoUrl, firstName: $firstName, lastName: $lastName, email: $email, phone: $phone, language: $language, notes: $notes, form: form, clientId: client.id, onOpenClient: onOpenClient.map { open in { id in dismiss(); open(id) } })
+            }
             if selfLinkAsk {
                 ClientsSelfLinkCard(email: email.trimmingCharacters(in: .whitespaces), working: saving) { save(selfLink: $0) }
             }
@@ -588,7 +606,9 @@ struct ClientsAddPetSheet: View {
         ProviderModal(title: L("Add pet"), subtitle: LF("Attach another pet to %@ without changing the main client contact.", client.ownerName), systemImage: "paw-print", accent: .pink, isDirty: !pet.isEmpty, form: form, primaryTitle: saving ? L("Adding pet") : L("Add pet"), isWorking: saving, primaryIcon: "paw-print") {
             save()
         } content: {
-            ClientsPetFields(draft: pet, form: form, namePrompt: L("e.g. Nina"), nameWarning: sameNamedPet.map { LF("%@ already has a pet called %@.", client.ownerName, $0) })
+            FormFlow {
+                ClientsPetFields(draft: pet, form: form, namePrompt: L("e.g. Nina"), nameWarning: sameNamedPet.map { LF("%@ already has a pet called %@.", client.ownerName, $0) })
+            }
         }
     }
 
@@ -651,12 +671,14 @@ struct ClientsEditPetSheet: View {
         ProviderModal(title: L("Edit pet"), subtitle: LF("Update the pet profile that %@'s provider records and scheduling attach to.", clientName), systemImage: "paw-print", accent: .pink, isDirty: changed, form: form, primaryTitle: saving ? L("Saving pet") : L("Save changes"), isWorking: saving, primaryIcon: "pencil") {
             save()
         } content: {
-            ClientsPetFields(
-                draft: draft, form: form, linked: pet.isLinked, currentPhotoURL: pet.photoUrl,
-                linkedPet: pet.isLinked ? pet : nil,
-                linkedExtra: pet.isLinked && !differences.isEmpty ? AnyView(differencesBox) : nil,
-                preferredVet: AnyView(preferredVetField)
-            )
+            FormFlow {
+                ClientsPetFields(
+                    draft: draft, form: form, linked: pet.isLinked, currentPhotoURL: pet.photoUrl,
+                    linkedPet: pet.isLinked ? pet : nil,
+                    linkedExtra: pet.isLinked && !differences.isEmpty ? AnyView(differencesBox) : nil,
+                    preferredVet: AnyView(preferredVetField)
+                )
+            }
         }
         .task {
             members = await ClientsMembers.load()
@@ -669,32 +691,26 @@ struct ClientsEditPetSheet: View {
 
     /// Where the family's profile differs (web: the mango box in the linked section).
     private var differencesBox: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(L("The family’s profile says something else")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-            ForEach(differences) { difference in
-                HStack(alignment: .center, spacing: 8) {
-                    Text(LF("%1$@: the family says %2$@ · you have %3$@", difference.label, difference.text(difference.family), difference.text(difference.clinic)))
-                        .font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
-                    Spacer(minLength: 6)
-                    PMButton(L("Use this"), variant: .outline, size: .compact) { use(difference) }.disabled(saving)
+        NoticeCard(tone: .warning, title: L("The family’s profile says something else")) {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(differences) { difference in
+                    HStack(alignment: .center, spacing: 8) {
+                        Text(LF("%1$@: the family says %2$@ · you have %3$@", difference.label, difference.text(difference.family), difference.text(difference.clinic)))
+                            .font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
+                        Spacer(minLength: 6)
+                        PMButton(L("Use this"), variant: .outline, size: .compact) { use(difference) }.disabled(saving)
+                    }
                 }
             }
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.wash(Theme.mango, 10), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mango, lineWidth: 1))
     }
 
     /// The preferred vet: only a linked pet keeps one.
     private var preferredVetField: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            MenuField(label: L("Preferred vet"), options: vetOptions, selection: $draft.preferredMemberId)
-                .disabled(!pet.isLinked)
-                .opacity(pet.isLinked ? 1 : 0.5)
-            Text(pet.isLinked ? L("Use this to override which vet should stay preferred for this linked pet.") : L("Preferred vet becomes available once this pet is linked to a real household."))
-                .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-        }
+        MenuField(label: L("Preferred vet"), options: vetOptions, selection: $draft.preferredMemberId, icon: "stethoscope",
+                  hint: pet.isLinked ? L("Use this to override which vet should stay preferred for this linked pet.") : L("Preferred vet becomes available once this pet is linked to a real household."))
+            .disabled(!pet.isLinked)
+            .opacity(pet.isLinked ? 1 : 0.5)
     }
 
     /// "Usar este dato": the family's value goes into the form; nothing is saved until "Guardar cambios".

@@ -60,37 +60,27 @@ struct TeamAccessSheet: View {
             primaryIcon: "shield-check",
             onPrimary: { save() }
         ) {
-            ModalSection(title: L("Role")) {
-                VStack(spacing: 8) {
-                    ForEach(TeamRole.choices(roles, current: member.roleKey), id: \.self) { option in
-                        let beyond = roleBlocked(option)
-                        TeamRoleChoice(role: option, selected: role == option, disabledReason: beyond ? L("More access than your own, so you can’t give it.") : nil) {
-                            if beyond { Toast.error(L("More access than your own, so you can’t give it.")); return }
-                            chooseRole(option)
-                        }
+            FormFlow {
+                FormBlock(question: .staff, title: L("Role"), systemImage: "key-round") {
+                    FormChoices(options: teamRoleCards(TeamRole.choices(roles, current: member.roleKey)) { roleBlocked($0) ? L("More access than your own, so you can’t give it.") : nil },
+                                selection: Binding(get: { role }, set: { chooseRole($0) }), stacked: true)
+                }
+                FormBlock(question: .settings, title: LF("Permissions for %@", name), hint: L("Each one starts where the role puts it. Change only what this person needs differently."), systemImage: "shield-check") {
+                    if let defaults {
+                        permissions(defaults)
+                    } else {
+                        FormNotice(tone: .warn, message: L("What each role gives couldn’t load, so only the role can be changed now. Close this and try again in a moment."))
+                    }
+                }
+                if asksPatients {
+                    FormBlock(question: .health, title: L("Patient history"), hint: L("Whose history they see. What they can change follows their permissions.")) {
+                        MenuField(label: L("Patients they see"), options: TeamPatientChoice.allCases.map { ($0, $0.label(role: role)) }, selection: $patients, icon: "stethoscope")
+                            .disabled(pending)
                     }
                 }
             }
-            ModalSection(title: LF("Permissions for %@", name), subtitle: L("Each one starts where the role puts it. Change only what this person needs differently.")) {
-                if let defaults {
-                    permissions(defaults)
-                } else {
-                    NoticeCard(tone: .warning, message: L("What each role gives couldn’t load, so only the role can be changed now. Close this and try again in a moment."), icon: "triangle-alert")
-                }
-            }
-            if asksPatients {
-                ModalSection(title: L("Patient history"), subtitle: L("Whose history they see. What they can change follows their permissions.")) {
-                    MenuField(label: L("Patients they see"), options: TeamPatientChoice.allCases.map { ($0, $0.label(role: role)) }, selection: $patients)
-                        .disabled(pending)
-                }
-            }
             if let error {
-                Text(error)
-                    .font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.destructive)
-                    .padding(.horizontal, 16).padding(.vertical, 12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.wash(Theme.destructive, 6), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.destructive, 40, with: Theme.borderSoft), lineWidth: 1))
+                FormNotice(tone: .danger, message: error)
             }
         }
         .onAppear { start() }
@@ -160,13 +150,10 @@ struct TeamAccessSheet: View {
             }
         }
         if teamPowers {
-            NoticeCard(tone: .warning, message: L("With these, someone who isn’t an Admin can change permissions and suspend people. Inviting, changing a role and removing someone still need an Admin or the Owner."), icon: "triangle-alert")
+            FormNotice(tone: .warn, message: L("With these, someone who isn’t an Admin can change permissions and suspend people. Inviting, changing a role and removing someone still need an Admin or the Owner."))
         }
         if groups.isEmpty {
-            Text(LF("No permission matches “%@”.", query.trimmingCharacters(in: .whitespaces)))
-                .font(Theme.text(14)).foregroundStyle(Theme.inkSoft).multilineTextAlignment(.center)
-                .padding(.horizontal, 16).padding(.vertical, 24).frame(maxWidth: .infinity)
-                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+            FormNotice(message: LF("No permission matches “%@”.", query.trimmingCharacters(in: .whitespaces)), icon: "search")
         }
         ForEach(groups, id: \.key) { group in
             let on = group.permissions.filter { wanted.contains($0.key) }.count
@@ -201,7 +188,7 @@ struct TeamAccessSheet: View {
             }
             .background(Theme.surface)
             .clipShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
         }
     }
 

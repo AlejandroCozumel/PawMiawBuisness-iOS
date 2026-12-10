@@ -47,7 +47,9 @@ struct StoreScreen: View {
 
 private struct CashStorePage: View {
     @EnvironmentObject private var workspace: Workspace
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @StateObject private var device = CashDeviceRegister()
+    @StateObject private var cartBar = CashCartBarState()
     @State private var tab: CashStoreTab?
     @State private var settings: CashStoreSettings?
     @State private var settingsError: String?
@@ -91,7 +93,7 @@ private struct CashStorePage: View {
                 if let settings {
                     switch current {
                     case .sell:
-                        CashCounter(settings: settings, device: device, openRegister: { tab = .register })
+                        CashCounter(settings: settings, device: device, cartBar: cartBar, openRegister: { tab = .register })
                     case .sales:
                         CashSalesTab(owingOnly: $owingOnly).id(salesView)
                     case .register:
@@ -103,6 +105,11 @@ private struct CashStorePage: View {
                     ErrorState(message: settingsError) { await load() }
                 } else {
                     LoadingState()
+                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if current == .sell, sizeClass != .regular, cartBar.isVisible {
+                    CashStickyCartBar(state: cartBar)
                 }
             }
             .modifier(CashKeepsRegister(device: device))
@@ -157,7 +164,7 @@ private struct CashStorePage: View {
                     .accessibilityLabel(L("Register at this device"))
                 }
                 Button { owingOnly = false; tab = .register } label: {
-                    Chip(text: register.openSessionId != nil ? LF("%@ open", register.name) : LF("%@ closed", register.name), tone: (register.openSessionId != nil) ? .custom(ProviderState.done.color) : .muted, icon: (register.openSessionId != nil) ? "lock-open" : "lock", percent: 16, ink: (register.openSessionId != nil) ? Theme.inkStrong : Theme.inkSoft, border: 60, size: .header)
+                    CashRegisterStatusChip(register: register, stale: device.stale)
                 }
                 .buttonStyle(.plain)
             }
@@ -252,6 +259,13 @@ struct CashSalesTab: View {
     private var activeSeller: String { sellers.contains(seller) ? seller : "" }
     private var owingCount: Int { sales.filter { !$0.canceled && $0.balanceDueAmount > 0 }.count }
     private var filtering: Bool { method != nil || !activeSeller.isEmpty || owingOnly }
+
+    private func clearFilters() {
+        query = ""
+        method = nil
+        seller = ""
+        owingOnly = false
+    }
 
     private var filtered: [CashSaleSummary] {
         sales.filter { sale in
@@ -362,6 +376,8 @@ struct CashSalesTab: View {
                 EmptyState(systemImage: "receipt",
                            title: outsideReach ?? (searching || filtering ? L("No sales match.") : onToday ? L("No sales yet today.") : startKey == endKey ? L("No sales this day.") : L("No sales on these days.")),
                            message: filtering && !sales.isEmpty ? L("Take a filter off to see the rest.") : nil,
+                           actionTitle: searching || filtering ? L("Clear filters") : nil,
+                           action: { clearFilters() },
                            accent: Theme.mango)
             } else {
                 // Twenty at a time, more as the list scrolls (the owner's rule for full lists).

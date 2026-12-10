@@ -592,10 +592,10 @@ private struct SchedGridBlock: View {
             .overlay {
                 if block.requested {
                     RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous)
-                        .strokeBorder(edge, style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
+                        .strokeBorder(edge, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 3]))
                 } else {
                     RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous)
-                        .strokeBorder(block.doubleBooked ? Theme.destructive : Theme.borderSoft, lineWidth: 1)
+                        .strokeBorder(block.doubleBooked ? Theme.destructive : Theme.borderSoft, lineWidth: Theme.borderWidth)
                 }
             }
             .modifier(SchedBlockShadow(on: !block.requested))
@@ -762,7 +762,7 @@ struct SchedAskingCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.wash(Theme.pink, 8), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.mix(Theme.pink, 40, with: Theme.borderSoft), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.mix(Theme.pink, 40, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
     }
 
     private func row(_ visit: SchedAppointment) -> some View {

@@ -196,7 +196,7 @@ struct TeamMemberTimeOffCard: View {
                 }
                 .padding(.horizontal, 14).padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
             }
         }
     }
@@ -243,7 +243,7 @@ struct TeamDayTileRow: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
         .opacity(faded ? 0.7 : 1)
     }
 }
@@ -310,7 +310,7 @@ struct TeamBookedNotice: View {
                     .padding(.horizontal, 14).padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Theme.wash(Theme.mango, 12), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.mango, 55, with: Theme.borderSoft), lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.mango, 55, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
                 } else {
                     HStack(spacing: 8) {
                         Glyph("circle-check", size: 16).foregroundStyle(ProviderState.done.color)
@@ -358,36 +358,25 @@ private struct TeamTimeOffSheet: View {
     var body: some View {
         let name = member.shownName
         ProviderModal(title: LF("Days off for %@", name), subtitle: L("They won’t be offered online those days."), systemImage: "calendar-minus", accent: .pink, isDirty: true, form: form, primaryTitle: L("Add days off"), isWorking: saving, primaryIcon: "calendar-plus", onPrimary: { save() }) {
-            ModalSection(title: L("Dates"), subtitle: L("Whole days.")) {
-                ToggleRow(title: L("1 day"), isOn: $oneDay)
-                DayField(label: L("First day"), day: Binding(get: { startDay }, set: { firstDay = $0; form.clear("dates") }), min: today)
-                if !oneDay {
-                    DayField(label: L("Last day"), day: Binding(get: { endDay }, set: { lastDay = $0; form.clear("dates") }), min: startDay)
-                    Text(LF("%d days", max(1, TeamDays.count(startDay, endDay)))).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                }
-                if let error = form.error("dates") {
-                    Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral).id("dates")
-                } else {
-                    Color.clear.frame(height: 0).id("dates")
-                }
-                if spanError == nil {
-                    TeamBookedNotice(conflicts: conflicts, loading: checking, today: today, person: name, scheduleFilter: ScheduleFilter(memberId: member.id, view: "list"))
-                }
-            }
-            // The web's "Reason (optional)" part: the field under it, its label read aloud only.
-            ModalSection(title: L("Reason") + " " + L("(optional)")) {
-                TextField(L("e.g. Vacation"), text: $reason)
-                    .fieldChrome()
-                    .accessibilityLabel(L("Reason"))
-                FlowLayout(spacing: 6) {
-                    ForEach(["Vacation", "Sick", "Course", "Personal"], id: \.self) { key in
-                        let text = L(key)
-                        FilterChip(title: text, isSelected: reason.trimmingCharacters(in: .whitespaces) == text, solid: true) {
-                            reason = reason.trimmingCharacters(in: .whitespaces) == text ? "" : text
-                        }
+            FormFlow {
+                FormBlock(question: .when, title: L("Dates"), hint: L("Whole days.")) {
+                    ToggleRow(title: L("1 day"), isOn: $oneDay, icon: "calendar-days")
+                    DateRangeField(start: Binding(get: { startDay }, set: { firstDay = $0; form.clear("dates") }),
+                                   end: Binding(get: { endDay }, set: { lastDay = $0; form.clear("dates") }),
+                                   startLabel: L("First day"), endLabel: L("Last day"), lengthLabel: { LF("%d days", max(1, $0 + 1)) },
+                                   single: oneDay, minLength: 0, min: today, key: "dates", form: form)
+                    if spanError == nil {
+                        TeamBookedNotice(conflicts: conflicts, loading: checking, today: today, person: name, scheduleFilter: ScheduleFilter(memberId: member.id, view: "list"))
                     }
                 }
-                Text(L("The team sees the reason when booking; families never do.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                // The web's "Reason (optional)" part.
+                FormBlock(question: .notes, title: L("Reason") + " " + L("(optional)"), hint: L("The team sees the reason when booking; families never do.")) {
+                    PMTextField(L("Reason"), text: $reason, prompt: L("e.g. Vacation"), optional: true, icon: "notebook-pen")
+                    FormChoices(options: ["Vacation", "Sick", "Course", "Personal"].map { OptionCard(L($0), title: L($0), icon: nil) },
+                                selection: Binding<String?>(get: { reason.trimmingCharacters(in: .whitespaces).nonEmpty },
+                                                            set: { picked in reason = reason.trimmingCharacters(in: .whitespaces) == picked ? "" : (picked ?? "") }),
+                                minimum: 120)
+                }
             }
         }
         .task(id: "\(startDay)|\(endDay)") { await check() }

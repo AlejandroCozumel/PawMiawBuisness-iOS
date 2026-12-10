@@ -107,7 +107,7 @@ private struct PhoneShell: View {
                     .accessibilityHidden(open)
             }
             .id(section)
-            .environment(\.openSidebar, OpenSidebarAction { withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.3)) { open = true } })
+            .environment(\.openSidebar, OpenSidebarAction(action: show))
 
             if open {
                 Color.black.opacity(0.1)
@@ -125,12 +125,18 @@ private struct PhoneShell: View {
                 .overlay(alignment: .trailing) { Rectangle().fill(Theme.borderSoft).frame(width: 1).ignoresSafeArea() }
                 .shadow(color: Theme.navy.opacity(0.14), radius: 24, x: 8)
                 .transition(.move(edge: .leading))
-                .gesture(DragGesture().onEnded { if $0.translation.width < -60 { close() } })
+                .simultaneousGesture(DragGesture().onEnded { drag in
+                    if -drag.translation.width > max(60, abs(drag.translation.height) * 1.5) { close() }
+                })
                 // A container: a trait or an action put on it bare would go to each of its rows.
                 .accessibilityElement(children: .contain)
                 .accessibilityAction(.escape) { close() }
             }
         }
+    }
+
+    private func show() {
+        withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.3)) { open = true }
     }
 
     private func close() {
@@ -148,15 +154,7 @@ struct ProviderTopBar: View {
     var body: some View {
         HStack(spacing: 12) {
             if openSidebar.action != nil {
-                Button { openSidebar() } label: {
-                    Glyph("panel-left", size: 16)
-                        .foregroundStyle(Theme.inkStrong)
-                        .frame(width: 36, height: 36)
-                        .background(Theme.surface, in: Circle())
-                        .overlay(Circle().strokeBorder(Theme.borderSoft, lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L("Menu"))
+                IconCircleButton(systemImage: "panel-left", label: L("Menu"), tint: Theme.inkStrong) { openSidebar() }
             }
             Image("Wordmark").resizable().scaledToFit().frame(height: 26)
                 .accessibilityLabel("PawMiaw")
@@ -164,15 +162,11 @@ struct ProviderTopBar: View {
             if workspace.multiLocation { PlacesSwitcherMenu() }
             SearchTopBarButton()
             RouteLink(ProviderRoute.section(.notifications)) {
-                Glyph("bell", size: 20)
-                    .foregroundStyle(Theme.inkSoft)
-                    .frame(width: 36, height: 36)
-                    .background(Theme.surface, in: Circle())
-                    .overlay(Circle().strokeBorder(badges.unreadNotifications > 0 ? Theme.coral : Theme.borderSoft, lineWidth: 1))
+                IconCircleLabel(systemImage: "bell", edge: badges.unreadNotifications > 0 ? Theme.coral : Theme.borderSoft, glyphSize: 20)
                     .overlay(alignment: .topTrailing) {
                         if badges.unreadNotifications > 0 {
                             CountBadge(count: badges.unreadNotifications, color: Theme.coral, cap: 9)
-                                .overlay(Capsule().strokeBorder(Theme.surface, lineWidth: 1.5))
+                                .overlay(Capsule().strokeBorder(Theme.surface, lineWidth: Theme.borderWidth))
                                 .offset(x: 6, y: -6)
                         }
                     }
@@ -264,7 +258,7 @@ private struct SidebarItem: View {
                         // No room beside the name: the number sits on the icon's corner.
                         .overlay {
                             CountBadge(count: count)
-                                .overlay { if count > 0 { Capsule().strokeBorder(Theme.sidebarBackground, lineWidth: 1.5) } }
+                                .overlay { if count > 0 { Capsule().strokeBorder(Theme.sidebarBackground, lineWidth: Theme.borderWidth) } }
                                 .scaleEffect(0.85)
                                 .offset(x: 15, y: -12)
                         }
@@ -283,7 +277,7 @@ private struct SidebarItem: View {
             .background {
                 if selected {
                     Capsule().fill(Theme.sidebarActive)
-                    Capsule().strokeBorder(Theme.sidebarActiveBorder, lineWidth: 2)
+                    Capsule().strokeBorder(Theme.sidebarActiveBorder, lineWidth: Theme.borderWidth)
                 }
             }
             .shadow(color: selected ? Theme.blueFixed.opacity(0.14) : .clear, radius: 11, y: 10)
@@ -308,7 +302,7 @@ private struct SidebarRailButton: View {
                     .foregroundStyle(Theme.inkStrong)
                     .frame(width: 36, height: 36)
                     .background(Theme.surface, in: Circle())
-                    .overlay(Circle().strokeBorder(Theme.borderSoft, lineWidth: 1))
+                    .overlay(Circle().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
                     .padding(-4)
@@ -378,7 +372,7 @@ private struct SidebarAccountRow: View {
             .padding(.horizontal, rail.collapsed ? 4 : 10)
             .padding(.vertical, 8)
             .background(Theme.sidebarControl, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.sidebarControlBorder, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.sidebarControlBorder, lineWidth: Theme.borderWidth))
         }
         .accessibilityLabel([session.user?.name, L("Your account")].compactMap { $0?.nonEmpty }.joined(separator: ", "))
         .confirmationDialog(L("Sign out of PawMiaw Business?"), isPresented: $confirmSignOut, titleVisibility: .visible) {
@@ -430,7 +424,7 @@ struct BusinessMarkView: View {
             }
         }
         .frame(width: size, height: size)
-        .overlay(Circle().strokeBorder(Theme.borderSoft, lineWidth: logoURL == nil ? 0 : 1))
+        .overlay(Circle().strokeBorder(Theme.borderSoft, lineWidth: logoURL == nil ? 0 : Theme.borderWidth))
     }
 }
 
@@ -467,13 +461,15 @@ private struct SidebarShell: View {
                 .frame(maxHeight: .infinity)
                 .background(Theme.sidebarBackground)
                 .clipShape(shape)
-                .overlay(shape.strokeBorder(Theme.borderSoft, lineWidth: 1))
+                .overlay(shape.strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                 .shadow(color: Theme.navy.opacity(0.08), radius: 14, x: 2, y: 4)
                 .padding(8)
                 .environment(\.sidebarRail, SidebarRail(collapsed: collapsed, toggle: toggle))
                 .accessibilityElement(children: .contain)
             NavigationStack(path: $path) {
-                SectionView(section: selection).providerRoutes()
+                SectionView(section: selection)
+                    .providerRoutes()
+                    .toolbar(.hidden, for: .navigationBar)
             }
             .id(selection)
             .frame(maxWidth: .infinity)
@@ -490,9 +486,9 @@ private struct SidebarShell: View {
 // MARK: - Page bar
 
 extension View {
-    /// A page's bar: no big title (the module header carries it). A section's
-    /// own page sits under the shell's top bar; a page opened from another
-    /// shows the system bar with its back button and its title small.
+    /// A page's bar: no duplicate text title (each page's `ModuleHeader` carries it).
+    /// Root sections hide the system bar; pushed pages show `<` plus the PawMiaw wordmark on iPhone
+    /// (and `<` alone on iPad beside the docked sidebar).
     func providerPage(_ title: String, root: Bool = false) -> some View {
         modifier(ProviderPageBar(title: title, root: root))
     }
@@ -501,11 +497,24 @@ extension View {
 private struct ProviderPageBar: ViewModifier {
     let title: String
     let root: Bool
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     func body(content: Content) -> some View {
         content
-            .navigationTitle(title)
+            .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if sizeClass != .regular {
+                    ToolbarItem(placement: .principal) {
+                        Image("Wordmark")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(height: 26)
+                            .accessibilityLabel(title.nonEmpty ?? "PawMiaw")
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                }
+            }
             .background(Theme.canvas.ignoresSafeArea())
     }
 }

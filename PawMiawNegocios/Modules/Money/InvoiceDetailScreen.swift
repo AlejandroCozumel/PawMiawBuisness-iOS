@@ -27,6 +27,7 @@ struct InvoiceDetailScreen: View {
     @State private var canceling = false
     @State private var forgiving = false
     @State private var emailing = false
+    @State private var quickAction: QuickConfirmation?
     @State private var sending = false
     @State private var pendingPay = false
 
@@ -45,6 +46,7 @@ struct InvoiceDetailScreen: View {
         }
         .providerPage(loader.value?.invoiceNumber ?? L("Bill"))
         .reloadsOnScope { await load() }
+        .quickConfirmation($quickAction)
         .sheet(isPresented: $paying) { if let bill = loader.value { CashInvoicePaySheet(bill: bill) { Task { await loader.load() } } } }
         .sheet(isPresented: $editing, onDismiss: {
             if pendingPay { pendingPay = false; paying = true }
@@ -135,7 +137,9 @@ struct InvoiceDetailScreen: View {
                 PMButton(L("Edit the bill"), systemImage: "pencil", variant: .outline) { editing = true }
             }
             if CashBillRules.canSendToDesk(bill, workspace) {
-                PMButton(L("Send to the desk"), systemImage: "send", isWorking: sending) { sendToDesk(bill) }
+                PMButton(L("Send to the desk"), systemImage: "send", isWorking: sending) {
+                    quickAction = QuickConfirmation(title: L("Send to the desk"), message: bill.invoiceNumber, icon: "send") { sendToDesk(bill) }
+                }
             }
             if CashBillRules.canRecordPayment(bill, workspace) {
                 PMButton(LF("Charge %@", cashMoney(bill.balanceDueAmount, bill.currency)), systemImage: "coins") { paying = true }
@@ -156,70 +160,73 @@ struct InvoiceDetailScreen: View {
         let chip = CashBillRules.chip(bill, today: today, canFinalize: canFinalize)
         let walkIn = CashBillRules.isWalkIn(bill)
         let money = { (cents: Int) in cashMoney(cents, bill.currency) }
-        Card(padding: 16, spacing: 16) {
-            HStack(alignment: .top, spacing: 12) {
-                CashBillAvatar(petName: bill.petName, photoURL: bill.petPhotoUrl, species: bill.petSpecies, size: 48)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(walkIn ? (bill.customerName?.nonEmpty ?? L("Walk-in customer")) : bill.clientName)
-                        .font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                    Text(bill.petName?.nonEmpty ?? (walkIn ? L("Counter sale") : L("No pet on it")))
-                        .font(Theme.text(14)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+        SectionCard(L("Bill summary"), icon: "receipt") {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .top, spacing: 12) {
+                    CashBillAvatar(petName: bill.petName, photoURL: bill.petPhotoUrl, species: bill.petSpecies, size: 48)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(walkIn ? (bill.customerName?.nonEmpty ?? L("Walk-in customer")) : bill.clientName)
+                            .font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
+                        Text(bill.petName?.nonEmpty ?? (walkIn ? L("Counter sale") : L("No pet on it")))
+                            .font(Theme.text(14)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    VStack(alignment: .trailing, spacing: 4) {
+                        CashInvoiceStatusChip(text: chip.0, state: chip.1)
+                        CashBillKindChip(kind: kind)
+                    }
                 }
-                Spacer(minLength: 8)
-                VStack(alignment: .trailing, spacing: 4) {
-                    CashInvoiceStatusChip(text: chip.0, state: chip.1)
-                    CashBillKindChip(kind: kind)
+                CashMoneyCells(cells: [
+                    .init(label: L("Total"), value: money(canceled ? bill.totalAmount : CashBillRules.netTotal(bill)), tone: canceled ? .soft : .strong, struck: canceled),
+                    .init(label: L("Paid@amount"), value: money(bill.amountPaid), tone: bill.amountPaid > 0 ? .strong : .soft),
+                    .init(label: L("Balance"), value: draft || canceled ? "—" : money(bill.balanceDueAmount),
+                          tone: draft || canceled || bill.balanceDueAmount <= 0 ? .soft : late ? .late : .strong),
+                ], stacksOnPhone: true)
+                if canceled {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text((bill.canceledAt.map { LF("Canceled %@", CashBillRules.dateTime($0)) } ?? L("Canceled@status")) + (bill.canceledBy?.name?.nonEmpty.map { " · \($0)" } ?? ""))
+                            .font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
+                        if let reason = bill.cancelReason?.nonEmpty { Text(reason).font(Theme.text(14)).foregroundStyle(Theme.inkSoft) }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
+                } else if forgiven {
+                    // "Saldo perdonado {monto} · {fecha} · {quién}", then why: the business's own record of it.
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text([
+                            LF("Balance forgiven %@", money(bill.forgivenAmount ?? 0)),
+                            bill.forgivenAt.map { CashBillRules.dateTime($0) },
+                            bill.forgivenBy?.name?.nonEmpty,
+                        ].compactMap { $0 }.joined(separator: " · "))
+                            .font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
+                        if let reason = bill.forgivenReason?.nonEmpty { Text("“\(reason)”").font(Theme.text(14)).foregroundStyle(Theme.inkStrong) }
+                        Text(L("The family sees “Balance forgiven” in its receipts; the reason stays with your team."))
+                            .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
+                } else if late {
+                    let days = CashBillRules.daysLate(bill, today: today)
+                    Text((days == 0 ? L("Marked overdue") : CashText.daysLate(days)) + (bill.dueAt.map { " · " + LF("Due %@", CashBillRules.day($0)) } ?? ""))
+                        .font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.destructive)
+                } else if draft {
+                    summaryNote(bill.lines.contains { $0.unitAmount <= 0 && $0.courtesy != true } || bill.lines.isEmpty
+                        ? L("A draft waiting for a price: every line needs one, or to be marked as a courtesy, before it can be charged.")
+                        : canFinalize ? L("A draft — only your team sees it. Send it to the desk when it is ready to charge.") : L("A draft — someone who can finalize bills sends it to the desk."))
+                } else if kind == "deposit" {
+                    summaryNote(L("A deposit becomes credit on the client’s account and is spent at checkout."))
+                } else if kind == "sale" {
+                    summaryNote(L("A counter sale changes with a return or a cancel in the Store, not here."))
+                } else if workspace.can(.billingEditInvoice) && bill.amountPaid > 0 {
+                    summaryNote(L("It has payments: to cancel it, give the money back first with a refund."))
                 }
+                links(bill)
             }
-            CashMoneyCells(cells: [
-                .init(label: L("Total"), value: money(canceled ? bill.totalAmount : CashBillRules.netTotal(bill)), tone: canceled ? .soft : .strong, struck: canceled),
-                .init(label: L("Paid@amount"), value: money(bill.amountPaid), tone: bill.amountPaid > 0 ? .strong : .soft),
-                .init(label: L("Balance"), value: draft || canceled ? "—" : money(bill.balanceDueAmount),
-                      tone: draft || canceled || bill.balanceDueAmount <= 0 ? .soft : late ? .late : .strong),
-            ], stacksOnPhone: true)
-            if canceled {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text((bill.canceledAt.map { LF("Canceled %@", CashBillRules.dateTime($0)) } ?? L("Canceled@status")) + (bill.canceledBy?.name?.nonEmpty.map { " · \($0)" } ?? ""))
-                        .font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                    if let reason = bill.cancelReason?.nonEmpty { Text(reason).font(Theme.text(14)).foregroundStyle(Theme.inkSoft) }
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
-            } else if forgiven {
-                // "Saldo perdonado {monto} · {fecha} · {quién}", then why: the business's own record of it.
-                VStack(alignment: .leading, spacing: 2) {
-                    Text([
-                        LF("Balance forgiven %@", money(bill.forgivenAmount ?? 0)),
-                        bill.forgivenAt.map { CashBillRules.dateTime($0) },
-                        bill.forgivenBy?.name?.nonEmpty,
-                    ].compactMap { $0 }.joined(separator: " · "))
-                        .font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                    if let reason = bill.forgivenReason?.nonEmpty { Text("“\(reason)”").font(Theme.text(14)).foregroundStyle(Theme.inkStrong) }
-                    Text(L("The family sees “Balance forgiven” in its receipts; the reason stays with your team."))
-                        .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
-            } else if late {
-                let days = CashBillRules.daysLate(bill, today: today)
-                Text((days == 0 ? L("Marked overdue") : CashText.daysLate(days)) + (bill.dueAt.map { " · " + LF("Due %@", CashBillRules.day($0)) } ?? ""))
-                    .font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.destructive)
-            } else if draft {
-                summaryNote(bill.lines.contains { $0.unitAmount <= 0 && $0.courtesy != true } || bill.lines.isEmpty
-                    ? L("A draft waiting for a price: every line needs one, or to be marked as a courtesy, before it can be charged.")
-                    : canFinalize ? L("A draft — only your team sees it. Send it to the desk when it is ready to charge.") : L("A draft — someone who can finalize bills sends it to the desk."))
-            } else if kind == "deposit" {
-                summaryNote(L("A deposit becomes credit on the client’s account and is spent at checkout."))
-            } else if kind == "sale" {
-                summaryNote(L("A counter sale changes with a return or a cancel in the Store, not here."))
-            } else if workspace.can(.billingEditInvoice) && bill.amountPaid > 0 {
-                summaryNote(L("It has payments: to cancel it, give the money back first with a refund."))
-            }
-            links(bill)
+            .padding(16)
         }
     }
 
@@ -438,7 +445,7 @@ struct InvoiceDetailScreen: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     private func details(_ bill: CashInvoice) -> some View {
@@ -490,7 +497,7 @@ struct CashMoneyCells: View {
         }
         .background(Theme.borderSoft)
         .clipShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     @ViewBuilder private func cell(_ cell: Cell, row: Bool) -> some View {
@@ -543,7 +550,7 @@ private struct CashLineFlag: View {
             .padding(.horizontal, 8)
             .frame(height: 20)
             .background(Theme.wash(tone, 12), in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.mix(tone, 45, with: Theme.borderSoft), lineWidth: 1))
+            .overlay(Capsule().strokeBorder(Theme.mix(tone, 45, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
     }
 }
 
@@ -563,7 +570,7 @@ private struct CashLinkChip: View {
         .padding(.horizontal, 12)
         .frame(height: 36)
         .background(Theme.surface, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
         .contentShape(Capsule())
     }
 }
@@ -648,21 +655,11 @@ struct CashForgiveBillSheet: View {
         } content: {
             if let shown {
                 if let blocker {
-                    Text(CashBillRules.forgiveRefusalText(blocker) ?? L("This bill can’t be forgiven now."))
-                        .font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.destructive)
+                    FormNotice(tone: .danger, message: CashBillRules.forgiveRefusalText(blocker) ?? L("This bill can’t be forgiven now."))
                 } else {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(L("It leaves what the client owes, Te deben and To charge, and doesn’t count as income."))
-                        if shown.amountPaid > 0 {
-                            Text(LF("What was paid (%@) stays paid.", cashMoney(shown.amountPaid, shown.currency)))
-                        }
-                    }
-                    .font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
-                    PMTextField(L("Why is it forgiven?"), text: $reason, key: "reason", form: form, prompt: L("e.g. The family moved away, a courtesy, a dispute settled"), hint: L("Only your team sees the reason."), multiline: true, required: true, lines: 2...5)
+                    FormNotice(message: ([L("It leaves what the client owes, Te deben and To charge, and doesn’t count as income.")]
+                                         + (shown.amountPaid > 0 ? [LF("What was paid (%@) stays paid.", cashMoney(shown.amountPaid, shown.currency))] : [])).joined(separator: "\n"))
+                    PMTextField(L("Why is it forgiven?"), text: $reason, key: "reason", form: form, prompt: L("e.g. The family moved away, a courtesy, a dispute settled"), hint: L("Only your team sees the reason."), multiline: true, required: true, lines: 2...5, icon: "notebook-pen")
                 }
             } else if failed {
                 ErrorState(message: L("That bill could not be found.")) { await load() }
@@ -770,65 +767,57 @@ struct CashInvoicePaySheet: View {
         } content: {
             // Who it is for (web `ModalContextPills`).
             ContextPills(client: walkIn ? (bill.customerName?.nonEmpty ?? L("Walk-in customer")) : bill.clientName, linked: walkIn ? nil : clientLinked, pets: bill.petName?.nonEmpty.map { [$0] } ?? [])
+            FormFlow {
             if let done {
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 8) {
-                        Glyph("circle-check", size: 20).foregroundStyle(ProviderState.done.color)
-                        Text(LF("Paid %@", cashMoney(done.paid, bill.currency))).font(.brandHeading(20)).foregroundStyle(Theme.inkStrong)
-                    }
+                    FormNotice(tone: .good, title: LF("Paid %@", cashMoney(done.paid, bill.currency)),
+                               message: done.left > 0 ? LF("%@ still owed on %@.", cashMoney(done.left, bill.currency), bill.invoiceNumber) : LF("%@ is paid in full.", bill.invoiceNumber))
                     if done.change > 0 {
-                        Text(LF("Change to hand back: %@", cashMoney(done.change, bill.currency))).font(.brandHeading(24)).foregroundStyle(Theme.inkStrong)
+                        FormFacts([FormFact(L("Change"), value: cashMoney(done.change, bill.currency), icon: "coins")])
                     }
-                    Text(done.left > 0 ? LF("%@ still owed on %@.", cashMoney(done.left, bill.currency), bill.invoiceNumber) : LF("%@ is paid in full.", bill.invoiceNumber))
-                        .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
                     // The receipt, ready (web `ReceiptReady`): where it went, its PDF, sending it now.
                     CashReceiptReady(documents: [CashReceiptDocument(id: bill.id, folio: bill.invoiceNumber)], emailedTo: done.emailedTo, clientEmail: clientEmail)
                 }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.wash(ProviderState.done.color, 14), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
             } else if balance <= 0 {
-                Text(L("Nothing is owed on this bill any more.")).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                    .padding(.horizontal, 16).padding(.vertical, 12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+                FormNotice(message: L("Nothing is owed on this bill any more."))
             } else {
-                CashMoneyCells(cells: [
-                    .init(label: L("Total"), value: cashMoney(CashBillRules.netTotal(bill), bill.currency)),
-                    .init(label: L("Paid@amount"), value: cashMoney(bill.amountPaid, bill.currency), tone: bill.amountPaid == 0 ? .soft : .strong),
-                    .init(label: L("Balance"), value: cashMoney(balance, bill.currency)),
-                ])
+                FormFacts([
+                    FormFact(L("Total"), value: cashMoney(CashBillRules.netTotal(bill), bill.currency), icon: "receipt-text"),
+                    FormFact(L("Paid@amount"), value: cashMoney(bill.amountPaid, bill.currency), icon: "banknote", hue: .mint),
+                    FormFact(L("Balance"), value: cashMoney(balance, bill.currency), icon: "coins", hue: .peach),
+                ], minimum: 150)
                 if earlier {
-                    ModalSection(title: L("How much")) {
+                    FormBlock(question: .price, title: L("How much")) {
                         MoneyField(label: L("Amount"), cents: $amount, key: "amount", form: form)
                             .id(seed)
                     }
-                    ModalSection(title: L("How they paid")) {
-                        FlowLayout(spacing: 6) {
-                            ForEach(["card", "bank_transfer", "digital_wallet", "other"], id: \.self) { option in
-                                CashMethodPill(title: CashText.method(option), isOn: method == option) { method = option }
+                    FormBlock(question: .price, title: L("How they paid"), systemImage: "wallet") {
+                        FormField(label: L("Method"), icon: "wallet", below: true) {
+                            FlowLayout(spacing: 6) {
+                                ForEach(["card", "bank_transfer", "digital_wallet", "other"], id: \.self) { option in
+                                    CashMethodPill(title: CashText.method(option), isOn: method == option) { method = option }
+                                }
                             }
                         }
-                        DateTimeField(label: L("Paid on"), date: $paidOn, min: firstDay, max: yesterday, components: [.date], key: "paidAt", form: form,
-                                      hint: workspace.moneyLevel < .finances ? L("Up to 7 days back: older days need business finances.") : nil, required: true)
-                        PMTextField(L("Reference"), text: $reference, prompt: L("Authorization or transfer number"))
-                        Text(L("It is recorded on that day and stays out of today’s register shift. Cash is always recorded on the day it is taken."))
-                            .font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft)
-                            .padding(.horizontal, 12).padding(.vertical, 8)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+                        FormGrid {
+                            DateTimeField(label: L("Paid on"), date: $paidOn, min: firstDay, max: yesterday, components: [.date], key: "paidAt", form: form,
+                                          hint: workspace.moneyLevel < .finances ? L("Up to 7 days back: older days need business finances.") : nil, required: true)
+                            PMTextField(L("Reference"), text: $reference, prompt: L("Authorization or transfer number"), icon: "hash")
+                        }
+                        FormNotice(message: L("It is recorded on that day and stays out of today’s register shift. Cash is always recorded on the day it is taken."))
                     }
-                    ModalSection(title: L("Notes")) {
-                        PMTextField(L("Notes"), text: $notes, prompt: L("Anything the team should know about this payment."), multiline: true)
+                    FormBlock(question: .notes, title: L("Notes")) {
+                        PMTextField(L("Notes"), text: $notes, prompt: L("Anything the team should know about this payment."), multiline: true, icon: "notebook-pen")
                     }
                 } else {
-                    ModalSection(title: L("How they pay"), subtitle: L("Split it across methods, or take a part now: the rest stays owed on this bill.")) {
+                    FormBlock(question: .price, title: L("How they pay"), hint: L("Split it across methods, or take a part now: the rest stays owed on this bill."), systemImage: "wallet") {
                         CashTendersView(state: tenders, registerOpen: registerOpen)
                         CashRegisterGate(device: device, wantsCash: tenders.wantsCash)
                     }
                 }
                 CashReceiptEmailField(clientEmail: clientEmail, automatic: true, email: $email, send: $sendReceipt)
-                ToggleRow(title: L("It was paid on an earlier day"), subtitle: L("A transfer or a card payment that arrived before today."), isOn: $earlier)
+                ToggleRow(title: L("It was paid on an earlier day"), subtitle: L("A transfer or a card payment that arrived before today."), isOn: $earlier, icon: "calendar-clock")
+            }
             }
         }
         .modifier(CashKeepsRegister(device: device))
@@ -931,28 +920,36 @@ struct CashRefundSheet: View {
         ProviderModal(title: LF("Refund on %@", bill.invoiceNumber), subtitle: LF("Paid %@ · owes %@", cashMoney(bill.amountPaid, bill.currency), cashMoney(bill.balanceDueAmount, bill.currency)), systemImage: "undo-2", accent: .pink, isDirty: !reason.isEmpty, form: form, primaryTitle: moneyBack ? L("Give money back") : L("Take it off the bill"), primaryVariant: .destructive, isWorking: working, cancelTitle: L("Back")) {
             submit()
         } content: {
-            ChoiceCards(options: [
-                (value: true, title: L("Money back"), subtitle: L("They get money back from what they paid.")),
-                (value: false, title: L("Credit note"), subtitle: L("They owe less; nothing is handed back.")),
-            ], selection: Binding(get: { moneyBack }, set: { next in
-                if next && bill.amountPaid == 0 { return }
-                if !next && bill.balanceDueAmount == 0 { return }
-                moneyBack = next
-                amount = next ? bill.amountPaid : bill.balanceDueAmount
-                seed += 1
-            }))
-            MoneyField(label: L("Amount"), cents: $amount, key: "amount", form: form)
-                .id(seed)
-            if moneyBack {
-                FlowLayout(spacing: 8) {
-                    ForEach(CashText.methods, id: \.self) { option in
-                        CashMethodPill(title: CashText.method(option), isOn: method == option) { method = option }
+            FormFlow {
+                FormBlock(question: .price, title: L("Refund"), systemImage: "undo-2") {
+                    FormChoices(options: [
+                        OptionCard(true, title: L("Money back"), description: L("They get money back from what they paid."), icon: "banknote", hue: .mint),
+                        OptionCard(false, title: L("Credit note"), description: L("They owe less; nothing is handed back."), icon: "receipt-text", hue: .lavender),
+                    ], selection: Binding(get: { moneyBack }, set: { next in
+                        if next && bill.amountPaid == 0 { return }
+                        if !next && bill.balanceDueAmount == 0 { return }
+                        moneyBack = next
+                        amount = next ? bill.amountPaid : bill.balanceDueAmount
+                        seed += 1
+                    }))
+                    MoneyField(label: L("Amount"), cents: $amount, key: "amount", form: form)
+                        .id(seed)
+                    if moneyBack {
+                        FormField(label: L("Method"), icon: "wallet", below: true) {
+                            FlowLayout(spacing: 8) {
+                                ForEach(CashText.methods, id: \.self) { option in
+                                    CashMethodPill(title: CashText.method(option), isOn: method == option) { method = option }
+                                }
+                            }
+                            .accessibilityLabel(L("Method"))
+                        }
+                        CashRegisterGate(device: device, wantsCash: method == "cash", giving: true)
                     }
                 }
-                .accessibilityLabel(L("Method"))
-                CashRegisterGate(device: device, wantsCash: method == "cash", giving: true)
+                FormBlock(question: .notes, title: L("Why")) {
+                    CashReasonField(kind: .refund, text: $reason, form: form)
+                }
             }
-            CashReasonField(kind: .refund, text: $reason, form: form)
         }
         .modifier(CashKeepsRegister(device: device))
         .onAppear {
@@ -1012,10 +1009,9 @@ struct CashSendReceiptSheet: View {
         ProviderModal(title: L("Email the receipt"), subtitle: bill.invoiceNumber, systemImage: "mail", accent: .aqua, isDirty: email != (clientEmail ?? ""), form: form, primaryTitle: L("Send"), isWorking: working, primaryIcon: "send") {
             send()
         } content: {
-            PMTextField(L("Email for the receipt"), text: $email, key: "email", form: form, prompt: L("name@example.com"), keyboard: .emailAddress)
-            if clientEmail?.nonEmpty == nil && !CashBillRules.isWalkIn(bill) {
-                Text(L("This client has no email: the one you write is saved on the client.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-            }
+            PMTextField(L("Email for the receipt"), text: $email, key: "email", form: form, prompt: L("name@example.com"),
+                        hint: clientEmail?.nonEmpty == nil && !CashBillRules.isWalkIn(bill) ? L("This client has no email: the one you write is saved on the client.") : nil,
+                        keyboard: .emailAddress, icon: "mail")
         }
         .presentationDetents([.medium])
         .onAppear { email = clientEmail ?? "" }

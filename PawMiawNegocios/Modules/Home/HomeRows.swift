@@ -3,8 +3,8 @@
 //  PawMiawNegocios
 //
 //  The rows of Home's board (web visit-row.tsx, home-hub.tsx, the session
-//  row of today-board.tsx, hospital/arrivals-block.tsx): the 3 pt edge in
-//  the state's colour, the time column with the state under it, who and
+//  row of today-board.tsx, hospital/arrivals-block.tsx): the wash and the
+//  edge in the state's colour, the time column with the state under it, who and
 //  what, the facts as small chips, and the one next step. A row opens what
 //  it is about; the "⋯" holds the rest. Check-in, finish, charging,
 //  cancelling and rebooking are the Agenda's sheets, opened over Home.
@@ -28,6 +28,7 @@ struct HomeVisitRow: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(HomeActions.self) private var actions: HomeActions?
     @State private var working = false
+    @State private var quickAction: QuickConfirmation?
 
     private enum Action {
         case navigate(String, String)
@@ -59,6 +60,7 @@ struct HomeVisitRow: View {
         }
         .onTapGesture { openRow() }
         .accessibilityAction(named: checksInOnTap ? L("Check in@visit") : L("Open visit")) { openRow() }
+        .quickConfirmation($quickAction)
     }
 
     private func openRow() {
@@ -69,6 +71,7 @@ struct HomeVisitRow: View {
     private var avatar: some View {
         if together.isEmpty {
             PetAvatar(name: visit.petName, species: visit.pet?.species, photoURL: visit.pet?.photoUrl, size: 40)
+                .overlay(alignment: .bottomTrailing) { HomeServiceMark(category: visit.serviceCategory) }
         } else {
             PetStack(pets: ([visit] + together).map { (name: $0.petName, species: $0.pet?.species, photo: $0.pet?.photoUrl) }, size: 40)
         }
@@ -77,13 +80,13 @@ struct HomeVisitRow: View {
     @ViewBuilder
     private var words: some View {
             (Text(HomeText.names([visit.petName] + together.map(\.petName))).font(Theme.text(16, weight: .bold)).foregroundColor(Theme.inkStrong)
-             + Text(" · " + (visit.serviceLabel ?? "")).font(Theme.text(16)).foregroundColor(Theme.inkSoft))
+             + Text(" · " + (visit.serviceLabel ?? "")).font(Theme.text(16)).foregroundColor(Theme.inkMuted))
                 .lineLimit(1)
             HStack(spacing: 6) {
-                Text(people).font(Theme.text(12.8)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                Text(people).font(Theme.text(12.8)).foregroundStyle(Theme.inkMuted).lineLimit(1)
                 if visit.client?.onPawMiaw == false && !compact {
                     Glyph("bell-off", size: 14)
-                        .foregroundStyle(Theme.inkSoft)
+                        .foregroundStyle(Theme.inkMuted)
                         .opacity(0.6)
                         .accessibilityLabel(L("Not on PawMiaw"))
                 }
@@ -93,7 +96,7 @@ struct HomeVisitRow: View {
     @ViewBuilder
     private var facts: some View {
         if !compact, let note = visit.arrivalNote?.nonEmpty, [.waiting, .inService].contains(visit.laneValue) {
-            Text(note).font(Theme.text(13)).italic().foregroundStyle(Theme.inkSoft).lineLimit(2)
+            Text(note).font(Theme.text(13)).italic().foregroundStyle(Theme.inkMuted).lineLimit(2)
         }
         let shown = chips
         if !shown.isEmpty {
@@ -271,7 +274,10 @@ struct HomeVisitRow: View {
 
     private func move(_ step: String, success: String) {
         let path = "/provider-appointments/\(visit.id)/\(step)"
-        if let actions { actions.run(visit.id, path, success: success) } else { run(path, success: success) }
+        let title = step == "undo-arrival" ? L("Undo arrival") : L("Reopen visit")
+        quickAction = QuickConfirmation(title: title, message: visit.petName, icon: "undo-2") {
+            if let actions { actions.run(visit.id, path, success: success) } else { run(path, success: success) }
+        }
     }
 
     private func run(_ path: String, body: [String: Any?] = [:], success: String, openOnRefusal: Bool = false) {
@@ -371,10 +377,10 @@ struct HomeSessionRow: View {
     @ViewBuilder
     private var words: some View {
             (Text(session.serviceLabel ?? "").font(Theme.text(16, weight: .bold)).foregroundColor(Theme.inkStrong)
-             + Text(" · " + places).font(Theme.text(16)).foregroundColor(Theme.inkSoft))
+             + Text(" · " + places).font(Theme.text(16)).foregroundColor(Theme.inkMuted))
                 .lineLimit(1)
             Text(session.staying.isEmpty ? L("Nobody here yet") : session.staying.compactMap(\.name).joined(separator: ", "))
-                .font(Theme.text(12.8)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                .font(Theme.text(12.8)).foregroundStyle(Theme.inkMuted).lineLimit(1)
     }
 
     private var facts: some View {
@@ -445,6 +451,7 @@ struct HomeHubSection: View {
                     .padding(.bottom, 24)
                 }
                 .frame(maxWidth: .infinity)
+                .listCard()
             }
         } else {
             HomeStrip(storageKey: module.rawValue, title: module.label, count: entries.count, dot: module.accent, linkTitle: link, link: openPage) {
@@ -498,7 +505,7 @@ private struct HomeHubRow: View {
         case "meet_greet": L("Meet & greet")
         case "visit": L("Home visit")
         case "overnight": L("Overnight")
-        case "hospital": L("Hospitalized")
+        case "hospital": entry.status == "pending" ? L("Hospital admission") : L("Hospitalized")
         default: entry.kind ?? ""
         }
     }
@@ -528,10 +535,12 @@ private struct HomeHubRow: View {
         entry.module != "hospital" && entry.late == true && (entry.status == "leaving" || entry.status == "confirmed")
     }
 
-    /// The next thing on the clock, or the day a pet in house leaves; a stay a day late shows the day it was due.
+    /// The next thing on the clock, or the day a pet in house leaves; a stay a day late shows the day it was due;
+    /// a hospitalized patient with no scheduled dose yet shows the day it was admitted.
     private var when: String {
         if let starts = entry.startsAt { return lateStay ? DateText.day(starts) : DateText.time(starts) }
         if let ends = entry.endsAt { return DateText.day(ends) }
+        if let since = entry.sinceAt { return DateText.day(since) }
         return "—"
     }
 
@@ -572,10 +581,10 @@ private struct HomeHubRow: View {
                     }
                 } words: {
                     (Text(names.isEmpty ? "—" : names).font(Theme.text(16, weight: .bold)).foregroundColor(Theme.inkStrong)
-                     + Text(" · " + kind).font(Theme.text(16)).foregroundColor(Theme.inkSoft))
+                     + Text(" · " + kind).font(Theme.text(16)).foregroundColor(Theme.inkMuted))
                         .lineLimit(1)
                     if !details.isEmpty {
-                        Text(details).font(Theme.text(12.8)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                        Text(details).font(Theme.text(12.8)).foregroundStyle(Theme.inkMuted).lineLimit(1)
                     }
                 } facts: {
                     let shown = chips
@@ -596,6 +605,7 @@ private struct HomeHubRow: View {
 /// are agenda rows already); under Estética, every groom not handed over yet, with its next step.
 struct HomeGroomingSection: View {
     let data: HomeGroomingToday?
+    var itemsOverride: [HomeGroomItem]? = nil
     let full: Bool
 
     @Environment(HomeActions.self) private var actions: HomeActions?
@@ -605,7 +615,8 @@ struct HomeGroomingSection: View {
     private var simple: Bool { actions?.simpleStages ?? false }
 
     private var items: [HomeGroomItem] {
-        (data?.items ?? []).filter { SvcGroomStage.all.contains($0.groomStage ?? "") }
+        if let itemsOverride { return itemsOverride }
+        return (data?.items ?? []).filter { SvcGroomStage.all.contains($0.groomStage ?? "") }
     }
 
     private var open: [HomeGroomItem] {
@@ -643,6 +654,7 @@ struct HomeGroomingSection: View {
                     .padding(.bottom, 24)
                 }
                 .frame(maxWidth: .infinity)
+                .listCard()
             }
         } else {
             HomeStrip(storageKey: "grooming", title: HomeActivity.grooming.label, count: items.count, dot: HomeActivity.grooming.accent,
@@ -655,22 +667,20 @@ struct HomeGroomingSection: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
                 .accessibilityLabel(L("Stages of today's grooms"))
-                if full {
-                    RowDivider()
-                    if open.isEmpty {
-                        HStack(spacing: 6) {
-                            Glyph("check-check", size: 16).foregroundStyle(Theme.blue)
-                            Text(L("Every groom today has been handed over.")).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkSoft)
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                    } else {
-                        RowList(items: Array(open.prefix(HomeCap.rows))) { item in
-                            HomeGroomRow(item: item)
-                        }
-                        if open.count > HomeCap.rows {
-                            HomeStripMore(more: open.count - HomeCap.rows, route: .section(.grooming))
-                        }
+                RowDivider()
+                if open.isEmpty {
+                    HStack(spacing: 6) {
+                        Glyph("check-check", size: 16).foregroundStyle(Theme.blue)
+                        Text(L("Every groom today has been handed over.")).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkMuted)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                } else {
+                    RowList(items: Array(open.prefix(HomeCap.rows))) { item in
+                        HomeGroomRow(item: item)
+                    }
+                    if open.count > HomeCap.rows {
+                        HomeStripMore(more: open.count - HomeCap.rows, route: .section(.grooming))
                     }
                 }
             }
@@ -694,8 +704,17 @@ private struct HomeGroomRow: View {
         [item.client?.phone?.nonEmpty != nil ? "whatsapp" : nil, item.client?.onPawMiaw == true ? "app" : nil].compactMap { $0 }
     }
 
+    private var stageLabel: String {
+        actions == nil ? HomeText.groomStage(stage) : SvcGroomStage.label(stage, simple: simple)
+    }
+
     var body: some View {
-        EdgeRow(edge: tone, time: DateText.time(item.startsAt)) {
+        EdgeRow(
+            edge: tone,
+            time: item.carriedOver == true ? DateText.day(item.startsAt) : DateText.time(item.startsAt),
+            timeNote: stageLabel,
+            timeNoteColor: tone
+        ) {
             EdgeRowBody {
                 PetAvatar(name: item.pet?.name, species: item.pet?.species, photoURL: item.pet?.photoUrl, size: 40)
             } words: {
@@ -715,20 +734,23 @@ private struct HomeGroomRow: View {
     @ViewBuilder
     private var words: some View {
             (Text(item.pet?.name ?? "—").font(Theme.text(16, weight: .bold)).foregroundColor(Theme.inkStrong)
-             + Text(" · " + (item.serviceLabel ?? "")).font(Theme.text(16)).foregroundColor(Theme.inkSoft))
+             + Text(" · " + (item.serviceLabel ?? "")).font(Theme.text(16)).foregroundColor(Theme.inkMuted))
                 .lineLimit(1)
             let details = [item.client?.name, item.groomer?.name.map { LF("with %@", $0) }, item.requestSummary].compactMap { $0?.nonEmpty }.joined(separator: " · ")
-            if !details.isEmpty { Text(details).font(Theme.text(12.8)).foregroundStyle(Theme.inkSoft).lineLimit(1) }
+            if !details.isEmpty { Text(details).font(Theme.text(12.8)).foregroundStyle(Theme.inkMuted).lineLimit(1) }
     }
 
+    @ViewBuilder
     private var facts: some View {
+        if stage == "ready", let told = item.readyNotifiedAt {
             FlowLayout(spacing: 6) {
-                Chip(text: actions == nil ? HomeText.groomStage(stage) : SvcGroomStage.label(stage, simple: simple), tone: .custom(tone), dot: tone)
-                // Already told: so nobody messages the same family twice.
-                if stage == "ready", let told = item.readyNotifiedAt {
-                    Chip(text: LF("Notified %@", DateText.time(told)), tone: .muted, icon: "check-check")
-                }
+                Chip(text: LF("Notified %@", DateText.time(told)), tone: .muted, icon: "check-check")
             }
+        } else if item.carriedOver == true {
+            FlowLayout(spacing: 6) {
+                Chip(text: L("Here since an earlier day"), tone: .warn, icon: "clock-3")
+            }
+        }
     }
 
     @ViewBuilder
@@ -783,25 +805,16 @@ struct HomeArrivalsBlock: View {
     let canAct: Bool
 
     var body: some View {
-        Card(padding: 0, tint: Theme.destructive, spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                IconBadge(icon: "siren", accent: Theme.destructive, size: 32, iconSize: 16, ink: .onAccent)
-                Text(L("On the way")).font(.brandHeading(18, relativeTo: .headline)).foregroundStyle(Theme.inkStrong)
-                CountBadge(count: arrivals.count)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            RowDivider(color: Theme.destructive.opacity(0.25))
+        VStack(alignment: .leading, spacing: 0) {
+            CardBandHeader(title: L("On the way"), icon: "siren", count: arrivals.count, tone: Theme.destructive)
+            RowDivider(color: Theme.destructive)
             ForEach(Array(arrivals.enumerated()), id: \.element.id) { index, arrival in
-                if index > 0 { RowDivider(color: Theme.destructive.opacity(0.18)) }
+                if index > 0 { RowDivider() }
                 HomeArrivalRow(arrival: arrival, canAct: canAct)
             }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface(fill: AnyShapeStyle(Theme.surface), accent: Theme.destructive, elevated: true)
     }
 }
 
@@ -838,7 +851,7 @@ private struct HomeArrivalRow: View {
             } words: {
                         Text(petName).font(.brandHeading(18, relativeTo: .headline)).foregroundStyle(Theme.inkStrong).lineLimit(1)
                         Text([arrival.client?.name ?? L("A family"), arrival.linked == false ? L("not a client yet") : nil, LF("ETA %@", DateText.time(arrival.etaAt))].compactMap { $0 }.joined(separator: " · "))
-                            .font(Theme.text(14)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                            .font(Theme.text(14)).foregroundStyle(Theme.inkMuted).lineLimit(1)
             } facts: {
                     VStack(alignment: .leading, spacing: 0) {
                         FlowLayout(spacing: 6) {
@@ -853,7 +866,7 @@ private struct HomeArrivalRow: View {
                         }
                         if acknowledged, let reply = arrival.replyMessage?.nonEmpty {
                             Text(LF("You answered: “%@”", reply) + (arrival.acknowledgedByName.map { " · \($0)" } ?? ""))
-                                .font(Theme.text(12)).foregroundStyle(Theme.inkSoft).padding(.top, 4)
+                                .font(Theme.text(12)).foregroundStyle(Theme.inkMuted).padding(.top, 4)
                         }
                         FlowLayout(spacing: 8) {
                             if let phone = arrival.contactPhone?.nonEmpty, let url = ContactLinks.phone(phone) {
@@ -862,7 +875,7 @@ private struct HomeArrivalRow: View {
                             if let card = arrival.emergencyCard?.url, let url = URL(string: card) {
                                 PMButton(L("Emergency card"), systemImage: "external-link", variant: .outline, size: .header) { openURL(url) }
                             } else {
-                                Text(L("No emergency card shared")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).frame(minHeight: 36)
+                                Text(L("No emergency card shared")).font(Theme.text(12)).foregroundStyle(Theme.inkMuted).frame(minHeight: 36)
                             }
                         }
                         .padding(.top, 8)
@@ -925,7 +938,11 @@ private struct HomeAcknowledgeSheet: View {
                 }
             }
         } content: {
-            PMTextField(L("A line for them (optional)"), text: $reply, key: "reply", form: form, prompt: LF("e.g. Come in through the emergency door; keep %@ warm.", petName), multiline: true)
+            FormFlow {
+                FormBlock(question: .contact, title: L("A line for them (optional)"), systemImage: "message-circle") {
+                    PMTextField(L("A line for them (optional)"), text: $reply, key: "reply", form: form, prompt: LF("e.g. Come in through the emergency door; keep %@ warm.", petName), multiline: true, icon: "message-circle")
+                }
+            }
         }
         .presentationDetents([.medium, .large])
     }

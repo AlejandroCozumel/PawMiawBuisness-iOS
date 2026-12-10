@@ -27,7 +27,7 @@ struct SchedNoteText: Codable, Equatable {
     /// The three boxes as one text, to paste somewhere else.
     var joined: String { [details, summary, internalNote].map(Self.trimmed).filter { !$0.isEmpty }.joined(separator: "\n\n") }
 
-    private static func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    nonisolated private static func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 }
 
 struct SchedNoteDraft: Codable, Equatable {

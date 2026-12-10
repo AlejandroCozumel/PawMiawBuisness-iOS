@@ -54,8 +54,8 @@ private struct CashBulkFailures: View {
     let outcome: CashBulkOutcome
 
     var body: some View {
-        NoticeCard(
-            tone: .problem,
+        FormNotice(
+            tone: .danger,
             title: outcome.done > 0 ? LF("%d were changed; %d could not be.", outcome.done, outcome.failed.count) : LP(outcome.failed.count, "%d item could not be changed.", "%d items could not be changed."),
             message: (outcome.failed.prefix(6).map { "\($0.name)\($0.message.isEmpty ? "" : " — \($0.message)")" } + (outcome.failed.count > 6 ? [LF("…and %d more", outcome.failed.count - 6)] : [])).joined(separator: "\n")
         )
@@ -99,14 +99,16 @@ struct CashBulkCategorySheet: View {
                       cancelTitle: outcome != nil ? L("Close") : L("Cancel"), primaryIcon: "tags",
                       primaryDisabled: itemType == nil || changes.isEmpty, onPrimary: { apply() }) {
             CashCountPills(items: items)
-            if itemType == nil {
-                NoticeCard(tone: .warning, title: L("You selected services and products. A category belongs to one or the other: select only services, or only products."))
-            } else {
-                MenuField(label: itemType == "product" ? L("Product category") : L("Service category"),
-                          options: [(value: "", title: L("Uncategorized"))] + offered.map { (value: $0.id, title: $0.name) },
-                          selection: Binding(get: { categoryId }, set: { categoryId = $0; touched = true }))
+            FormFlow {
+                if itemType == nil {
+                    FormNotice(tone: .warn, message: L("You selected services and products. A category belongs to one or the other: select only services, or only products."))
+                } else {
+                    MenuField(label: itemType == "product" ? L("Product category") : L("Service category"),
+                              options: [(value: "", title: L("Uncategorized"))] + offered.map { (value: $0.id, title: $0.name) },
+                              selection: Binding(get: { categoryId }, set: { categoryId = $0; touched = true }), icon: "tags")
+                }
+                if let outcome { CashBulkFailures(outcome: outcome) }
             }
-            if let outcome { CashBulkFailures(outcome: outcome) }
         }
         .presentationDetents([.medium, .large])
     }
@@ -165,23 +167,27 @@ struct CashBulkPriceSheet: View {
                       isWorking: progress != nil, cancelTitle: outcome != nil ? L("Close") : L("Cancel"), primaryIcon: "percent",
                       primaryDisabled: priced.isEmpty, onPrimary: { apply() }) {
             CashCountPills(items: items)
-            FormField(label: L("What to do")) {
-                Segmented(options: [
-                    .init("raise", L("Raise"), icon: "trending-up", tone: .page),
-                    .init("lower", L("Lower"), icon: "trending-down", tone: .page),
-                ], selection: $direction, look: .raised, label: L("What to do"), fill: true)
-            }
-            FormField(label: L("By how much (%)"), key: "percent", form: form, required: true) {
-                HStack(spacing: 8) {
-                    TextField("10", text: Binding(get: { percentText }, set: { percentText = $0; form.clear("percent") }))
-                        .keyboardType(.decimalPad)
-                        .font(.brandHeading(18, relativeTo: .body))
-                        .monospacedDigit()
-                    Text("%").font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkSoft)
+            FormFlow {
+                VStack(alignment: .leading, spacing: 12) {
+                    FormGrid {
+                        FormField(label: L("What to do"), icon: "arrow-up-down", below: true) {
+                            Segmented(options: [
+                                .init("raise", L("Raise"), icon: "trending-up", tone: .page),
+                                .init("lower", L("Lower"), icon: "trending-down", tone: .page),
+                            ], selection: $direction, look: .raised, label: L("What to do"), fill: true)
+                        }
+                        PMTextField(L("By how much (%)"), text: $percentText, key: "percent", form: form, prompt: "10", keyboard: .decimalPad, required: true,
+                                    number: .large, suffix: "%", icon: "percent")
+                    }
+                    ToggleRow(title: L("Round to whole amounts"), subtitle: LF("%@ instead of cents: prices end in .00.", cashMoney(11_000, settings?.currency)), isOn: $whole)
                 }
-                .fieldChrome(invalid: form.error("percent") != nil)
+                preview_
             }
-            ToggleRow(title: L("Round to whole amounts"), subtitle: LF("%@ instead of cents: prices end in .00.", cashMoney(11_000, settings?.currency)), isOn: $whole)
+        }
+    }
+
+    private var preview_: some View {
+        VStack(alignment: .leading, spacing: 12) {
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
                     Text(L("Item").uppercased())
@@ -212,7 +218,7 @@ struct CashBulkPriceSheet: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
             let unpriced = preview.count - priced.count
             Text(([signed == nil ? LP(priced.count, "%d price will change.", "%d prices will change.") : LP(changes.count, "%d price changes.", "%d prices change.")]
                   + (unpriced > 0 ? [LP(unpriced, "%d item has no price and stays as it is.", "%d items have no price and stay as they are.")] : [])).joined(separator: " "))
@@ -260,7 +266,7 @@ struct CashBulkArchiveSheet: View {
             if let outcome {
                 CashBulkFailures(outcome: outcome)
             } else if !used.isEmpty {
-                NoticeCard(tone: .warning,
+                FormNotice(tone: .warn,
                            title: LP(used.count, "%d of them is used by a visit or a pack:", "%d of them are used by visits or packs:"),
                            message: used.prefix(5).map(\.name).joined(separator: ", ") + (used.count > 5 ? " " + LF("…and %d more", used.count - 5) : "") + "\n" + L("Those visits start without a price and those packs stop working until you restore the item or point them at another."))
             }
@@ -380,36 +386,31 @@ struct CashCategoryManagerSheet: View {
                 .init("service", L("Services"), icon: "briefcase-medical", count: list.filter { $0.itemType == "service" }.count, tone: CashCatalogLook.tone("service")),
                 .init("product", L("Products"), icon: "package", count: list.filter { $0.itemType == "product" }.count, tone: CashCatalogLook.tone("product")),
             ], selection: Binding(get: { type }, set: { type = $0; renaming = nil; form.clear("name") }), look: .raised, label: L("Kind of category"), fill: true)
-            if canCreate {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
-                        TextField(type == "product" ? L("New product category, e.g. Food") : L("New service category, e.g. Grooming"), text: Binding(get: { newName }, set: { newName = String($0.prefix(80)); form.clear("name") }))
-                            .fieldChrome(invalid: form.error("name") != nil)
-                            .accessibilityLabel(type == "product" ? L("New product category") : L("New service category"))
-                            .submitLabel(.done)
-                            .onSubmit { add() }
-                        PMButton(L("Add"), systemImage: "plus", isWorking: working && renaming == nil) { add() }
-                    }
-                    if let error = form.error("name") { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
-                }
-                .id("name")
-            }
-            if shown.isEmpty {
-                EmptyState(systemImage: "tags", title: type == "product" ? L("No product categories yet") : L("No service categories yet"),
-                           message: type == "product" ? L("Add categories such as Food, Medicines or Accessories. Items without one show as Uncategorized.") : L("Add categories such as Consults, Grooming or Boarding. Items without one show as Uncategorized."),
-                           accent: Theme.mango)
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(shown) { category in
-                        if category.id != shown.first?.id { RowDivider() }
-                        row(category)
+            FormFlow {
+                if canCreate {
+                    FormField(label: type == "product" ? L("New product category") : L("New service category"), key: "name", form: form, icon: "tags", below: true) {
+                        HStack(spacing: 8) {
+                            TextField(type == "product" ? L("New product category, e.g. Food") : L("New service category, e.g. Grooming"), text: Binding(get: { newName }, set: { newName = String($0.prefix(80)); form.clear("name") }))
+                                .fieldChrome(invalid: form.error("name") != nil)
+                                .accessibilityLabel(type == "product" ? L("New product category") : L("New service category"))
+                                .submitLabel(.done)
+                                .onSubmit { add() }
+                            PMButton(L("Add"), systemImage: "plus", isWorking: working && renaming == nil) { add() }
+                        }
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1.5))
-            }
-            if !canEdit && !shown.isEmpty {
-                Text(L("Your role can add categories; renaming and removing them takes permission to edit the catalog.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                VStack(alignment: .leading, spacing: 12) {
+                    if shown.isEmpty {
+                        EmptyState(systemImage: "tags", title: type == "product" ? L("No product categories yet") : L("No service categories yet"),
+                                   message: type == "product" ? L("Add categories such as Food, Medicines or Accessories. Items without one show as Uncategorized.") : L("Add categories such as Consults, Grooming or Boarding. Items without one show as Uncategorized."),
+                                   accent: Theme.mango)
+                    } else {
+                        ForEach(shown) { category in row(category) }
+                    }
+                    if !canEdit && !shown.isEmpty {
+                        FormNotice(message: L("Your role can add categories; renaming and removing them takes permission to edit the catalog."))
+                    }
+                }
             }
         }
         .onAppear { list = categories; type = startType }
@@ -428,45 +429,34 @@ struct CashCategoryManagerSheet: View {
 
     @ViewBuilder private func row(_ category: CashCategory) -> some View {
         let inIt = count(category)
-        Group {
-            if renaming?.id == category.id {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 6) {
-                        TextField("", text: Binding(get: { renameText }, set: { renameText = String($0.prefix(80)); form.clear("rename") }))
-                            .fieldChrome(invalid: form.error("rename") != nil)
-                            .accessibilityLabel(LF("New name for %@", category.name))
-                            .submitLabel(.done)
-                            .onSubmit { rename(category) }
-                        PMButton(L("Save"), systemImage: "check", isWorking: working && savingId == category.id) { rename(category) }
-                        iconButton("x", label: L("Cancel the rename")) { renaming = nil; form.clear("rename") }
-                    }
-                    if let error = form.error("rename") { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
-                }
-                .id("rename")
-            } else {
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(category.name).font(Theme.text(14, weight: .bold)).foregroundStyle(category.active ? Theme.inkStrong : Theme.inkSoft).lineLimit(1)
-                        Text([inIt == 0 ? L("No items") : LP(inIt, "%d item", "%d items"), category.active ? nil : L("Not offered for new items")].compactMap { $0 }.joined(separator: " · "))
-                            .font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
-                    }
-                    Spacer(minLength: 8)
-                    if canEdit {
-                        if savingId == category.id && renaming == nil { ProgressView().controlSize(.small) }
-                        Toggle(isOn: Binding(get: { category.active }, set: { toggle(category, to: $0) })) { EmptyView() }
-                            .toggleStyle(PMSwitchStyle())
-                            .labelsHidden()
-                            .fixedSize()
-                            .disabled(savingId != nil)
-                            .accessibilityLabel(LF("Offer %@ for new items", category.name))
-                        iconButton("pencil", label: LF("Rename %@", category.name)) { renameText = category.name; form.clear("rename"); renaming = category }
-                        iconButton("trash-2", label: LF("Remove %@", category.name)) { removing = category }
-                    }
+        let detail = [inIt == 0 ? L("No items") : LP(inIt, "%d item", "%d items"), category.active ? nil : L("Not offered for new items")].compactMap { $0 }.joined(separator: " · ")
+        if renaming?.id == category.id {
+            FormField(label: LF("New name for %@", category.name), key: "rename", form: form, icon: "pencil", below: true) {
+                HStack(spacing: 6) {
+                    TextField("", text: Binding(get: { renameText }, set: { renameText = String($0.prefix(80)); form.clear("rename") }))
+                        .fieldChrome(invalid: form.error("rename") != nil)
+                        .accessibilityLabel(LF("New name for %@", category.name))
+                        .submitLabel(.done)
+                        .onSubmit { rename(category) }
+                    PMButton(L("Save"), systemImage: "check", isWorking: working && savingId == category.id) { rename(category) }
+                    iconButton("x", label: L("Cancel the rename")) { renaming = nil; form.clear("rename") }
                 }
             }
+        } else if canEdit {
+            // Offered for new items or not: the whole tile is the switch (web `Switch`, now `FormToggle`).
+            HStack(spacing: 4) {
+                FormToggle(category.name, detail: detail, isOn: Binding(get: { category.active }, set: { toggle(category, to: $0) }))
+                    .disabled(savingId != nil)
+                    .accessibilityLabel(LF("Offer %@ for new items", category.name))
+                    .overlay(alignment: .topTrailing) {
+                        if savingId == category.id && renaming == nil { ProgressView().controlSize(.small).padding(6) }
+                    }
+                iconButton("pencil", label: LF("Rename %@", category.name)) { renameText = category.name; form.clear("rename"); renaming = category }
+                iconButton("trash-2", label: LF("Remove %@", category.name)) { removing = category }
+            }
+        } else {
+            FormFacts([FormFact(detail, value: category.name, icon: "tags")])
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
     }
 
     private func iconButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {

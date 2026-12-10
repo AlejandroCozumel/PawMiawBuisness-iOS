@@ -295,6 +295,7 @@ struct RecordsFollowUpRow: View {
 
     @Environment(\.openURL) private var openURL
     @State private var busy = false
+    @State private var quickAction: QuickConfirmation?
 
     private var pending: Bool { followUp.isPending }
     private var paperwork: Bool { followUp.isVisitPaperwork }
@@ -368,6 +369,7 @@ struct RecordsFollowUpRow: View {
         .contentShape(Rectangle())
         .onTapGesture { if let source { onOpen?(source) } }
         .accessibilityAction(named: LF("Open %@", titleText)) { if let source { onOpen?(source) } }
+        .quickConfirmation($quickAction)
     }
 
     private func due(alignment: HorizontalAlignment) -> some View {
@@ -415,7 +417,9 @@ struct RecordsFollowUpRow: View {
                 }
                 if canDone {
                     PMButton(L("Done"), systemImage: "circle-check", variant: writesOnVisit ? .outline : .primary, size: .header, isWorking: busy) {
-                        Task { await complete() }
+                        quickAction = QuickConfirmation(title: L("Done"), message: titleText, icon: "circle-check") {
+                            Task { await complete() }
+                        }
                     }
                 }
                 if canNotNeeded, let onWaive {
@@ -425,10 +429,10 @@ struct RecordsFollowUpRow: View {
                 if canRemind {
                     Menu {
                         if showWhatsApp {
-                            Button { Task { await remind("whatsapp") } } label: { GlyphLabel("WhatsApp", icon: "message-circle") }
+                            Button { confirmReminder("whatsapp") } label: { GlyphLabel("WhatsApp", icon: "message-circle") }
                         }
                         if showApp {
-                            Button { Task { await remind("app") } } label: { GlyphLabel(L("In PawMiaw"), icon: "smartphone") }
+                            Button { confirmReminder("app") } label: { GlyphLabel(L("In PawMiaw"), icon: "smartphone") }
                         }
                     } label: {
                         HStack(spacing: 6) { Glyph("message-circle", size: 16); Text(L("Remind")) }
@@ -454,6 +458,13 @@ struct RecordsFollowUpRow: View {
             announceDataChanged()
         } catch {
             Toast.error(error, fallback: L("Could not complete this follow-up."))
+        }
+    }
+
+    private func confirmReminder(_ channel: String) {
+        let destination = channel == "whatsapp" ? "WhatsApp" : "PawMiaw"
+        quickAction = QuickConfirmation(title: L("Remind"), message: "\(titleText) · \(destination)", icon: "bell-ring") {
+            Task { await remind(channel) }
         }
     }
 

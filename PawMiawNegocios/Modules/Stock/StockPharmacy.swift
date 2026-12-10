@@ -429,16 +429,16 @@ struct StockRxNumberField: View {
     var optional: Bool = false
     var suffix: String? = nil
     var decimal: Bool = false
+    /// The tile's mark (a Lucide name).
+    var icon: String? = nil
 
     var body: some View {
-        FormField(label: label, key: key, hint: hint, form: form, optional: optional) {
-            HStack(spacing: 6) {
-                TextField(prompt, text: $text)
-                    .keyboardType(decimal ? .decimalPad : .numberPad)
-                    .monospacedDigit()
-                if let suffix { Text(suffix).font(Theme.text(14)).foregroundStyle(Theme.inkSoft) }
-            }
-            .fieldChrome(invalid: key.flatMap { form?.error($0) } != nil)
+        FormField(label: label, key: key, hint: hint, form: form, optional: optional, icon: icon, suffix: suffix) {
+            TextField(prompt, text: $text)
+                .keyboardType(decimal ? .decimalPad : .numberPad)
+                .monospacedDigit()
+                .accessibilityLabel(label)
+                .fieldChrome(invalid: key.flatMap { form?.error($0) } != nil)
             .onChange(of: text) { _, _ in if let key { form?.clear(key) } }
         }
     }
@@ -544,23 +544,24 @@ private struct StockPeriodSheet: View {
             to = draftTo
             dismiss()
         }) {
-            let current = StockPeriod.preset(from, to)
-            VStack(spacing: 4) {
-                ForEach(StockPeriod.Preset.allCases, id: \.self) { preset in
-                    choice(StockPeriod.name(preset), on: current == preset) {
-                        let range = StockPeriod.range(preset)
-                        from = range.from; to = range.to
-                        dismiss()
+            FormFlow {
+                FormChoices(options: StockPeriod.Preset.allCases.map { OptionCard("\($0)", title: StockPeriod.name($0), icon: "calendar-range", hue: .butter) }
+                                + [OptionCard("none", title: noneLabel, icon: "calendar-days", hue: .butter)],
+                            selection: Binding<String?>(get: { from.isEmpty && to.isEmpty ? "none" : StockPeriod.preset(from, to).map { "\($0)" } },
+                                                        set: { key in
+                                                            if let preset = StockPeriod.Preset.allCases.first(where: { "\($0)" == key }) {
+                                                                let range = StockPeriod.range(preset); from = range.from; to = range.to
+                                                            } else { from = ""; to = "" }
+                                                            dismiss()
+                                                        }),
+                            minimum: 150)
+                FormBlock(question: .when, title: L("Or choose the days")) {
+                    FormGrid {
+                        DayField(label: L("From"), day: $draftFrom, optional: true, clearable: true, icon: "calendar-days")
+                        DayField(label: L("To"), day: $draftTo, key: "to", form: form, optional: true, clearable: true, icon: "calendar-days")
                     }
                 }
-                choice(noneLabel, on: from.isEmpty && to.isEmpty) {
-                    from = ""; to = ""
-                    dismiss()
-                }
             }
-            Text(L("Or choose the days")).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft)
-            DayField(label: L("From"), day: $draftFrom, optional: true, clearable: true)
-            DayField(label: L("To"), day: $draftTo, key: "to", form: form, optional: true, clearable: true)
         }
         .presentationDetents([.large])
         .onAppear {
@@ -569,22 +570,5 @@ private struct StockPeriodSheet: View {
             draftFrom = from
             draftTo = to
         }
-    }
-
-    /// A quick choice, as the web's menu rows: 14 bold, a blue check on the one in use.
-    private func choice(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack {
-                Text(title).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                Spacer()
-                if on { Glyph("check", size: 16).foregroundStyle(Theme.blue) }
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 44)
-            .background(on ? AnyShapeStyle(Theme.wash(Theme.blue, 12)) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

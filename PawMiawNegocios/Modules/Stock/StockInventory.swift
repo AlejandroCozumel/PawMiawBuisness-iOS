@@ -83,6 +83,19 @@ struct StockInventoryPage: View {
     private var rows: [StockRow] { shown(searched.isEmpty ? whole : found) }
     private var wholeRows: [StockRow] { shown(whole) }
     private var listed: [StockRow] { rows.filter { StockRules.matches($0, filter, today: today) } }
+    private var searchPending: Bool { !searched.isEmpty && foundFor != searched }
+    private var hasFilters: Bool { medicinesOnly || filter != .all || !query.isEmpty }
+
+    private func clearFilters() {
+        filter = .all
+        medicinesOnly = false
+        query = ""
+        searched = ""
+        searchTask?.cancel()
+        found = nil
+        foundFor = nil
+        searchError = nil
+    }
 
     /// What rows are worth at cost; nil when the cost is not this person's to see.
     private func value(_ rows: [StockRow]) -> Int? {
@@ -250,8 +263,8 @@ struct StockInventoryPage: View {
     }
 
     private var headerStats: [ModuleStat] {
-        let all = wholeRows
-        let loaded = whole != nil
+        let all = rows
+        let loaded = whole != nil && !searchPending
         let out = all.filter { StockRules.matches($0, .out, today: today) }.count
         let low = all.filter { StockRules.matches($0, .low, today: today) }.count
         let expiring = all.filter { StockRules.hasExpiringLot($0.lots, today: today) }.count
@@ -269,7 +282,7 @@ struct StockInventoryPage: View {
                        icon: "calendar-clock", accent: Theme.pink, attention: expired > 0, active: filter == .expiring,
                        action: { toggle(.expiring) }),
         ]
-        if seesCost, let total = value(all) {
+        if loaded, seesCost, let total = value(all) {
             stats.append(ModuleStat("value", label: L("Stock value at cost"), value: Money.format(total), icon: "scale", accent: ProviderState.done.color))
         }
         return stats
@@ -289,13 +302,16 @@ struct StockInventoryPage: View {
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     /// Each filter in its own colour, also while it is off: the one its header tile or status pill wears.
     private var filters: some View {
         let today = today
-        let counted: (StockFilter) -> Int = { f in rows.filter { StockRules.matches($0, f, today: today) }.count }
+        let counted: (StockFilter) -> Int? = { f in
+            guard whole != nil, !searchPending else { return nil }
+            return rows.filter { StockRules.matches($0, f, today: today) }.count
+        }
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ToneChip(L("All"), icon: "layout-grid", tone: .page, isOn: filter == .all) { filter = .all }
@@ -317,20 +333,25 @@ struct StockInventoryPage: View {
         if whole == nil && loadError == nil {
             LoadingState()
         } else if let loadError, whole == nil {
-            EmptyState(systemImage: "boxes", title: L("The stock could not be loaded."), message: loadError, actionTitle: L("Try again"), action: { Task { await load() } }, accent: Theme.pink)
+            ErrorState(message: loadError, title: L("The stock could not be loaded.")) { await load() }
         } else if let searchError, !searched.isEmpty {
-            EmptyState(systemImage: "search", title: L("The stock search could not be completed."), message: searchError, actionTitle: L("Try again"), action: { Task { await search() } }, accent: Theme.pink)
+            ErrorState(message: searchError, title: L("The stock search could not be completed.")) { await search() }
         } else if !searched.isEmpty && found == nil {
             LoadingState()
         } else if listed.isEmpty {
-            if rows.isEmpty && searched.isEmpty {
+            if !hasFilters {
                 EmptyState(systemImage: "boxes", title: L("No stock yet"),
                            message: canReceive ? L("Receive a delivery to start counting a product’s stock.") : L("Once someone receives a delivery, the product’s stock is listed here."),
                            actionTitle: canReceive ? L("Receive delivery") : nil, action: canReceive ? { sheet = .receive(nil) } : nil, accent: Theme.mango)
-            } else if rows.isEmpty {
-                EmptyState(systemImage: "boxes", title: LF("No product matches “%@”.", searched), message: L("Search by its name, its SKU or its barcode."), accent: Theme.mango)
             } else {
-                EmptyState(systemImage: "boxes", title: emptyTitle, actionTitle: filter != .all ? L("Show all") : nil, action: filter != .all ? { filter = .all } : nil, accent: Theme.mango)
+                let title = if rows.isEmpty && medicinesOnly {
+                    L("No medicines match these filters.")
+                } else if rows.isEmpty && !searched.isEmpty {
+                    LF("No product matches “%@”.", searched)
+                } else {
+                    emptyTitle
+                }
+                EmptyState(systemImage: "boxes", title: title, actionTitle: L("Clear filters"), action: clearFilters, accent: Theme.mango)
             }
         } else {
             let visible = Array(listed.prefix(shownCount))
@@ -397,7 +418,7 @@ struct StockIconButton: View {
                 .foregroundStyle(destructive ? Theme.destructive : Theme.blue)
                 .frame(width: size, height: size)
                 .background(Theme.surface, in: Circle())
-                .overlay(Circle().strokeBorder(destructive ? Theme.destructive : Theme.blue, lineWidth: 2))
+                .overlay(Circle().strokeBorder(destructive ? Theme.destructive : Theme.blue, lineWidth: Theme.borderWidth))
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)

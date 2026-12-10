@@ -138,9 +138,10 @@ private enum TeamSettingsAccess {
     }
 
     static func planLine(_ current: ProviderWorkspace) -> String {
-        // The Subscription page's names: Starter, Business, Clínica.
+        // The Subscription page's names: Free, Starter, Business, Clínica.
         let plan = WorkspaceAccess.planName(current.plan)
         let billing: String = switch current.billingStatus {
+        case "free": L("No charges")
         case "trialing": L("Trial")
         case "active": L("Active")
         case "past_due": L("Payment due")
@@ -216,8 +217,7 @@ private struct TeamReadOnlyBanner: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .cardSurface(fill: AnyShapeStyle(Theme.surfaceMuted), elevated: false)
     }
 }
 
@@ -240,9 +240,7 @@ private struct TeamSettingsNavCard<Rows: View>: View {
                 .padding(6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
-        .cardShadow()
+        .cardSurface()
     }
 }
 
@@ -292,6 +290,9 @@ struct SettingsScreen: View {
     @State private var railUnsaved: [String] = []
     /// iPad: a section asked for while the open one has unsaved changes.
     @State private var pendingSection: TeamSettingsSection?
+    #if DEBUG
+    @State private var didApplyDebugSection = false
+    #endif
 
     private var canEdit: Bool { workspace.can(.workspaceEdit) }
 
@@ -310,6 +311,15 @@ struct SettingsScreen: View {
         }
         .providerPage(L("Settings"), root: true)
         .reloadsOnScope { await model.load(workspace) }
+        .onAppear {
+            #if DEBUG
+            if !didApplyDebugSection, let raw = ProcessInfo.processInfo.environment["PAWMIAW_DEBUG_SETTINGS_SECTION"], let target = TeamSettingsSection(rawValue: raw) {
+                didApplyDebugSection = true
+                railSection = target
+                if sizeClass != .regular { opened = target }
+            }
+            #endif
+        }
         .navigationDestination(item: $opened) { TeamSettingsSectionPage(section: $0, model: model) }
         // iPad: the section beside the rail is edited on this page, so leaving it asks too.
         .modifier(TeamLeaveGuard(dirty: sizeClass == .regular && !railUnsaved.isEmpty, message: railMessage))
@@ -556,10 +566,10 @@ private struct TeamProfileSection: View {
     private func logoView(_ current: ProviderWorkspace?) -> some View {
         if let image = logo.preview {
             Image(uiImage: image).resizable().scaledToFill().frame(width: 44, height: 44).clipShape(Circle())
-                .overlay(Circle().strokeBorder(Theme.borderSoft, lineWidth: 1))
+                .overlay(Circle().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
         } else if !logo.removed, current?.logoUrl != nil {
             Avatar(name: current?.name, imageURL: current?.logoUrl, size: 44)
-                .overlay(Circle().strokeBorder(Theme.borderSoft, lineWidth: 1))
+                .overlay(Circle().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
         } else {
             IconBadge(icon: "building-2", accent: Theme.blue, size: 44, iconSize: 20)
         }
@@ -598,7 +608,7 @@ private struct TeamProfileSection: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     private func save() {
@@ -673,7 +683,7 @@ private struct TeamContactSection: View {
             FormScroll(form: form) {
                 VStack(alignment: .leading, spacing: 16) {
                     PMTextField(L("Email"), text: $email, key: "email", form: form, prompt: "hola@veterinarialuna.mx", keyboard: .emailAddress)
-                    PMTextField(L("Phone"), text: $phone, key: "phone", form: form, keyboard: .phonePad)
+                    PhoneField(L("Phone"), phone: $phone, key: "phone", form: form)
                     PMTextField(L("Address or area you serve"), text: $address, key: "address", form: form, prompt: L("e.g. Av. Juárez 120, Centro — or Condesa and Roma"), hint: L("A street address, or the neighbourhoods you visit if you go to the pet."), required: true)
                     if canEdit {
                         RouteLink(ProviderRoute.section(.locations)) {

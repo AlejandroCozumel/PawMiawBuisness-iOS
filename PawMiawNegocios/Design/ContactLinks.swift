@@ -69,3 +69,37 @@ struct PhoneLink: View {
         }
     }
 }
+
+/// A person’s name and phone on a detail page. Each line uses the card’s left inset.
+struct DetailContact: View {
+    let name: String?
+    var phone: String? = nil
+    var route: ProviderRoute? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let route {
+                RouteLink(route) {
+                    HStack(spacing: 8) {
+                        nameLabel
+                        Glyph("chevron-right", size: 16).foregroundStyle(Theme.inkSoft)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else {
+                nameLabel
+            }
+            if let phone = phone?.nonEmpty { PhoneLink(phone: phone) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var nameLabel: some View {
+        Text(name?.nonEmpty ?? "—")
+            .font(Theme.text(16, weight: .bold))
+            .foregroundStyle(Theme.inkStrong)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}

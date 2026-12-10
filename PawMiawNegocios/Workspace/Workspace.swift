@@ -54,6 +54,9 @@ struct ProviderWorkspace: Codable, Identifiable, Hashable {
     /// A smaller plan booked for the end of the paid period, and when it starts.
     let planPending: String?
     let planPendingAt: String?
+    /// Whether a card is on file for the plan: false = a trial started with no card
+    /// (when it ends the business moves to Free, or pauses); nil = unknown (an older server).
+    let billingHasPaymentMethod: Bool?
 
     var id: String { clinicId }
 }

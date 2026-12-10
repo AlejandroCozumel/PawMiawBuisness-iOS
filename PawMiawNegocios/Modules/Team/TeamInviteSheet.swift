@@ -85,7 +85,8 @@ struct TeamInviteSheet: View {
     private func primary() {
         if sent != nil { dismiss(); return }
         if full {
-            Toast.error(L("Every seat on your plan is taken, counting invitations still waiting. Upgrade the plan, cancel an invitation or remove someone first."))
+            // The same sheet the server's refusal opens (PlanLimitSheet).
+            PlanLimit.show(PlanLimitRefusal(code: "seat_limit_reached", limit: workspace.current?.seatLimit.map(Double.init)))
             return
         }
         if step == .review { invite(); return }
@@ -120,6 +121,8 @@ struct TeamInviteSheet: View {
                 await onSent()
                 announceDataChanged()
             } catch {
+                // Past the plan's seats: the plan sheet says what to do.
+                if PlanLimit.show(error) { return }
                 formError = errorText(error)
                 Toast.error(error)
             }
@@ -171,17 +174,18 @@ struct TeamInviteSheet: View {
 
     @ViewBuilder
     private var whoStep: some View {
-        PMTextField(L("Name"), text: $name, key: "name", form: form, prompt: L("e.g. Dr. Ana López"), capitalization: .words, required: true)
-        PMTextField(L("Email"), text: $email, key: "email", form: form, prompt: "ana@example.com", keyboard: .emailAddress, required: true)
-        Text(L("Use the email they will sign in with. Someone who already uses PawMiaw for their own pets joins with that same account."))
-            .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-        if full {
-            Text(L("Every seat on your plan is taken, counting invitations still waiting. Upgrade the plan, cancel an invitation or remove someone first."))
-                .font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                .padding(.horizontal, 16).padding(.vertical, 12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.wash(Theme.destructive, 6), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.destructive, 40, with: Theme.borderSoft), lineWidth: 1))
+        FormFlow {
+            FormBlock(question: .who, title: L("Who")) {
+                FormGrid {
+                    PMTextField(L("Name"), text: $name, key: "name", form: form, prompt: L("e.g. Dr. Ana López"), capitalization: .words, required: true, icon: "user-round")
+                    PMTextField(L("Email"), text: $email, key: "email", form: form, prompt: "ana@example.com",
+                                hint: L("Use the email they will sign in with. Someone who already uses PawMiaw for their own pets joins with that same account."),
+                                keyboard: .emailAddress, required: true, icon: "mail")
+                }
+                if full {
+                    FormNotice(tone: .danger, message: L("Every seat on your plan is taken, counting invitations still waiting. Upgrade the plan, cancel an invitation or remove someone first."))
+                }
+            }
         }
     }
 
@@ -193,25 +197,32 @@ struct TeamInviteSheet: View {
 
     @ViewBuilder
     private var roleStep: some View {
-        VStack(spacing: 8) {
-            ForEach(TeamRole.choices(roles), id: \.self) { option in
-                TeamRoleChoice(role: option, selected: role == option) { role = option }
+        FormFlow {
+            FormBlock(question: .staff, title: L("Role"), hint: L("The role sets what they can do. You can fine-tune it on their page once they join."), systemImage: "key-round") {
+                FormChoices(options: teamRoleCards(TeamRole.choices(roles)), selection: $role, stacked: true)
+                TeamRoleAccessSummary(role: role, roles: roles)
             }
         }
-        TeamRoleAccessSummary(role: role, roles: roles)
-        Text(L("The role sets what they can do. You can fine-tune it on their page once they join."))
-            .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
     }
 
     @ViewBuilder
     private var placeStep: some View {
-        Text(L("Their Schedule column, registers and “today” follow where they work. Clients are shared by every location."))
-            .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-        TeamLocationChoiceList(locations: locations, value: $locationIds)
+        FormFlow {
+            FormBlock(question: .where, title: L("Where"), hint: L("Their Schedule column, registers and “today” follow where they work. Clients are shared by every location.")) {
+                TeamLocationChoiceList(locations: locations, value: $locationIds)
+            }
+        }
     }
 
     @ViewBuilder
     private var reviewStep: some View {
+        FormFlow {
+            FormBlock(question: .save, title: L("Review")) { review }
+        }
+    }
+
+    @ViewBuilder
+    private var review: some View {
         VStack(spacing: 0) {
             reviewRow(L("Who"), title: trimmedName, detail: trimmedEmail) { step = .who }
             RowDivider()
@@ -221,16 +232,11 @@ struct TeamInviteSheet: View {
                 reviewRow(L("Where"), title: whereText, detail: role == "admin" ? L("Admins work at every location.") : nil, change: asksWhere ? { step = .place } : nil)
             }
         }
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
         Text(L("We email them the invitation. It lasts 48 hours and holds a seat on your plan until they accept or it runs out."))
             .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
         if let formError {
-            Text(formError)
-                .font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.destructive)
-                .padding(.horizontal, 16).padding(.vertical, 12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.wash(Theme.destructive, 6), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.destructive, 40, with: Theme.borderSoft), lineWidth: 1))
+            FormNotice(tone: .danger, message: formError)
         }
     }
 
@@ -255,22 +261,11 @@ struct TeamInviteSheet: View {
     @ViewBuilder
     private func sentView(_ sent: TeamInvitation) -> some View {
         let message = TeamText.invitationMessage(name: sent.inviteeName, email: sent.email, workspace: workspaceName)
-        VStack(alignment: .leading, spacing: 4) {
-            Text(LF("%@ has 48 hours to accept", sent.inviteeName.nonEmpty ?? sent.email)).font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong)
-            Text(LF("The email has a button to accept. With a PawMiaw account under %1$@ they sign in; without one they make it with that same email. Then they join as %2$@.", sent.email, TeamRole.label(sent.role)))
-                .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.wash(ProviderState.done.color, 9), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(ProviderState.done.color, 45, with: Theme.borderSoft), lineWidth: 1))
-        ModalSection(title: L("Tell them yourself too"), subtitle: L("Emails get lost. This says the same, to send by WhatsApp or however you talk.")) {
-            Text(message)
-                .font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
+        FormNotice(tone: .good, title: LF("%@ has 48 hours to accept", sent.inviteeName.nonEmpty ?? sent.email),
+                   message: LF("The email has a button to accept. With a PawMiaw account under %1$@ they sign in; without one they make it with that same email. Then they join as %2$@.", sent.email, TeamRole.label(sent.role)))
+        FormBlock(question: .contact, title: L("Tell them yourself too"), hint: L("Emails get lost. This says the same, to send by WhatsApp or however you talk."), systemImage: "message-circle") {
+            FormFacts([FormFact(L("Message"), value: message)], minimum: 280)
                 .textSelection(.enabled)
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
             PMButton(copied ? L("Copied") : L("Copy message"), systemImage: copied ? "check" : "copy", variant: .outline, size: .modal, fullWidth: true) {
                 UIPasteboard.general.string = message
                 copied = true
@@ -303,7 +298,7 @@ struct TeamRoleAccessSummary: View {
                         .font(Theme.text(12, weight: .semibold))
                         .padding(.horizontal, 10).padding(.vertical, 4)
                         .background(Theme.surface, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1))
+                        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                     }
                 }
                 if !none.isEmpty {
@@ -315,44 +310,16 @@ struct TeamRoleAccessSummary: View {
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.wash(Theme.surfaceMuted, 45), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
         }
     }
 }
 
-/// A role to pick (web `RoleChoice`): its icon on the role's hue, the name and
-/// what it does, a round tick; blue border and a blue wash when chosen.
-struct TeamRoleChoice: View {
-    let role: String
-    let selected: Bool
-    var disabledReason: String? = nil
-    let onSelect: () -> Void
-
-    var body: some View {
-        Button(action: onSelect) {
-            HStack(alignment: .top, spacing: 12) {
-                Glyph(TeamRole.icon(role), size: 16).foregroundStyle(Theme.inkStrong)
-                    .frame(width: 36, height: 36)
-                    .background(Theme.wash(TeamRole.hue(role).color, 30), in: Circle())
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(TeamRole.label(role)).font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                    Text(TeamRole.summary(role)).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).multilineTextAlignment(.leading)
-                    if let disabledReason {
-                        Text(disabledReason).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkStrong).padding(.top, 4)
-                    }
-                }
-                Spacer(minLength: 0)
-                Tick(on: selected, style: .radio).padding(.top, 4)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(selected ? AnyShapeStyle(Theme.wash(Theme.blue, 8)) : AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(selected ? Theme.blue : Theme.borderSoft, lineWidth: 2))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .opacity(disabledReason != nil ? 0.6 : 1)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+/// The roles to pick (web `RoleChoice`): each a card with the role's icon on its hue, its name and
+/// what it does; `blocked` says why one can't be given.
+func teamRoleCards(_ roles: [String], blocked: (String) -> String? = { _ in nil }) -> [OptionCard<String>] {
+    roles.map { role in
+        OptionCard(role, title: TeamRole.label(role), description: TeamRole.summary(role), icon: TeamRole.icon(role), unavailableReason: blocked(role), hue: TeamRole.hue(role))
     }
 }
 

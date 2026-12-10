@@ -135,8 +135,8 @@ private struct PlacesRoomsPage: View {
             header
             if rooms == nil && loadError == nil {
                 LoadingState()
-            } else if loadError != nil, rooms == nil {
-                EmptyState(systemImage: "door-open", title: L("The rooms couldn’t load."), message: L("Check your connection and try again."), actionTitle: L("Try again"), action: { Task { await load() } }, accent: Theme.mango, panel: true)
+            } else if let loadError, rooms == nil {
+                ErrorState(message: loadError, title: L("The rooms couldn’t load.")) { await load() }
             } else if all.isEmpty {
                 emptyRooms
             } else {
@@ -154,7 +154,6 @@ private struct PlacesRoomsPage: View {
         let out = counts[.out] ?? 0
         let hospital = counts[.hospital] ?? 0
         let subtitle = L("The places visits happen in. Each booking says whether its room is free, and warns before two visits share one.")
-        let shownFilter: PlacesRoomFilter = filter != .all && (counts[filter] ?? 0) == 0 ? .all : filter
         return ModuleHeader(
             icon: "door-open",
             title: L("Rooms"),
@@ -163,8 +162,8 @@ private struct PlacesRoomsPage: View {
                 ModuleStat("rooms", label: L("Rooms"), value: rooms == nil ? "—" : "\(active.count)", hint: hospital > 0 ? LF("%d for the hospital", hospital) : nil, icon: "door-open", accent: Theme.blue),
                 ModuleStat("today", label: L("Visits today"), value: usage == nil ? "—" : "\(visitsToday)", hint: L("Booked into a room"), icon: "calendar-days", accent: Theme.aqua),
                 ModuleStat("out", label: L("Out of service"), value: rooms == nil ? "—" : "\(out)", hint: out > 0 ? L("Now or planned") : L("All in service"), icon: "wrench", accent: Theme.lime,
-                           active: shownFilter == .out,
-                           action: out > 0 ? { filter = filter == .out ? .all : .out } : nil),
+                           active: filter == .out,
+                           action: all.isEmpty ? nil : { filter = filter == .out ? .all : .out }),
             ],
             storageKey: "rooms"
         ) {
@@ -176,24 +175,23 @@ private struct PlacesRoomsPage: View {
 
     private var list: some View {
         let counts = PlacesRoomRules.counts(all, today: today)
-        let shownFilter: PlacesRoomFilter = filter != .all && (counts[filter] ?? 0) == 0 ? .all : filter
-        let shown = PlacesRoomRules.filter(all, shownFilter, today: today)
+        let shown = PlacesRoomRules.filter(all, filter, today: today)
         let groups = PlacesRoomRules.groups(shown)
-        let orderable = shownFilter == .all || shownFilter == .visits || shownFilter == .hospital
-        let options = PlacesRoomFilter.allCases.filter { $0 == .all || (counts[$0] ?? 0) > 0 }
+        let orderable = filter == .all || filter == .visits || filter == .hospital
         return VStack(alignment: .leading, spacing: 24) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(options, id: \.self) { option in
-                        let count = counts[option] ?? 0
-                        FilterChip(title: option.title, count: count > 0 ? count : nil, isSelected: shownFilter == option, tone: option.tone, icon: option.icon) {
-                            filter = filter == option ? .all : option
-                        }
+            FlowLayout(spacing: 8) {
+                ForEach(PlacesRoomFilter.allCases, id: \.self) { option in
+                    let count = counts[option] ?? 0
+                    FilterChip(title: option.title, count: count, isSelected: filter == option, tone: option.tone, icon: option.icon) {
+                        filter = filter == option ? .all : option
                     }
+                    .accessibilityIdentifier("rooms.filter.\(option.rawValue)")
                 }
-                .padding(.vertical, 2)
             }
-            if groups.isEmpty {
+            if groups.isEmpty && filter != .all {
+                EmptyState(systemImage: "door-open", title: L("No rooms match this filter."),
+                           actionTitle: L("Show all rooms"), action: { filter = .all }, accent: Theme.aqua, panel: true)
+            } else if groups.isEmpty {
                 EmptyState(systemImage: "door-open", title: L("No rooms in use"), message: L("Every room is archived. Make one active again, or add a new one."), actionTitle: canManage ? L("Add a room") : nil, action: { sheet = .new }, accent: Theme.aqua, panel: true)
             } else {
                 ForEach(groups, id: \.kind) { group in
@@ -222,7 +220,7 @@ private struct PlacesRoomsPage: View {
                     }
                 }
             }
-            countLine(shown: shown.count, filtered: shownFilter != .all)
+            countLine(shown: shown.count, filtered: filter != .all)
         }
     }
 
@@ -546,7 +544,7 @@ private struct PlacesRoomCard: View {
             // Out now: the border takes the amber (web: lime 60% over the border).
             if out?.state == .out && !archived {
                 RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                    .strokeBorder(Theme.mix(Theme.lime, 60, with: Theme.borderSoft), lineWidth: 1)
+                    .strokeBorder(Theme.mix(Theme.lime, 60, with: Theme.borderSoft), lineWidth: Theme.borderWidth)
             }
         }
         .opacity(archived ? 0.8 : 1)

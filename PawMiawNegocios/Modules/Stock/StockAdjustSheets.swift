@@ -93,41 +93,35 @@ struct StockAdjustSheet: View {
             primaryDisabled: kind == .waste && available == 0,
             onPrimary: { Task { await submit() } }
         ) {
-            if let saveError { NoticeCard(tone: .problem, title: saveError.message, icon: saveError.connection ? "wifi-off" : "triangle-alert") }
+            if let saveError { FormNotice(tone: .danger, title: saveError.message, icon: saveError.connection ? "wifi-off" : "triangle-alert") }
             StockProductCard(row: shown, after: afterValue, afterLabel: kind == .count ? L("after this count") : L("after the write-off"), today: today)
             if shown.quantityOnHand < 0 && kind == .count {
-                NoticeCard(tone: .warning, message: shown.quantityOnHand == -1
+                FormNotice(tone: .warn, message: shown.quantityOnHand == -1
                             ? L("1 more was sold than the system had. Count what is on the shelf to set it right.")
-                            : LF("%@ more were sold than the system had. Count what is on the shelf to set it right.", StockText.count(-shown.quantityOnHand)), icon: "triangle-alert")
+                            : LF("%@ more were sold than the system had. Count what is on the shelf to set it right.", StockText.count(-shown.quantityOnHand)))
             }
             if !lots.isEmpty {
                 FormField(label: kind == .count ? L("What are you counting?") : L("Which lot?"), hint: kind == .waste && lot == nil ? L("Taken from what has expired first, then from the lots that expire soonest.") : nil, caps: true) {
-                    FlowLayout(spacing: 8) {
-                        ForEach(lotOptions, id: \.value) { option in
-                            FilterChip(title: option.title, isSelected: chosenLot == option.value, tone: option.color ?? Theme.blue, dot: option.color) {
-                                chosenLot = option.value
-                            }
-                        }
-                    }
+                    FormChoices(options: lotOptions, selection: $chosenLot, minimum: 180)
                 }
                 .onChange(of: chosenLot) { _, _ in saveError = nil }
             }
             if kind == .waste && available == 0 {
-                NoticeCard(tone: .warning, message: lot != nil ? L("Nothing is left in this lot.") : L("There is nothing on the shelf to write off."), icon: "triangle-alert")
+                FormNotice(tone: .warn, message: lot != nil ? L("Nothing is left in this lot.") : L("There is nothing on the shelf to write off."))
             } else {
                 PMTextField(kind == .count ? L("Counted") : L("How many"), text: $quantity, key: "quantity", form: form, prompt: "0", hint: quantityHint, caps: true, required: true, number: .large)
             }
             if kind == .waste {
                 FormField(label: L("Why"), key: "reason", form: form, caps: true, required: true) {
-                    PillPicker(options: WasteReason.allCases.map { (value: $0, title: $0.label) }, choice: $reason)
+                    FormChoices(options: WasteReason.allCases.map { OptionCard($0, title: $0.label, icon: nil) }, selection: $reason, invalid: form.error("reason") != nil, minimum: 140)
                 }
                 .onChange(of: reason) { _, _ in form.clear("reason"); saveError = nil }
             } else if largeDifference {
-                NoticeCard(tone: .warning, message: L("This count is far from what the system has. Count again, or say why below."), icon: "triangle-alert")
+                FormNotice(tone: .warn, message: L("This count is far from what the system has. Count again, or say why below."))
             }
-            PMTextField(L("Note"), text: $note, key: "note", form: form, prompt: kind == .count ? L("e.g. Monthly count, two boxes found in the back") : L("e.g. Dropped on delivery, returned to the supplier"), optional: !noteRequired, multiline: true, caps: true, required: noteRequired, lines: 2...8)
+            PMTextField(L("Note"), text: $note, key: "note", form: form, prompt: kind == .count ? L("e.g. Monthly count, two boxes found in the back") : L("e.g. Dropped on delivery, returned to the supplier"), optional: !noteRequired, multiline: true, caps: true, required: noteRequired, lines: 2...8, icon: "notebook-pen")
             if kind == .waste && controlled {
-                PMTextField(L("Witness"), text: $witness, prompt: L("Who saw it written off"), hint: L("Controlled medicine: the write-off, its reason and its witness go in the controlled register."), optional: true, caps: true)
+                PMTextField(L("Witness"), text: $witness, prompt: L("Who saw it written off"), hint: L("Controlled medicine: the write-off, its reason and its witness go in the controlled register."), optional: true, caps: true, icon: "eye")
             }
         }
         .onAppear(perform: start)
@@ -145,7 +139,7 @@ struct StockAdjustSheet: View {
         reason = kind == .waste && expired ? .expired : nil
     }
 
-    private var lotOptions: [(value: String, title: String, color: Color?)] {
+    private var lotOptions: [OptionCard<String>] {
         let first: String
         if kind == .count {
             first = shown.quantityOnHand < 0
@@ -154,13 +148,13 @@ struct StockAdjustSheet: View {
         } else {
             first = L("Soonest to expire first")
         }
-        return [(value: wholeProduct, title: first, color: nil)] + lots.map { entry in
+        return [OptionCard(wholeProduct, title: first, icon: "package", hue: .mint)] + lots.map { entry in
             let state = StockRules.expiry(entry.expiresOn, today: today)
-            var title = "\(entry.lotCode?.nonEmpty ?? L("No lot")) (\(StockText.count(entry.quantityOnHand)))"
-            if let expires = entry.expiresOn?.nonEmpty { title += " · \(state == .expired ? L("expired") : L("exp.")) \(StockText.day(expires))" }
-            // Expired red, close to expiry yellow, as the web's options.
-            let color: Color? = state == .expired ? Theme.destructive : state == .soon ? Theme.lime : nil
-            return (value: entry.id, title: title, color: color)
+            let title = "\(entry.lotCode?.nonEmpty ?? L("No lot")) (\(StockText.count(entry.quantityOnHand)))"
+            let expiry = entry.expiresOn?.nonEmpty.map { "\(state == .expired ? L("expired") : L("exp.")) \(StockText.day($0))" }
+            // Expired in its warning colour, close to expiry in butter, as the web's options.
+            let hue: Hue = state == .expired ? .peach : state == .soon ? .butter : .mint
+            return OptionCard(entry.id, title: title, description: expiry, icon: "layers", hue: hue)
         }
     }
 
@@ -342,15 +336,9 @@ struct StockDetailSheet: View {
             }
             let loose = row.quantityOnHand - lots.reduce(0) { $0 + $1.quantityOnHand }
             if loose != 0 {
-                HStack(alignment: .top, spacing: 8) {
-                    Glyph("triangle-alert", size: 14).padding(.top, 1)
-                    Text(loose > 0
-                         ? (loose == 1 ? L("1 more on hand belongs to no lot: received without a lot number or expiry.") : LF("%@ more on hand belong to no lot: received without a lot number or expiry.", StockText.count(loose)))
-                         : LF("The lots add up to %@ more than the product has on hand. A count sets it right.", StockText.count(-loose)))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .font(Theme.text(12))
-                .foregroundStyle(Theme.inkSoft)
+                FormNotice(tone: .warn, message: loose > 0
+                           ? (loose == 1 ? L("1 more on hand belongs to no lot: received without a lot number or expiry.") : LF("%@ more on hand belong to no lot: received without a lot number or expiry.", StockText.count(loose)))
+                           : LF("The lots add up to %@ more than the product has on hand. A count sets it right.", StockText.count(-loose)))
             }
         }
     }
@@ -406,7 +394,7 @@ struct StockDetailSheet: View {
     @ViewBuilder
     private var historyPart: some View {
         if let loadError, movements == nil {
-            EmptyState(systemImage: "history", title: L("The history could not be loaded."), message: loadError, actionTitle: L("Try again"), action: { Task { await loadMovements() } }, accent: Theme.pink)
+            ErrorState(message: loadError, title: L("The history could not be loaded.")) { await loadMovements() }
         } else if let movements {
             if movements.isEmpty {
                 EmptyState(systemImage: "history", title: L("Nothing has moved yet."), accent: Theme.mango)
@@ -530,33 +518,40 @@ struct StockSettingsSheet: View {
     var body: some View {
         ProviderModal(title: L("Stock settings"), subtitle: L("When it counts as low, where it is kept and how it is found."), systemImage: "sliders-horizontal", accent: .butter,
                       isDirty: changed, form: form, primaryTitle: L("Save settings"), isWorking: saving, primaryIcon: "save", onPrimary: { Task { await submit() } }) {
-            if let saveError { NoticeCard(tone: .problem, title: saveError.message, icon: saveError.connection ? "wifi-off" : "triangle-alert") }
+            if let saveError { FormNotice(tone: .danger, title: saveError.message, icon: saveError.connection ? "wifi-off" : "triangle-alert") }
             StockProductCard(row: row)
-            ModalSection(title: L("Low stock"), subtitle: L("While it is on, the product shows as low stock here, at the counter and on Home once this few are left to sell.")) {
-                ToggleRow(title: L("Mark it low on Home and Inventory"),
-                          subtitle: lowStockAlert ? L("Flagged as low at the count below.") : L("Never flagged as low: it only shows once it is out of stock."),
-                          isOn: $lowStockAlert)
-                if lowStockAlert {
-                    PMTextField(L("Low at"), text: $reorderPoint, key: "reorderPoint", form: form, prompt: String(StockRules.defaultLowPoint), hint: pointHint, optional: true, caps: true, strongHint: lowAfter, number: .plain)
-                }
-                PMTextField(L("Usual order"), text: $reorderQuantity, key: "reorderQuantity", form: form, prompt: L("None"), hint: L("How many units you usually ask the supplier for."), optional: true, caps: true, number: .plain)
-            }
-            ModalSection(title: L("Finding it")) {
-                FormField(label: L("Barcode"), hint: L("A scan at the counter or in a delivery then finds this product."), optional: true, caps: true) {
-                    HStack(spacing: 8) {
-                        TextField(L("Scan it or type it"), text: $barcode)
-                            .keyboardType(.asciiCapable)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .fieldChrome()
-                        BarcodeScanButton { scan in barcode = String(scan.code.prefix(120)) }
+            FormFlow {
+                FormBlock(question: .stock, title: L("Low stock"), hint: L("While it is on, the product shows as low stock here, at the counter and on Home once this few are left to sell."), systemImage: "bell-ring") {
+                    ToggleRow(title: L("Mark it low on Home and Inventory"),
+                              subtitle: lowStockAlert ? L("Flagged as low at the count below.") : L("Never flagged as low: it only shows once it is out of stock."),
+                              isOn: $lowStockAlert, icon: "bell-ring")
+                    FormGrid {
+                        if lowStockAlert {
+                            PMTextField(L("Low at"), text: $reorderPoint, key: "reorderPoint", form: form, prompt: String(StockRules.defaultLowPoint), hint: pointHint, optional: true, caps: true, strongHint: lowAfter, number: .plain, icon: "bell-ring")
+                        }
+                        PMTextField(L("Usual order"), text: $reorderQuantity, key: "reorderQuantity", form: form, prompt: L("None"), hint: L("How many units you usually ask the supplier for."), optional: true, caps: true, number: .plain, icon: "shopping-cart")
                     }
                 }
-                PMTextField(L("Where it is kept"), text: $storageLocation, prompt: L("e.g. Shelf B, fridge"), optional: true, caps: true)
+                FormBlock(question: .where, title: L("Finding it"), systemImage: "scan-search") {
+                    FormGrid {
+                        FormField(label: L("Barcode"), hint: L("A scan at the counter or in a delivery then finds this product."), optional: true, caps: true, icon: "barcode") {
+                            HStack(spacing: 8) {
+                                TextField(L("Scan it or type it"), text: $barcode)
+                                    .keyboardType(.asciiCapable)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                                    .accessibilityLabel(L("Barcode"))
+                                    .fieldChrome()
+                                BarcodeScanButton { scan in barcode = String(scan.code.prefix(120)) }
+                            }
+                        }
+                        PMTextField(L("Where it is kept"), text: $storageLocation, prompt: L("e.g. Shelf B, fridge"), optional: true, caps: true, icon: "map-pin")
+                    }
+                }
+                ToggleRow(title: L("Keep selling when it runs out"),
+                          subtitle: allowBackorder ? L("The counter sells it at zero; the stock goes negative until the next delivery or count.") : L("The counter stops selling it once none is left."),
+                          isOn: $allowBackorder, icon: "refresh-cw")
             }
-            ToggleRow(title: L("Keep selling when it runs out"),
-                      subtitle: allowBackorder ? L("The counter sells it at zero; the stock goes negative until the next delivery or count.") : L("The counter stops selling it once none is left."),
-                      isOn: $allowBackorder)
         }
         .onAppear {
             guard !started else { return }

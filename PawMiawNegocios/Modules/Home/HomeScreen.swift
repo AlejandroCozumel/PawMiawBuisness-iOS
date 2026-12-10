@@ -281,11 +281,11 @@ private struct HomeContent: View {
                 let date = today.date ?? ""
                 let asked = otherDay ?? date
                 let week = workspace.can(.appointmentsView) && !date.isEmpty
-                    ? HomeWeek(day: asked, today: date, marks: marks, open: $weekOpen, shownWeek: $shownWeek) { otherDay = $0 == date ? nil : $0 }
+                    ? HeaderWeek(day: asked, today: date, marks: marks, open: $weekOpen, shownWeek: $shownWeek, dots: [.visits, .stays], first: WeekDays.shift(date, -366), last: WeekDays.shift(date, 366)) { otherDay = $0 == date ? nil : $0 }
                     : nil
                 Group {
                     if let shownDay, !date.isEmpty, shownDay != date {
-                        HomeDayView(date: shownDay, asked: asked, today: date, model: dayModel, week: week, retry: { Task { await loadDay(shownDay) } },
+                        HomeDayView(date: shownDay, asked: asked, today: date, model: dayModel, week: week, retry: { await loadDay(shownDay) },
                                     onToday: { otherDay = nil },
                                     onNewAppointment: canBook ? { actions.newAppointment(day: shownDay) } : nil)
                     } else {
@@ -311,21 +311,7 @@ private struct HomeContent: View {
 }
 
 /// The week in Home's header, today's and any other day's alike: its button and, once open, the days.
-struct HomeWeek {
-    let day: String
-    let today: String
-    let marks: DayMarks
-    let open: Binding<Bool>
-    let shownWeek: Binding<String?>
-    let choose: (String) -> Void
-
-    @MainActor var button: AnyView { AnyView(WeekButton(open: open, away: day != today)) }
-
-    @MainActor var strip: AnyView? {
-        open.wrappedValue ? AnyView(WeekStrip(day: day, today: today, marks: marks, shownWeek: shownWeek,
-                                               first: WeekDays.shift(today, -366), last: WeekDays.shift(today, 366), choose: choose)) : nil
-    }
-}
+typealias HomeWeek = HeaderWeek
 
 /// "miércoles 4 de noviembre" for the day the server says it is.
 enum HomeHeaderDate {

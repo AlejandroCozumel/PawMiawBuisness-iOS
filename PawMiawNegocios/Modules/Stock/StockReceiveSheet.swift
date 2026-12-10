@@ -240,15 +240,12 @@ struct StockReceiveSheet: View {
     @ViewBuilder
     private var productStep: some View {
         if !received.isEmpty {
-            NoticeCard(tone: .success, icon: "package-check") {
-                Text(received.count == 1 ? L("1 product received in this delivery") : LF("%d products received in this delivery", received.count)).bold()
-                ForEach(received, id: \.key) { entry in
-                    Text(entry.onHand < 0
-                         ? LF("%@: +%@ · %@", entry.name, StockText.count(entry.units), StockText.short(entry.onHand, withCount: false))
-                         : LF("%@: +%@ · %@ on hand", entry.name, StockText.count(entry.units), StockText.count(entry.onHand)))
-                        .foregroundStyle(Theme.inkSoft)
-                }
-            }
+            FormNotice(tone: .good, title: received.count == 1 ? L("1 product received in this delivery") : LF("%d products received in this delivery", received.count),
+                       message: received.map { entry in
+                           entry.onHand < 0
+                               ? LF("%@: +%@ · %@", entry.name, StockText.count(entry.units), StockText.short(entry.onHand, withCount: false))
+                               : LF("%@: +%@ · %@ on hand", entry.name, StockText.count(entry.units), StockText.count(entry.onHand))
+                       }.joined(separator: "\n"), icon: "package-check")
         }
         BarcodeSearchField(prompt: L("Search by name, SKU or barcode — or scan it"),
                              text: Binding(get: { search }, set: { search = $0; unknownCode = nil }),
@@ -260,24 +257,21 @@ struct StockReceiveSheet: View {
         }
         if let unknown = unknownCode {
             let creatable = canCreate && Barcode.looksLikeCode(unknown.code)
-            NoticeCard(tone: .lime, icon: nil) {
-                Text(LF("No product has the code %@.", unknown.code)).bold()
-                Text(canCreate
-                     ? L("Search it by name — and add its barcode in the Catalog so the next scan finds it — or create it.")
-                     : L("Search it by name. Someone who manages the Catalog can add its barcode."))
-                    .foregroundStyle(Theme.inkSoft)
-                if creatable {
-                    PMButton(L("Create the product with this barcode"), systemImage: "plus", variant: .outline) {
-                        creating = StockCreateTarget(barcode: unknown.code, lot: unknown.lot, expiresOn: unknown.expiresOn)
-                    }
-                    .padding(.top, 8)
+            FormNotice(title: LF("No product has the code %@.", unknown.code),
+                       message: canCreate
+                           ? L("Search it by name — and add its barcode in the Catalog so the next scan finds it — or create it.")
+                           : L("Search it by name. Someone who manages the Catalog can add its barcode."),
+                       icon: "scan-barcode")
+            if creatable {
+                PMButton(L("Create the product with this barcode"), systemImage: "plus", variant: .outline) {
+                    creating = StockCreateTarget(barcode: unknown.code, lot: unknown.lot, expiresOn: unknown.expiresOn)
                 }
             }
         }
         if productsFor != productQuery || (products == nil && productsError == nil) {
             LoadingState()
         } else if let productsError, (products ?? []).isEmpty {
-            EmptyState(systemImage: "package-search", title: L("The products could not be loaded."), message: productsError, actionTitle: L("Try again"), action: { Task { await loadProducts() } }, accent: Theme.pink)
+            ErrorState(message: productsError, title: L("The products could not be loaded.")) { await loadProducts() }
         } else if (products ?? []).isEmpty {
             if search.trimmingCharacters(in: .whitespaces).isEmpty {
                 EmptyState(systemImage: "package-plus", title: L("There are no products yet"),
@@ -298,8 +292,9 @@ struct StockReceiveSheet: View {
                 LoadMoreRow(hasMore: hasMoreProducts && productsError == nil, busy: loadingMore) { Task { await loadMoreProducts() } }
             }
             if let productsError {
-                NoticeCard(tone: .problem, message: productsError, actionTitle: L("Try again"), isWorking: loadingMore,
-                           action: { Task { await retryProducts() } })
+                FormNotice(tone: .danger, message: productsError) {
+                    PMButton(L("Try again"), variant: .outline, size: .small, isWorking: loadingMore) { Task { await retryProducts() } }
+                }
             }
             if canCreate {
                 HStack(spacing: 8) {
@@ -473,113 +468,84 @@ struct StockReceiveSheet: View {
         if let product {
             StockProductCard(row: product, after: figures?.onHandAfter, afterLabel: L("after this delivery"), today: today)
             if product.tracked == false {
-                NoticeCard(tone: .info, message: L("The stock of this product is not counted yet. Receiving this delivery starts counting it."), icon: "info")
+                FormNotice(message: L("The stock of this product is not counted yet. Receiving this delivery starts counting it."))
             }
             if product.quantityOnHand < 0 {
-                NoticeCard(tone: .warning, message: product.quantityOnHand == -1
+                FormNotice(tone: .warn, message: product.quantityOnHand == -1
                             ? L("1 more was sold than the system had. A count after this delivery sets it right.")
-                            : LF("%@ more were sold than the system had. A count after this delivery sets it right.", StockText.count(-product.quantityOnHand)), icon: "triangle-alert")
+                            : LF("%@ more were sold than the system had. A count after this delivery sets it right.", StockText.count(-product.quantityOnHand)))
             }
 
-            ModalSection(title: L("What arrived")) {
-                let packs = product.packs.filter { $0.stockUnits > 1 }
-                if !packs.isEmpty {
-                    FormField(label: L("Receive by"), caps: true) {
-                        FlowLayout(spacing: 8) {
-                            FilterChip(title: L("Single units"), isSelected: unitsPerPack == 1) { unitsPerPack = 1 }
-                            ForEach(packs, id: \.catalogItemId) { pack in
-                                FilterChip(title: LF("%@ (×%d)", pack.name, pack.stockUnits), isSelected: unitsPerPack == pack.stockUnits) { unitsPerPack = pack.stockUnits }
+            FormFlow {
+                FormBlock(question: .stock, title: L("What arrived")) {
+                    let packs = product.packs.filter { $0.stockUnits > 1 }
+                    if !packs.isEmpty {
+                        FormField(label: L("Receive by"), caps: true) {
+                            FormChoices(options: [OptionCard(1, title: L("Single units"), icon: "package")]
+                                            + packs.map { OptionCard($0.stockUnits, title: LF("%@ (×%d)", $0.name, $0.stockUnits), icon: "boxes") },
+                                        selection: $unitsPerPack, minimum: 160)
+                        }
+                    }
+                    FormGrid {
+                        PMTextField(byPack ? L("How many packs") : L("Quantity"), text: $quantity, key: "quantity", form: form, prompt: "0", hint: byPack && figures != nil
+                                            ? LF("%@ × %d = %@", packsLabel(units / max(1, unitsPerPack)), unitsPerPack, StockText.units(units))
+                                            : (byPack ? LF("Each pack adds %d units to the stock.", unitsPerPack) : L("Whole units, as they are sold or used.")), caps: true, required: true, strongHint: byPack && figures != nil, number: .large, icon: "package")
+                        VStack(alignment: .leading, spacing: 12) {
+                            FormField(label: costMode == .total ? L("Total cost") : byPack ? L("Cost per pack") : L("Cost per unit"), key: "cost", hint: costHint(product), form: form, optional: true, caps: true, strongHint: costHintIsResult,
+                                      icon: "banknote", suffix: workspace.currency) {
+                                HStack(spacing: 6) {
+                                    Text("$").foregroundStyle(Theme.inkSoft)
+                                    TextField("0.00", text: $costText).keyboardType(.decimalPad).accessibilityLabel(costMode == .total ? L("Total cost") : L("Cost per unit"))
+                                }
+                                .fieldChrome(invalid: form.error("cost") != nil)
+                                .onChange(of: costText) { _, _ in form.clear("cost") }
                             }
+                            FormChoices(options: [OptionCard(CostMode.each, title: byPack ? L("Per pack") : L("Per unit"), icon: nil), OptionCard(CostMode.total, title: L("Whole delivery"), icon: nil)],
+                                        selection: $costMode, minimum: 120)
+                                .accessibilityLabel(L("The cost is"))
                         }
                     }
                 }
-                PMTextField(byPack ? L("How many packs") : L("Quantity"), text: $quantity, key: "quantity", form: form, prompt: "0", hint: byPack && figures != nil
-                                    ? LF("%@ × %d = %@", packsLabel(units / max(1, unitsPerPack)), unitsPerPack, StockText.units(units))
-                                    : (byPack ? LF("Each pack adds %d units to the stock.", unitsPerPack) : L("Whole units, as they are sold or used.")), caps: true, required: true, strongHint: byPack && figures != nil, number: .large)
-                FormField(label: costMode == .total ? L("Total cost") : byPack ? L("Cost per pack") : L("Cost per unit"), key: "cost", hint: costHint(product), form: form, optional: true, caps: true, strongHint: costHintIsResult) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 6) {
-                            Text("$").font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkSoft)
-                            TextField("0.00", text: $costText).keyboardType(.decimalPad)
-                            Text(workspace.currency).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft)
-                        }
-                        .fieldChrome(invalid: form.error("cost") != nil)
-                        .onChange(of: costText) { _, _ in form.clear("cost") }
-                    }
-                }
-                PillPicker(options: [(value: CostMode.each, title: byPack ? L("Per pack") : L("Per unit")), (value: CostMode.total, title: L("Whole delivery"))], selection: $costMode)
-                    .accessibilityLabel(L("The cost is"))
-            }
 
-            ModalSection(title: L("Lot and expiry"), subtitle: L("With a lot or an expiry, the store sells the soonest-expiring stock first and never sells it once expired.")) {
-                if mustHaveLot {
-                    NoticeCard(tone: .info, title: L("Controlled medicine: its lot and its expiry date are required."), message: L("What is dispensed is recorded in the Pharmacy log"), icon: "shield-alert")
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    PMTextField(L("Lot number"), text: $lotCode, key: "lotCode", form: form, prompt: L("As printed on the box"), capitalization: .characters, optional: !mustHaveLot, caps: true, required: mustHaveLot)
-                    if let lot = fromLabel.lot, lot == lotCode { fromLabelHint }
-                }
-                FormField(label: L("Expiry date"), key: "expiresOn", form: form, optional: !mustHaveLot, caps: true, required: mustHaveLot) {
-                    VStack(alignment: .leading, spacing: 6) {
+                FormBlock(question: .when, title: L("Lot and expiry"), hint: L("With a lot or an expiry, the store sells the soonest-expiring stock first and never sells it once expired."), systemImage: "calendar-clock") {
+                    if mustHaveLot {
+                        FormNotice(title: L("Controlled medicine: its lot and its expiry date are required."), message: L("What is dispensed is recorded in the Pharmacy log"), icon: "shield-alert")
+                    }
+                    FormGrid {
+                        PMTextField(L("Lot number"), text: $lotCode, key: "lotCode", form: form, prompt: L("As printed on the box"), hint: fromLabel.lot.map { $0 == lotCode } == true ? L("From the label") : nil,
+                                    capitalization: .characters, optional: !mustHaveLot, caps: true, required: mustHaveLot, icon: "hash")
                         // Empty until chosen ("Choose the date"), even where it is required.
-                        StockDayControl(day: $expiresOn, invalid: form.error("expiresOn") != nil) { form.clear("expiresOn") }
+                        DayField(label: L("Expiry date"), day: $expiresOn, key: "expiresOn", form: form, hint: fromLabel.expiresOn.map { $0 == expiresOn } == true ? L("From the label") : nil,
+                                 optional: !mustHaveLot, clearable: true, showsClear: !mustHaveLot, required: mustHaveLot, icon: "calendar-days")
                             .onChange(of: expiresOn) { _, _ in expiredConfirmed = false }
-                        if let expiry = fromLabel.expiresOn, expiry == expiresOn { fromLabelHint }
-                        if !expiresOn.isEmpty && !mustHaveLot {
-                            HStack {
-                                Spacer()
-                                Button(L("Clear the date")) { expiresOn = ""; expiredConfirmed = false }
-                                    .font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.blue)
-                            }
-                        }
                     }
-                }
-                if let days = expiresIn, days < 0 {
-                    NoticeCard(tone: .problem, icon: "triangle-alert") {
-                        Text(LF("This date has already passed (%@).", StockText.day(expiresOn))).bold()
-                        Text(L("Expired stock is counted but never sold: it waits to be written off or sent back.")).foregroundStyle(Theme.inkSoft)
+                    if let days = expiresIn, days < 0 {
+                        FormNotice(tone: .danger, title: LF("This date has already passed (%@).", StockText.day(expiresOn)),
+                                   message: L("Expired stock is counted but never sold: it waits to be written off or sent back."))
                         // The web's checkbox row.
-                        Button { expiredConfirmed.toggle() } label: {
-                            HStack(spacing: 12) {
-                                Tick(on: expiredConfirmed, invalid: form.error("expiresOn") != nil)
-                                Text(L("It arrived expired — receive it anyway")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                                Spacer(minLength: 0)
-                            }
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(expiredConfirmed ? .isSelected : [])
-                        .padding(.top, 8)
-                        .onChange(of: expiredConfirmed) { _, _ in form.clear("expiresOn") }
+                        FormChoice(title: L("It arrived expired — receive it anyway"), icon: "triangle-alert", hue: .peach, selected: expiredConfirmed, multiple: true,
+                                   invalid: form.error("expiresOn") != nil) { expiredConfirmed.toggle() }
+                            .onChange(of: expiredConfirmed) { _, _ in form.clear("expiresOn") }
+                    } else if let days = expiresIn, days <= StockRules.expiringDays {
+                        FormNotice(tone: .warn, message: days == 0 ? L("It expires today: it can be sold only today.") : days == 1 ? L("It expires tomorrow.") : LF("It expires in %d days: it will show as expiring soon.", days), icon: "calendar-clock")
+                    } else if expiresOn.isEmpty && !mustHaveLot && StockRules.isMedicine(product) {
+                        FormNotice(message: L("Medicines should carry their expiry date: without it the store cannot stop selling them once expired."))
                     }
-                } else if let days = expiresIn, days <= StockRules.expiringDays {
-                    NoticeCard(tone: .warning, message: days == 0 ? L("It expires today: it can be sold only today.") : days == 1 ? L("It expires tomorrow.") : LF("It expires in %d days: it will show as expiring soon.", days), icon: "calendar-clock")
-                } else if expiresOn.isEmpty && !mustHaveLot && StockRules.isMedicine(product) {
-                    Text(L("Medicines should carry their expiry date: without it the store cannot stop selling them once expired."))
-                        .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                    let sameLot = StockRules.lotsWithCode(product.lots, lotCode)
+                    if !sameLot.isEmpty {
+                        FormNotice(message: LF("Lot %@ is already on the shelf (%@ left). This delivery is kept as its own entry under the same number.", lotCode.trimmingCharacters(in: .whitespaces), StockText.count(sameLot.reduce(0) { $0 + $1.quantityOnHand })))
+                    }
                 }
-                let sameLot = StockRules.lotsWithCode(product.lots, lotCode)
-                if !sameLot.isEmpty {
-                    NoticeCard(tone: .info, message: LF("Lot %@ is already on the shelf (%@ left). This delivery is kept as its own entry under the same number.", lotCode.trimmingCharacters(in: .whitespaces), StockText.count(sameLot.reduce(0) { $0 + $1.quantityOnHand })), icon: "info")
+
+                FormBlock(question: .who, title: L("Who delivered it"), hint: L("Kept with the movement, so the history says where each delivery came from."), systemImage: "truck") {
+                    FormGrid {
+                        PMTextField(L("Supplier"), text: $supplier, optional: true, caps: true, icon: "truck")
+                        PMTextField(L("Supplier invoice"), text: $invoiceRef, prompt: L("Its number or folio"), optional: true, caps: true, icon: "receipt-text")
+                    }
+                    PMTextField(L("Note"), text: $note, key: "note", form: form, prompt: L("Anything worth remembering about this delivery"), optional: true, multiline: true, caps: true, lines: 2...8, icon: "notebook-pen")
                 }
             }
-
-            ModalSection(title: L("Who delivered it"), subtitle: L("Kept with the movement, so the history says where each delivery came from.")) {
-                PMTextField(L("Supplier"), text: $supplier, optional: true, caps: true)
-                PMTextField(L("Supplier invoice"), text: $invoiceRef, prompt: L("Its number or folio"), optional: true, caps: true)
-                PMTextField(L("Note"), text: $note, key: "note", form: form, prompt: L("Anything worth remembering about this delivery"), optional: true, multiline: true, caps: true, lines: 2...8)
-            }
         }
-    }
-
-    /// Says a value came from the scanned label, so it is checked against the box rather than trusted blindly.
-    private var fromLabelHint: some View {
-        HStack(spacing: 4) {
-            Glyph("scan-line", size: 14).foregroundStyle(Theme.blue)
-            Text(L("From the label"))
-        }
-        .font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft)
     }
 
     /// The cost's line says a result (per unit · in all) rather than help.
@@ -622,8 +588,7 @@ struct StockReceiveSheet: View {
                 if let supplier = supplier.nonEmpty { Chip(text: supplier, tone: .muted) }
             }
             if let saveError {
-                NoticeCard(tone: .problem, icon: saveError.connection ? "wifi-off" : "triangle-alert") {
-                    Text(saveError.message).bold()
+                FormNotice(tone: .danger, title: saveError.message, icon: saveError.connection ? "wifi-off" : "triangle-alert") {
                     if saveError.gone {
                         PMButton(L("Choose another product"), variant: .link, size: .modal) {
                             self.saveError = nil; self.fixed = false; self.product = nil; self.step = .product
@@ -672,14 +637,10 @@ struct StockReceiveSheet: View {
                 }
             }
             if product.tracked == false {
-                NoticeCard(tone: .info, message: L("From now on, the stock of this product is counted."), icon: "info")
+                FormNotice(message: L("From now on, the stock of this product is counted."))
             }
             if severalLocations {
-                HStack(alignment: .top, spacing: 8) {
-                    Glyph("map-pin", size: 14).padding(.top, 1)
-                    Text(L("Stock is counted for the whole business, not for each location."))
-                }
-                .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                FormNotice(message: L("Stock is counted for the whole business, not for each location."), icon: "map-pin")
             }
         }
     }

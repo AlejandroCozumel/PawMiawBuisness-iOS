@@ -109,63 +109,91 @@ struct StaysBookingSheet: View {
 
     @ViewBuilder
     private var whenStep: some View {
-        Segmented(options: [.init("boarding", L("Boarding"), icon: "moon"), .init("daycare", L("Daycare"), icon: "sun")], selection: $kind, label: L("Kind"))
-        ModalSection(title: L("When")) {
-            // A new stay starts today or later (the server says the same).
-            DayField(label: kind == "daycare" ? L("Day") : L("Check-in"), day: $checkInDay, min: StaysDay.today(), key: "dates", form: form)
-            if kind != "daycare" {
-                DayField(label: L("Check-out"), day: $checkOutDay, min: StaysDay.add(checkInDay, 1))
-                if datesReady { Text(StaysWords.units(kind, nights)).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft) }
+        FormFlow {
+            FormBlock(question: .what, title: L("What"), hint: L("Nights, or just the day."), systemImage: "paw-print") {
+                FormChoices(options: [OptionCard("boarding", title: L("Boarding"), description: L("Sleeps here"), icon: "moon", hue: .periwinkle),
+                                      OptionCard("daycare", title: L("Daycare"), description: L("Goes home the same day"), icon: "sun", hue: .butter)],
+                            selection: $kind)
             }
-            TimeField(label: L("Arrival time"), value: $checkInTime)
-            TimeField(label: L("Pickup time"), value: $checkOutTime)
+            FormBlock(question: .when, title: L("When"), hint: L("Days and times.")) {
+                // A new stay starts today or later (the server says the same).
+                DateRangeField(start: $checkInDay, end: $checkOutDay, startLabel: kind == "daycare" ? L("Day") : L("Check-in"), endLabel: L("Check-out"),
+                               lengthLabel: { StaysWords.units(kind, $0) }, single: kind == "daycare", min: StaysDay.today(), key: "dates", form: form)
+                FormGrid {
+                    TimeField(label: L("Arrival time"), value: $checkInTime, icon: "log-in")
+                    TimeField(label: L("Pickup time"), value: $checkOutTime, icon: "log-out")
+                }
+            }
+            FormBlock(question: .where, title: L("Room"), hint: units.isEmpty ? L("Add rooms in the Rooms tab to assign them here.") : L("Only rooms that fit can be chosen."),
+                      systemImage: "door-open") {
+                // A room that doesn't fit says why and can't be chosen.
+                FormChoices(options: [OptionCard<String?>(nil, title: L("Decide later"), description: L("Book now, assign a room before arrival"), icon: "clock-3", hue: .grey)]
+                                + roomOptions.map { option in
+                                    OptionCard<String?>(option.unit.id, title: option.unit.name,
+                                                        description: option.available ? option.detail : StaysWords.unitKind(option.unit.kind),
+                                                        icon: Self.unitIcon(option.unit.unitKind), unavailableReason: option.available ? nil : option.detail,
+                                                        hue: Self.unitHue(option.unit.unitKind))
+                                },
+                            selection: $unitId)
+            }
         }
-        ModalSection(title: L("Room"), subtitle: units.isEmpty ? L("Add rooms in the Rooms tab to assign them here.") : nil) {
-            // A room that doesn't fit says why and stays unchosen.
-            ChoiceCards(options: [(value: Optional<String>.none, title: L("Decide later"), subtitle: Optional(L("Book now, assign a room before arrival")))]
-                        + roomOptions.map { (value: Optional($0.unit.id), title: $0.unit.name, subtitle: Optional($0.detail)) },
-                        selection: Binding(get: { unitId }, set: { id in
-                            if let id, let option = roomOptions.first(where: { $0.unit.id == id }), !option.available { Toast.error(option.detail) } else { unitId = id }
-                        }))
+    }
+
+    /// A room kind's look (web `UNIT_LOOK`).
+    private static func unitIcon(_ kind: String) -> String {
+        switch kind {
+        case "suite": "crown"
+        case "condo": "cat"
+        case "run": "fence"
+        case "playroom": "blocks"
+        default: "house"
+        }
+    }
+
+    private static func unitHue(_ kind: String) -> Hue {
+        switch kind {
+        case "suite": .lavender
+        case "condo": .peach
+        case "run": .mint
+        case "playroom": .butter
+        default: .sky
         }
     }
 
     @ViewBuilder
     private var confirmStep: some View {
         let zeroTyped = rate != nil && (rate ?? 0) <= 0
-        ModalSection(title: L("Price")) {
-            MoneyField(label: kind == "daycare" ? L("Price per pet per day") : L("Price per pet per night"), cents: Binding(get: { rate }, set: { rate = $0; rateTouched = true }), key: "rate", form: form)
-                .id("rate-\(unitId ?? "none")-\(kind)")
-            // The total, the same height as the price.
-            HStack {
-                Text(StaysWords.units(kind, nights) + (petCount > 1 ? " × " + LF("%d pets", petCount) : "")).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft)
-                Spacer()
-                Text(rate == nil || zeroTyped ? L("No price yet") : Money.format(nights * (rate ?? 0) * petCount, currency: currency)).font(.brandHeading(18)).foregroundStyle(Theme.inkStrong)
-            }
-            .padding(.horizontal, 16)
-            .frame(height: 44)
-            .background(Theme.wash(Theme.butter, 40), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            if zeroTyped {
-                Text(L("A price is more than $0. To not charge it, leave it empty and give it as a courtesy when charging.")).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.destructive)
-            } else if rate == nil {
-                // Booking only holds the room: the bill at check-out is where it gets its price, or goes as a courtesy.
-                HStack(alignment: .top, spacing: 8) {
-                    Glyph("tag", size: 14).padding(.top, 1)
-                    Text(L("No price yet: when charging the check-out, you put one or give it as a courtesy."))
+        FormFlow {
+            FormBlock(question: .price, title: L("Price"), systemImage: "tag") {
+                FormGrid {
+                    MoneyField(label: kind == "daycare" ? L("Price per pet per day") : L("Price per pet per night"), cents: Binding(get: { rate }, set: { rate = $0; rateTouched = true }), key: "rate", form: form)
+                        .id("rate-\(unitId ?? "none")-\(kind)")
+                    // The total, as tall as the price beside it.
+                    HStack {
+                        Text(StaysWords.units(kind, nights) + (petCount > 1 ? " × " + LF("%d pets", petCount) : "")).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkStrong)
+                        Spacer()
+                        Text(rate == nil || zeroTyped ? L("No price yet") : Money.format(nights * (rate ?? 0) * petCount, currency: currency)).font(.brandHeading(20)).foregroundStyle(Theme.inkStrong)
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 68)
+                    .background(Theme.wash(FormQuestion.price.hue.color, 20), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
                 }
-                .font(Theme.text(12)).foregroundStyle(Theme.inkStrong)
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.wash(Theme.mango, 16), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+                if zeroTyped {
+                    Text(L("A price is more than $0. To not charge it, leave it empty and give it as a courtesy when charging.")).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.destructive)
+                } else if rate == nil {
+                    // Booking only holds the room: the bill at check-out is where it gets its price, or goes as a courtesy.
+                    FormNotice(tone: .warn, message: L("No price yet: when charging the check-out, you put one or give it as a courtesy."), icon: "tag")
+                }
             }
-        }
-        ModalSection(title: L("How to save it")) {
-            ChoiceCards(options: [(value: false, title: L("Book now"), subtitle: Optional(L("Confirmed, and the room is held."))),
-                                  (value: true, title: L("Hold as a request"), subtitle: Optional(L("Keeps the room, confirm it later")))], selection: $asRequest)
-        }
-        ModalSection(title: L("Notes")) {
-            PMTextField(L("What the owner asked for"), text: $ownerInstructions, prompt: L("e.g. Afraid of thunder, no chicken treats"), multiline: true)
-            PMTextField(L("Note for the team"), text: $internalNotes, prompt: L("Only your team sees this"), multiline: true)
+            FormBlock(question: .save, title: L("How to save it")) {
+                FormChoices(options: [OptionCard(false, title: L("Book now"), description: L("Confirmed, and the room is held."), icon: "check", hue: .mint),
+                                      OptionCard(true, title: L("Hold as a request"), description: L("Keeps the room, confirm it later"), icon: "clock-3", hue: .peach)],
+                            selection: $asRequest)
+            }
+            FormBlock(question: .notes, title: L("Notes")) {
+                PMTextField(L("What the owner asked for"), text: $ownerInstructions, prompt: L("e.g. Afraid of thunder, no chicken treats"), multiline: true, icon: "paw-print")
+                PMTextField(L("Note for the team"), text: $internalNotes, prompt: L("Only your team sees this"), multiline: true, icon: "notebook-pen")
+            }
         }
     }
 

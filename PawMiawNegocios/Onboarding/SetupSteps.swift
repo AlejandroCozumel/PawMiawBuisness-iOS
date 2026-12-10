@@ -76,7 +76,7 @@ struct OnboardLocationStep: View {
             }
             .padding(12)
             .background(Theme.wash(Theme.surfaceMuted, 40), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(form.error("hours") != nil ? Theme.coral : Theme.borderSoft, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(form.error("hours") != nil ? Theme.coral : Theme.borderSoft, lineWidth: Theme.borderWidth))
             .id("hours")
             Text(L("Days you close (holidays, vacations) are added later in Availability.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
         }
@@ -149,7 +149,7 @@ struct OnboardWorkStep: View {
             OnboardCountStepper(value: $model.capacity, label: L("How many pets do you take at once?"))
         }
         .padding(12)
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     // MARK: Rooms (web setup/rooms-setup.tsx)
@@ -205,7 +205,7 @@ struct OnboardWorkStep: View {
             }
         }
         .padding(12)
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4])))
     }
 
     private static func roomWords(_ category: String) -> (placeholder: String, add: String) {

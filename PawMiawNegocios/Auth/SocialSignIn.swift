@@ -161,7 +161,7 @@ struct AuthSocialButtons: View {
             .frame(maxWidth: .infinity)
             .frame(height: 48)
             .background(fill, in: shape)
-            .overlay(shape.strokeBorder(edge, lineWidth: 1.5))
+            .overlay(shape.strokeBorder(edge, lineWidth: Theme.borderWidth))
             .contentShape(shape)
         }
         .buttonStyle(.plain)

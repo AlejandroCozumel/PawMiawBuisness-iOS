@@ -64,8 +64,8 @@ private struct SvcGroupsPage: View {
                             }
                         }
                     }
-                } else if failed != nil {
-                    SvcLoadError(message: L("The sessions couldn’t be loaded.")) { await load() }
+                } else if let failed {
+                    ErrorState(message: failed, title: L("The sessions couldn’t be loaded.")) { await load() }
                 } else {
                     LoadingState()
                 }
@@ -250,13 +250,12 @@ struct SvcTodaySessionCard: View {
         Group {
             if let session {
                 card(session)
-            } else if failed != nil {
-                SvcLoadError(message: L("This session couldn’t be loaded.")) { await load() }
+            } else if let failed {
+                ErrorState(message: failed, title: L("This session couldn’t be loaded.")) { await load() }
             } else {
                 ProgressView()
                     .frame(maxWidth: .infinity, minHeight: 192)
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                    .cardSurface(elevated: false)
             }
         }
         .task { await load() }
@@ -373,7 +372,7 @@ struct SvcGroupSessionsPointer: View {
                     }
                     .padding(14)
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.blue, 45, with: Theme.borderSoft), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.blue, 45, with: Theme.borderSoft), style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4])))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -406,6 +405,7 @@ struct SvcSessionMoveButtons: View {
     let canRun: Bool
     let reload: () async -> Void
 
+    @State private var quickAction: QuickConfirmation?
     @State private var working = false
     @State private var reporting = false
 
@@ -436,6 +436,7 @@ struct SvcSessionMoveButtons: View {
                     }
                 }
             }
+            .quickConfirmation($quickAction)
             .sheet(isPresented: $reporting) {
                 SvcGroupReportSheet(session: session) { Task { await reload() } }
             }
@@ -443,6 +444,15 @@ struct SvcSessionMoveButtons: View {
     }
 
     private func run(_ action: String, everyone: Bool = false) {
+        let title = action == "finish" ? L("Finish for everyone") : everyone
+            ? (session.isPickup ? L("All picked up: start") : L("Everyone came: start"))
+            : LF("Start with those here (%d)", session.arrived)
+        quickAction = QuickConfirmation(title: title, message: session.serviceLabel, icon: action == "finish" ? "badge-check" : "play") {
+            perform(action, everyone: everyone)
+        }
+    }
+
+    private func perform(_ action: String, everyone: Bool) {
         working = true
         Task {
             defer { working = false }

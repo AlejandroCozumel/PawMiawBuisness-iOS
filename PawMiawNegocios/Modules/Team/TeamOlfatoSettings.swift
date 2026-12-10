@@ -168,7 +168,7 @@ struct TeamOlfatoSummarySection: View {
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
             // The one choice; it waits for the confirmation. Turning it off is always possible.
             ToggleRow(
                 title: L("Olfato AI on pet charts"),
@@ -195,7 +195,7 @@ struct TeamOlfatoSummarySection: View {
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
         }
     }
 
@@ -338,7 +338,7 @@ struct TeamOlfatoTeamUseSection: View {
                             .font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
                             .padding(.leading, 12).frame(minHeight: 36)
                             .background(Theme.surface, in: Capsule())
-                            .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1))
+                            .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(L("Show every pet"))
@@ -363,27 +363,21 @@ struct TeamOlfatoTeamUseSection: View {
     private var dates: some View {
         FormField(label: L("Dates")) {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 10) {
-                    dateField(L("From"), value: model.from) { model.from = $0; if let to = model.to, let from = $0, to < from { model.to = from }; reload() }
-                    dateField(L("To"), value: model.to) { model.to = $0; if let from = model.from, let to = $0, to < from { model.from = to }; reload() }
+                FormGrid(minimum: 150) {
+                    OptionalDateField(label: L("From"), date: Binding(get: { model.from }, set: { value in
+                        model.from = value
+                        if let to = model.to, let from = value, to < from { model.to = from }
+                        reload()
+                    }), placeholder: L("Choose a day"), zone: .current, max: Date(), icon: "calendar-days")
+                    OptionalDateField(label: L("To"), date: Binding(get: { model.to }, set: { value in
+                        model.to = value
+                        if let from = model.from, let to = value, to < from { model.from = to }
+                        reload()
+                    }), placeholder: L("Choose a day"), zone: .current, max: Date(), icon: "calendar-days")
                 }
                 if model.from != nil || model.to != nil {
                     PMButton(L("Clear the dates"), systemImage: "x", variant: .outline, size: .compact) { model.from = nil; model.to = nil; reload() }
                 }
-            }
-        }
-    }
-
-    private func dateField(_ label: String, value: Date?, set: @escaping (Date?) -> Void) -> some View {
-        HStack(spacing: 6) {
-            Text(label).font(Theme.text(13, weight: .bold)).foregroundStyle(Theme.inkSoft)
-            if let value {
-                DatePicker(label, selection: Binding(get: { value }, set: { set($0) }), in: ...Date(), displayedComponents: .date)
-                    .labelsHidden()
-                    .environment(\.locale, .app)
-            } else {
-                Button { set(Date()) } label: { PillField(text: L("Choose a day"), icon: "calendar-days", placeholder: true) }
-                    .buttonStyle(.plain)
             }
         }
     }
@@ -413,7 +407,7 @@ struct TeamOlfatoTeamUseSection: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
         }
     }
 
@@ -497,7 +491,7 @@ private struct TeamOlfatoTeamList: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 32)
             .frame(maxWidth: .infinity)
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4])))
         } else if pager.items.isEmpty {
             EmptyState(systemImage: "message-circle-question",
                        title: filtered ? L("No questions match these filters.") : L("No questions to Olfato AI yet."),

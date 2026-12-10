@@ -602,25 +602,14 @@ struct RecordDetailScreen: View {
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 2)
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                 }
                 RowDivider()
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
-                        if access.viewClients {
-                            Button { pushed = .client(record.providerClientId) } label: {
-                                Text(record.clientText).font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                            }
-                            .buttonStyle(.plain)
-                        } else {
-                            Text(record.clientText).font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                        }
-                        Spacer(minLength: 4)
-                        TagChip(text: record.onPawMiaw ? L("Linked household") : L("Clinic-only"), icon: record.onPawMiaw ? "link-2" : "building-2", linked: record.onPawMiaw)
-                    }
-                    if let phone = record.clientPhone?.nonEmpty {
-                        PhoneLink(phone: phone)
-                    }
+                    DetailContact(name: record.clientText, phone: record.clientPhone,
+                                  route: access.viewClients ? .client(record.providerClientId) : nil)
+                    TagChip(text: record.onPawMiaw ? L("Linked household") : L("Clinic-only"),
+                            icon: record.onPawMiaw ? "link-2" : "building-2", linked: record.onPawMiaw)
                     if let email = record.clientEmail?.nonEmpty, let url = URL(string: "mailto:\(email)") {
                         Link(destination: url) {
                             HStack(spacing: 8) {
@@ -718,7 +707,7 @@ struct RecordsNoteBlock: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.wash(tone, 7), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 }
 

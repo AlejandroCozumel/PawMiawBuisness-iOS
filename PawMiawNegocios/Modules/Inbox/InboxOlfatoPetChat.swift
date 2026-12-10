@@ -262,7 +262,12 @@ private struct InboxOlfatoPetChatList: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
                     Image("OlfatoFace").resizable().scaledToFit().frame(width: 32, height: 32).accessibilityHidden(true)
-                    Text(L("Only you can read your chats, for 90 days.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(LF("Earlier chats about %@", pet.name))
+                            .font(.brandHeading(17, relativeTo: .headline))
+                            .foregroundStyle(Theme.inkStrong)
+                        Text(L("Only you can read your chats, for 90 days.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                    }
                 }
                 if canStart {
                     PMButton(LF("New chat about %@", pet.name), systemImage: "message-square-plus", fullWidth: true) {

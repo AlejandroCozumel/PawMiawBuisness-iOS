@@ -135,7 +135,7 @@ private struct PlacesRelocatePage: View {
         .padding(6)
         .padding(.leading, 10)
         .background(Theme.surface, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
         .cardShadow()
     }
 
@@ -187,7 +187,7 @@ private struct PlacesRelocatePage: View {
             }
         }
         .overlay {
-            if on { RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.blue, lineWidth: 1) }
+            if on { RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.blue, lineWidth: Theme.borderWidth) }
         }
     }
 
@@ -266,34 +266,16 @@ private struct PlacesMoveSheet: View {
             if targets.isEmpty {
                 Text(L("There is no open location to move them to.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
             }
-            ForEach(targets) { place in
-                let on = place.id == target
-                Button { target = place.id } label: {
-                    HStack(spacing: 12) {
-                        PlacesLocationThumb(photoUrl: place.photoUrl, isPrimary: place.isPrimary, size: 48)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(place.name).font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                            HStack(spacing: 4) {
-                                Glyph("map-pin", size: 12)
-                                Text(place.address?.nonEmpty ?? L("No address yet")).lineLimit(1)
-                            }
-                            .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-                            if visits.count == 1, let first = visits.first, let there = place.timezone, there != zoneOf(first.locationId) {
-                                Text(LF("There: %@", PlacesWhen.text(first.startsAt, zone: there))).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                            }
-                        }
-                        Spacer(minLength: 0)
-                        if on { Glyph("check", size: 20).foregroundStyle(Theme.blue) }
-                    }
-                    .padding(12)
-                    .background(on ? AnyShapeStyle(Theme.wash(Theme.blue, 8)) : AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(on ? Theme.blue : Theme.borderSoft, lineWidth: 2))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(running)
-                .accessibilityAddTraits(on ? .isSelected : [])
-            }
+            FormChoices(options: targets.map { place in
+                OptionCard(place.id, title: place.name, description: place.address?.nonEmpty ?? L("No address yet"), icon: "map-pin",
+                           badge: place.isPrimary ? L("Main") : nil, hue: .mint,
+                           footer: visits.count == 1 ? visits.first.flatMap { first in
+                               place.timezone.flatMap { there in there != zoneOf(first.locationId) ? LF("There: %@", PlacesWhen.text(first.startsAt, zone: there)) : nil }
+                           } : nil,
+                           // Web `LocationThumb`: the location's photo is its mark.
+                           photoURL: place.photoUrl)
+            }, selection: $target, stacked: true)
+            .disabled(running)
         }
     }
 
@@ -321,7 +303,7 @@ private struct PlacesMoveSheet: View {
                 }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
             }
             if overridable {
                 Text(L("Moved anyway, each visit is marked as double-booked or outside opening hours.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
@@ -408,7 +390,10 @@ private struct PlacesCancelRelocationSheet: View {
             primaryIcon: "triangle-alert",
             onPrimary: confirm
         ) {
-            PMTextField(L("Message to the family"), text: $reason, prompt: L("e.g. We moved to our Polanco location — call us to book again."), optional: true, multiline: true)
+            FormFlow {
+                PMTextField(L("Message to the family"), text: $reason, prompt: L("e.g. We moved to our Polanco location — call us to book again."), optional: true, multiline: true,
+                            icon: "message-circle")
+            }
         }
         .presentationDetents([.medium, .large])
     }

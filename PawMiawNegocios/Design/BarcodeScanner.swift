@@ -113,11 +113,13 @@ struct BarcodeField: View {
     var capitalization: TextInputAutocapitalization = .never
     /// The longest code the field keeps (the server's limit).
     var maxLength: Int = 120
+    /// The tile's mark: the barcode, or `hash` for a SKU or an internal code.
+    var icon: String? = "barcode"
     /// What the camera read, once it is in the field (a twin check, "also use it as the barcode").
     var onScan: (BarcodeScan) -> Void = { _ in }
 
     var body: some View {
-        FormField(label: label, key: key, hint: hint, form: form, optional: optional) {
+        FormField(label: label, key: key, hint: hint, form: form, optional: optional, icon: icon) {
             HStack(spacing: 8) {
                 TextField(prompt ?? "", text: $text)
                     .keyboardType(.asciiCapable)

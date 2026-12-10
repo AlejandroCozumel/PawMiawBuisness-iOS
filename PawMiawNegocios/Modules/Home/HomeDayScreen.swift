@@ -61,7 +61,7 @@ struct HomeDayView: View {
     let today: String
     @ObservedObject var model: HomeDayModel
     var week: HomeWeek? = nil
-    let retry: () -> Void
+    let retry: () async -> Void
     /// Back to today: the week may be put away.
     let onToday: () -> Void
     /// Booked from another day's Home: that day. Nil when this person can't book.
@@ -83,9 +83,8 @@ struct HomeDayView: View {
             } else {
                 header([])
                 Group {
-                    if model.error != nil {
-                        EmptyState(systemImage: "triangle-alert", title: L("This day couldn’t be loaded"), message: L("Check the connection and try again."),
-                                   actionTitle: L("Try again"), action: retry, accent: Theme.mango, panel: true)
+                    if let error = model.error {
+                        ErrorState(message: error, title: L("This day couldn’t be loaded"), retry: retry)
                     } else {
                         LoadingState()
                     }
@@ -205,10 +204,11 @@ struct HomeDayView: View {
     private func visitCard(_ visits: [HomeDayVisit]) -> some View {
         let shown = visits.filter(matches)
         let active = shown.filter { !HomeDayRow.missed($0) || filter == .missed }
-        let dropped = filter == .all ? visits.filter(HomeDayRow.missed) : []
+        let dropped = filter == .all ? visits.filter { HomeDayRow.missed($0) } : []
         return SectionCard(
             title: ahead ? L("Get ready") : L("How it went"),
-            subtitle: ahead ? L("What each visit still needs before they come.") : L("What was done, and what is still open.")
+            subtitle: ahead ? L("What each visit still needs before they come.") : L("What was done, and what is still open."),
+            accent: ahead ? Theme.lavender : Theme.butter
         ) {
             if filter != .all {
                 Button { filter = .all } label: { Chip(text: L("See everything"), tone: .muted, icon: "x") }
@@ -378,9 +378,9 @@ private struct HomeDayRow: View {
                     PetAvatar(name: visit.pet?.name, species: visit.pet?.species, photoURL: visit.pet?.photoUrl, size: 40)
                 } words: {
                     (Text(visit.pet?.name ?? "—").font(Theme.text(16, weight: .bold)).foregroundColor(Theme.inkStrong)
-                     + Text(" · " + (visit.serviceLabel ?? "")).font(Theme.text(16)).foregroundColor(Theme.inkSoft))
+                     + Text(" · " + (visit.serviceLabel ?? "")).font(Theme.text(16)).foregroundColor(Theme.inkMuted))
                         .lineLimit(1)
-                    Text(people).font(Theme.text(12.8)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                    Text(people).font(Theme.text(12.8)).foregroundStyle(Theme.inkMuted).lineLimit(1)
                 } facts: {
                     let shown = chips
                     if !shown.isEmpty {

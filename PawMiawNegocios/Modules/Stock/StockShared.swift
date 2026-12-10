@@ -370,7 +370,7 @@ struct StockProductCard: View {
         }
         .padding(12)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 2))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 }
 
@@ -382,47 +382,6 @@ struct StockMetaLine: View {
         if !text.isEmpty {
             Text(text).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).fixedSize(horizontal: false, vertical: true)
         }
-    }
-}
-
-/// A day typed in those modals (web `DatePickerField`, 48 tall, the calendar at the right): empty
-/// until chosen. The kit's DayField carries the sentence-case label; this one sits in a `FormField(caps: true)`.
-struct StockDayControl: View {
-    @Binding var day: String
-    var invalid: Bool = false
-    var placeholder: String = L("Choose the date")
-    var onChange: () -> Void = {}
-
-    private static let utc = TimeZone(identifier: "UTC")!
-
-    var body: some View {
-        HStack(spacing: 12) {
-            if day.isEmpty {
-                Button {
-                    day = StockRules.today
-                    onChange()
-                } label: {
-                    HStack {
-                        Text(placeholder).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                        Spacer(minLength: 0)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            } else {
-                DatePicker("", selection: Binding(get: { DateText.dayFormatter(Self.utc).date(from: day) ?? Date() }, set: {
-                    day = DateText.dayFormatter(Self.utc).string(from: $0)
-                    onChange()
-                }), displayedComponents: .date)
-                    .labelsHidden()
-                    .tint(Theme.blue)
-                    .environment(\.timeZone, Self.utc)
-                    .environment(\.locale, .app)
-                Spacer(minLength: 0)
-            }
-            Glyph("calendar-days", size: 16).foregroundStyle(Theme.inkSoft)
-        }
-        .fieldChrome(invalid: invalid)
     }
 }
 

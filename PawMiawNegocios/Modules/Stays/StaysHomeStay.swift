@@ -278,21 +278,23 @@ struct StaysHomeStayView: View {
         return SectionCard(home.mode == "overnight" ? L("Nights and visits") : L("Visits"),
                            subtitle: (home.visits ?? []).isEmpty ? L("No visits planned.") : nil) {
             if !past.isEmpty || !shown.isEmpty {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 0) {
                     if !past.isEmpty {
                         Button(showPast ? L("Hide past days") : LP(past.count, "Show %d past day", "Show %d past days")) { showPast.toggle() }
                             .font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.blue).buttonStyle(.plain)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                        if !shown.isEmpty { RowDivider() }
                     }
-                    ForEach(shown, id: \.day) { group in
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(((group.day == today ? L("Today") + " · " : "") + StaysDay.format(group.day, "EEEEdMMM")).uppercased())
-                                .font(.brandText(12, weight: .bold)).tracking(12 * 0.12)
-                                .foregroundStyle(group.day == today ? Theme.blue : Theme.inkSoft)
-                            ForEach(group.visits) { visit in visitRow(visit) }
+                    ForEach(Array(shown.enumerated()), id: \.element.day) { groupIndex, group in
+                        if groupIndex > 0 { RowDivider() }
+                        DayBand(title: (group.day == today ? L("Today") + " · " : "") + StaysDay.format(group.day, "EEEEdMMM"), style: .caps)
+                        ForEach(Array(group.visits.enumerated()), id: \.element.id) { index, visit in
+                            if index > 0 { RowDivider() }
+                            visitRow(visit)
                         }
                     }
                 }
-                .padding(16)
             }
         }
     }
@@ -314,10 +316,8 @@ struct StaysHomeStayView: View {
                 Spacer(minLength: 0)
                 Glyph("chevron-right", size: 16).foregroundStyle(Theme.inkSoft)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
             .opacity(visit.status == "cancelled" ? 0.6 : 1)
             .contentShape(Rectangle())
         }
@@ -395,35 +395,27 @@ struct StaysHomeStayView: View {
     }
 
     private var familySection: some View {
-        Card(spacing: 0) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 16, alignment: .top)], alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(L("Family")).font(.brandHeading(16.8)).foregroundStyle(Theme.inkStrong)
-                    if let clientId = stay.providerClientId {
-                        Button { pushed = .client(clientId) } label: {
-                            HStack(spacing: 4) {
-                                Text(stay.clientName ?? "").font(Theme.text(16, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                                Glyph("chevron-right", size: 16).foregroundStyle(Theme.inkSoft)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                    } else {
-                        Text(stay.clientName ?? "").font(Theme.text(16, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                    }
-                    if let phone = stay.clientPhone?.nonEmpty { PhoneLink(phone: phone) }
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(L("Times")).font(.brandHeading(16.8)).foregroundStyle(Theme.inkStrong)
-                    Text("\(L("They leave")) \(StaysDay.short(stay.checkInDay)) · \(StaysDay.clock(stay.checkInTime))").font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
-                    Text("\(L("They come back")) \(StaysDay.short(stay.checkOutDay)) · \(StaysDay.clock(stay.checkOutTime))").font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
+        VStack(spacing: 20) {
+            SectionCard(L("Family"), icon: "user-round") {
+                DetailContact(name: stay.clientName, phone: stay.clientPhone,
+                              route: stay.providerClientId.map(ProviderRoute.client))
+                    .padding(16)
+            }
+            SectionCard(L("Times"), icon: "clock-3") {
+                VStack(alignment: .leading, spacing: 10) {
+                    FactRow(label: L("They leave"), value: "\(StaysDay.short(stay.checkInDay)) · \(StaysDay.clock(stay.checkInTime))")
+                    RowDivider()
+                    FactRow(label: L("They come back"), value: "\(StaysDay.short(stay.checkOutDay)) · \(StaysDay.clock(stay.checkOutTime))")
                     if home.mode == "overnight" {
-                        Text(LF("Nights %@ – %@", StaysDay.clock(home.plan?.overnightStart), StaysDay.clock(home.plan?.overnightEnd))).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                        Text(LF("Nights %@ – %@", StaysDay.clock(home.plan?.overnightStart), StaysDay.clock(home.plan?.overnightEnd)))
+                            .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
                     }
                     if let times = home.plan?.times, !times.isEmpty {
                         Text(LF("Visits at %@ · %@", times.map { StaysDay.clock($0) }.joined(separator: ", "), StaysHomePlanForm.minutesText(home.plan?.durationMinutes ?? 45)))
-                            .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                            .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
                     }
                 }
+                .padding(16)
             }
         }
     }
@@ -443,9 +435,13 @@ struct StaysHomeStayView: View {
 
     private var reportCards: some View {
         let cards = (stay.updates ?? []).filter { $0.kind != "incident" }
-        return SectionCard(L("Report cards"),
-                           subtitle: cards.isEmpty ? L("Nothing yet. Report cards written at a visit show up here and in the family’s app.") : nil) {
-            if !cards.isEmpty {
+        return SectionCard(L("Report cards")) {
+            if cards.isEmpty {
+                Text(L("Nothing yet. Report cards written at a visit show up here and in the family’s app."))
+                    .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+            } else {
                 VStack(spacing: 12) {
                     ForEach(cards) { StaysReportCardView(update: $0, pets: stay.petList, sentToFamily: true, zone: home.zone) }
                 }
@@ -489,39 +485,37 @@ private struct StaysHomeConfirmSheet: View {
                       systemImage: "calendar-check", accent: .aqua,
                       primaryTitle: waive ? L("Confirm without the deposit") : L("Confirm"), isWorking: working,
                       primaryIcon: "calendar-check", primaryDisabled: owedShown && !waive, onPrimary: confirm) {
-            Text(home.quoteAcceptedAt != nil ? L("The family accepted the quote. Confirming books the visits and tells them.")
-                 : home.quoteSentAt != nil ? L("The family hasn’t answered the quote yet. You can confirm it for them.")
-                 : L("Confirming books the visits and tells the family."))
-                .font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
-            if let deposit = home.depositCents, deposit > 0 {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text(L("Deposit asked")).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                        Spacer()
-                        Text(Money.format(deposit, currency: stay.stayCurrency)).font(.brandHeading(18)).foregroundStyle(Theme.inkStrong)
+            FormFlow {
+                FormNotice(message: home.quoteAcceptedAt != nil ? L("The family accepted the quote. Confirming books the visits and tells them.")
+                           : home.quoteSentAt != nil ? L("The family hasn’t answered the quote yet. You can confirm it for them.")
+                           : L("Confirming books the visits and tells the family."))
+                if let deposit = home.depositCents, deposit > 0 {
+                    FormBlock(question: .price, title: L("Deposit asked")) {
+                        FormFacts([
+                            FormFact(L("Deposit asked"), value: Money.format(deposit, currency: stay.stayCurrency), icon: "wallet"),
+                            FormFact(L("Paid"), value: Money.format(home.depositPaidCents, currency: stay.stayCurrency), icon: "banknote"),
+                        ])
+                        if owedShown {
+                            FormNotice(tone: .warn, message: LF("The deposit isn’t in yet (%@ to go). Take it first, or confirm without it.", Money.format(home.depositOwed, currency: stay.stayCurrency)))
+                        }
+                        if owedShown && workspace.can(.billingRecordPayment), stay.providerClientId != nil {
+                            // Web: a blue bold link with a plus.
+                            PMButton(L("Take the deposit"), systemImage: "plus", variant: .link, size: .small) { takingDeposit = true }
+                        }
+                        if owedShown {
+                            if workspace.isOwnerOrAdmin {
+                                ToggleRow(title: L("Confirm without the deposit"), subtitle: L("Owners and admins only. It is written down."), isOn: $waive, icon: "shield-alert")
+                            } else {
+                                Text(L("Only owners and admins can confirm without the deposit.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                            }
+                        }
                     }
-                    HStack {
-                        Text(L("Paid")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                        Spacer()
-                        Text(Money.format(home.depositPaidCents, currency: stay.stayCurrency)).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
+                } else if owedShown {
+                    if workspace.isOwnerOrAdmin {
+                        ToggleRow(title: L("Confirm without the deposit"), subtitle: L("Owners and admins only. It is written down."), isOn: $waive, icon: "shield-alert")
+                    } else {
+                        Text(L("Only owners and admins can confirm without the deposit.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
                     }
-                    if owedShown {
-                        NoticeCard(tone: .warning, title: LF("The deposit isn’t in yet (%@ to go). Take it first, or confirm without it.", Money.format(home.depositOwed, currency: stay.stayCurrency)))
-                    }
-                    if owedShown && workspace.can(.billingRecordPayment), stay.providerClientId != nil {
-                        // Web: a blue bold link with a plus.
-                        PMButton(L("Take the deposit"), systemImage: "plus", variant: .link, size: .small) { takingDeposit = true }
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
-            }
-            if owedShown {
-                if workspace.isOwnerOrAdmin {
-                    ToggleRow(title: L("Confirm without the deposit"), subtitle: L("Owners and admins only. It is written down."), isOn: $waive)
-                } else {
-                    Text(L("Only owners and admins can confirm without the deposit.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
                 }
             }
         }
@@ -530,9 +524,9 @@ private struct StaysHomeConfirmSheet: View {
             if let clientId = stay.providerClientId {
                 DepositSheet(clientId: clientId, clientName: stay.clientName ?? "", stayId: stay.id, owed: home.depositOwed,
                              currency: stay.stayCurrency, label: L("Home stay deposit"),
-                             explanation: L("It stays as credit on their account and is used when they pay the bill.")) {
+                             explanation: L("It stays as credit on their account and is used when they pay the bill."), onTaken: {
                     refusedForDeposit = false
-                }
+                })
             }
         }
     }
@@ -588,31 +582,30 @@ private struct StaysHomeFinishSheet: View {
         ProviderModal(title: L("Finish the home stay"), subtitle: stay.petNames, systemImage: "log-out", accent: .aqua,
                       isDirty: !extras.isEmpty || !noBillReason.isEmpty, form: form, primaryTitle: L("Finish"), isWorking: working, primaryIcon: "log-out",
                       footerSummary: AnyView(totalSummary), onPrimary: finish) {
-            DayField(label: L("Last day"), day: $checkOutDay, min: stay.checkInDay)
-            if noRate {
-                // No rate bills the nights or visits at $0: the server keeps that bill a draft until it has a price.
-                HStack(alignment: .top, spacing: 6) {
-                    Glyph("triangle-alert", size: 16).padding(.top, 1)
-                    Text(createInvoice ? L("No rate: the bill stays a draft until you put a price on it.") : L("No rate: nothing to charge for the nights or visits."))
+            FormFlow {
+                DayField(label: L("Last day"), day: $checkOutDay, min: stay.checkInDay, icon: "calendar-days")
+                if noRate {
+                    // No rate bills the nights or visits at $0: the server keeps that bill a draft until it has a price.
+                    FormNotice(tone: .warn, message: createInvoice ? L("No rate: the bill stays a draft until you put a price on it.") : L("No rate: nothing to charge for the nights or visits."))
+                } else {
+                    FormNotice(message: home.priceUnit == "night"
+                               ? LF("Billed per night, %@ each.", Money.format(home.rateCents, currency: stay.stayCurrency))
+                               : LF("Billed per visit made, %@ each. Missed and cancelled visits aren’t charged.", Money.format(home.rateCents, currency: stay.stayCurrency)))
                 }
-                .font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.goldText)
-            } else {
-                Text(home.priceUnit == "night"
-                     ? LF("Billed per night, %@ each.", Money.format(home.rateCents, currency: stay.stayCurrency))
-                     : LF("Billed per visit made, %@ each. Missed and cancelled visits aren’t charged.", Money.format(home.rateCents, currency: stay.stayCurrency)))
-                    .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-            }
-            StaysExtrasSection(extras: $extras, hint: L("An extra pet, a bath, keys copied — anything added during the stay."), prompt: L("What"), removeIcon: "x", addAsLink: true)
-            if keysOut {
-                ModalSection(title: L("The keys"), subtitle: StaysWords.keysState(home.keys)) {
-                    FormField(label: L("The keys"), key: "keys", form: form) {
-                        ChoiceCards(options: [(value: "returned", title: L("Returned to the family"), subtitle: Optional(L("Recorded now"))),
-                                              (value: "later", title: L("They’ll be returned later"), subtitle: Optional(L("Record it on the stay when they are")))],
-                                    selection: Binding(get: { keysChoice ?? "" }, set: { keysChoice = $0; form.clear("keys") }))
+                StaysExtrasSection(extras: $extras, hint: L("An extra pet, a bath, keys copied — anything added during the stay."), prompt: L("What"), removeIcon: "x", addAsLink: true)
+                if keysOut {
+                    FormBlock(question: .what, title: L("The keys"), hint: StaysWords.keysState(home.keys), systemImage: "key-round") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            FormChoices(options: [OptionCard("returned", title: L("Returned to the family"), description: L("Recorded now"), icon: "key-round", hue: .lavender),
+                                                  OptionCard("later", title: L("They’ll be returned later"), description: L("Record it on the stay when they are"), icon: "key-round", hue: .lavender)],
+                                        selection: Binding(get: { keysChoice }, set: { keysChoice = $0; form.clear("keys") }), invalid: form.error("keys") != nil)
+                            if let error = form.error("keys") { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+                        }
+                        .id("keys")
                     }
                 }
+                StaysBillChoice(createInvoice: $createInvoice, canInvoice: workspace.can(.billingCreateInvoice), keepDraft: $keepDraft, noBillReason: $noBillReason, unpriced: noRate, form: form)
             }
-            StaysBillChoice(createInvoice: $createInvoice, canInvoice: workspace.can(.billingCreateInvoice), keepDraft: $keepDraft, noBillReason: $noBillReason, unpriced: noRate, form: form)
         }
         .onAppear {
             guard checkOutDay.isEmpty else { return }
@@ -790,7 +783,7 @@ struct StaysHomePlan: Equatable {
 
     /// Two drop-ins closer than a visit's length, or a drop-in inside the night.
     private var overlaps: Bool {
-        let sorted = times.sorted().map(StaysDay.minutes)
+        let sorted = times.sorted().map { StaysDay.minutes($0) }
         for index in sorted.indices.dropFirst() where sorted[index] < sorted[index - 1] + durationMinutes { return true }
         if mode == "overnight" {
             let start = StaysDay.minutes(overnightStart), end = StaysDay.minutes(overnightEnd)
@@ -837,84 +830,87 @@ struct StaysHomePlanForm: View {
 
     private var chosen: StaysCatalogService? { services.first { $0.id == plan.catalogItemId } }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) { fields }
-            .task {
-                guard services.isEmpty, parts.contains(.price) else { return }
-                let page: Page<StaysCatalogService>? = try? await API.get("/provider-catalog", query: ["limit": "100", "offset": "0", "itemType": "service", "active": "true"])
-                services = page?.items ?? []
-            }
-    }
+    /// Its parts side by side with the sheet's own blocks: inside a `FormFlow` each part is a block of its own.
+    var body: some View { fields }
 
     @ViewBuilder private var fields: some View {
         if parts.contains(.mode) { modeSection }
         if parts.contains(.when) { whenSection }
         if parts.contains(.visits) { visitsSection }
-        if parts.contains(.price) { priceSection }
+        if parts.contains(.price) {
+            priceSection
+                .task {
+                    guard services.isEmpty else { return }
+                    let page: Page<StaysCatalogService>? = try? await API.get("/provider-catalog", query: ["limit": "100", "offset": "0", "itemType": "service", "active": "true"])
+                    services = page?.items ?? []
+                }
+        }
         if parts.contains(.house) { houseSection }
         if showMeetGreet && parts.contains(.meetGreet) { meetGreetSection }
     }
 
     private var modeSection: some View {
-        ModalSection(title: L("How")) {
-            ChoiceCards(options: [(value: "overnight", title: L("Overnight"), subtitle: L("The sitter sleeps at the home, evening to morning")),
-                                  (value: "visits", title: L("Drop-in visits"), subtitle: L("Visits at set times each day"))],
-                       selection: Binding(get: { plan.mode }, set: { mode in
-                           guard mode != plan.mode else { return }
-                           plan.mode = mode
-                           plan.priceUnit = mode == "overnight" ? "night" : "visit"
-                           if mode == "overnight" { plan.times = [] } else if plan.times.isEmpty { plan.times = ["08:00", "19:00"] }
-                           if mode == "overnight" && plan.checkOutDay <= plan.checkInDay { plan.checkOutDay = StaysDay.add(plan.checkInDay, 1) }
-                           form.clear("plan")
-                       }))
+        FormBlock(question: .what, title: L("How"), systemImage: "house") {
+            FormChoices(options: [OptionCard("overnight", title: L("Overnight"), description: L("The sitter sleeps at the home, evening to morning"), icon: "moon", hue: .lavender),
+                                  OptionCard("visits", title: L("Drop-in visits"), description: L("Visits at set times each day"), icon: "footprints", hue: .lavender)],
+                        selection: Binding(get: { plan.mode }, set: { mode in
+                            guard mode != plan.mode else { return }
+                            plan.mode = mode
+                            plan.priceUnit = mode == "overnight" ? "night" : "visit"
+                            if mode == "overnight" { plan.times = [] } else if plan.times.isEmpty { plan.times = ["08:00", "19:00"] }
+                            if mode == "overnight" && plan.checkOutDay <= plan.checkInDay { plan.checkOutDay = StaysDay.add(plan.checkInDay, 1) }
+                            form.clear("plan")
+                        }))
         }
     }
 
     private var whenSection: some View {
-        ModalSection(title: L("When"), subtitle: lockDays ? L("The family asked for these days; choose the times.") : L("From when the family leaves until they come back.")) {
+        FormBlock(question: .when, title: L("When"), hint: lockDays ? L("The family asked for these days; choose the times.") : L("From when the family leaves until they come back.")) {
             if lockDays {
-                Text("\(StaysDay.short(plan.checkInDay)) – \(StaysDay.short(plan.checkOutDay))").font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong)
-            } else {
-                if let startedDay {
-                    FactRow(label: L("They leave"), value: StaysDay.short(startedDay))
-                    Text(L("The stay has started, so its first day stays.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-                } else {
-                    DayField(label: L("They leave"), day: Binding(get: { plan.checkInDay }, set: { value in
-                        plan.checkInDay = value
-                        if plan.checkOutDay < value || (plan.mode == "overnight" && plan.checkOutDay <= value) { plan.checkOutDay = StaysDay.add(value, 1) }
-                        if plan.meetGreetDate > value { plan.meetGreetDate = value }
-                    }), min: editing ? nil : StaysDay.today(), key: "dates", form: form)
-                }
-                DayField(label: L("They come back"), day: $plan.checkOutDay, min: plan.checkInDay)
+                FormFacts([FormFact(L("When"), value: "\(StaysDay.short(plan.checkInDay)) – \(StaysDay.short(plan.checkOutDay))", icon: "calendar-days")])
             }
-            TimeField(label: L("Time they leave"), value: $plan.checkInTime, from: "00:00", to: "23:45")
-            TimeField(label: L("Time they come back"), value: $plan.checkOutTime, from: "00:00", to: "23:45")
+            FormGrid {
+                if !lockDays {
+                    if let startedDay {
+                        FormFacts([FormFact(L("They leave"), value: StaysDay.short(startedDay), icon: "calendar-days")])
+                    } else {
+                        DayField(label: L("They leave"), day: Binding(get: { plan.checkInDay }, set: { value in
+                            plan.checkInDay = value
+                            if plan.checkOutDay < value || (plan.mode == "overnight" && plan.checkOutDay <= value) { plan.checkOutDay = StaysDay.add(value, 1) }
+                            if plan.meetGreetDate > value { plan.meetGreetDate = value }
+                        }), min: editing ? nil : StaysDay.today(), key: "dates", form: form, icon: "calendar-days")
+                    }
+                }
+                TimeField(label: L("Time they leave"), value: $plan.checkInTime, from: "00:00", to: "23:45", icon: "log-out")
+                if !lockDays {
+                    DayField(label: L("They come back"), day: $plan.checkOutDay, min: plan.checkInDay, icon: "calendar-days")
+                }
+                TimeField(label: L("Time they come back"), value: $plan.checkOutTime, from: "00:00", to: "23:45", icon: "log-in")
+            }
+            if !lockDays && startedDay != nil {
+                Text(L("The stay has started, so its first day stays.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+            }
         }
     }
 
     private var visitsSection: some View {
-        ModalSection(title: plan.mode == "overnight" ? L("Nights and daytime visits") : L("Visits each day")) {
+        FormBlock(question: .when, title: plan.mode == "overnight" ? L("Nights and daytime visits") : L("Visits each day"), systemImage: "clock-3") {
             if plan.mode == "overnight" {
-                TimeField(label: L("Arrives in the evening"), value: $plan.overnightStart, from: "15:00", to: "23:45")
-                TimeField(label: L("Leaves the next morning"), value: $plan.overnightEnd, from: "05:00", to: "12:00")
+                FormGrid {
+                    TimeField(label: L("Arrives in the evening"), value: $plan.overnightStart, from: "15:00", to: "23:45", icon: "moon")
+                    TimeField(label: L("Leaves the next morning"), value: $plan.overnightEnd, from: "05:00", to: "12:00", icon: "sun")
+                }
             }
             FormField(label: plan.mode == "overnight" ? L("Daytime drop-ins (optional)") : L("Times"), key: "plan", form: form) {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(plan.times.indices, id: \.self) { index in
                         HStack(spacing: 8) {
-                            Menu {
-                                ForEach(StaysDay.times(from: "05:00", to: "23:00"), id: \.self) { time in
-                                    Button(StaysDay.clock(time)) { plan.times[index] = time; plan.times.sort(); form.clear("plan") }
-                                }
-                            } label: {
-                                HStack(spacing: 8) {
-                                    Glyph("clock-3", size: 16).foregroundStyle(Theme.inkSoft)
-                                    Text(StaysDay.clock(plan.times[index])).font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
-                                    Spacer()
-                                    Glyph("chevron-down", size: 16).foregroundStyle(Theme.inkSoft)
-                                }
-                                .fieldChrome()
-                            }
+                            TimeField(label: L("Time"), value: Binding(get: { plan.times.indices.contains(index) ? plan.times[index] : "" }, set: { time in
+                                guard plan.times.indices.contains(index) else { return }
+                                plan.times[index] = time
+                                plan.times.sort()
+                                form.clear("plan")
+                            }), from: "05:00", to: "23:00", icon: "clock-3")
                             IconCircleButton(systemImage: "x", label: L("Remove this time"), tint: Theme.inkSoft) { plan.times.remove(at: index) }
                         }
                     }
@@ -928,49 +924,42 @@ struct StaysHomePlanForm: View {
                 }
             }
             if !plan.times.isEmpty {
-                MenuField(label: L("Length of each visit"), options: Array(Set([15, 20, 30, 45, 60, 90, 120, 180, 240, plan.durationMinutes])).sorted().map { (value: $0, title: Self.minutesText($0)) }, selection: $plan.durationMinutes)
+                MenuField(label: L("Length of each visit"), options: Array(Set([15, 20, 30, 45, 60, 90, 120, 180, 240, plan.durationMinutes])).sorted().map { (value: $0, title: Self.minutesText($0)) },
+                          selection: $plan.durationMinutes, icon: "hourglass")
             }
         }
     }
 
     private var priceSection: some View {
-        ModalSection(title: L("Price"), subtitle: L("Not per pet: the family’s pets share the sitter. Add an extra pet as an extra when finishing.")) {
-            ChoiceCards(options: [(value: "night", title: L("Per night"), subtitle: nil),
-                                  (value: "visit", title: L("Per visit"), subtitle: L("Visits and nights made; never the meet & greet"))],
+        FormBlock(question: .price, title: L("Price"), hint: L("Not per pet: the family’s pets share the sitter. Add an extra pet as an extra when finishing."), systemImage: "tag") {
+            FormChoices(options: [OptionCard("night", title: L("Per night"), icon: nil, hue: .peach),
+                                  OptionCard("visit", title: L("Per visit"), description: L("Visits and nights made; never the meet & greet"), icon: nil, hue: .peach)],
                         selection: $plan.priceUnit)
             MenuField(label: L("Service from your catalog"),
                       options: [(value: "", title: L("None — type the price"))] + services.map { (value: $0.id, title: "\($0.name) · \(Money.format($0.defaultUnitAmount, currency: $0.currency))") },
                       selection: Binding(get: { plan.catalogItemId ?? "" }, set: { id in
                           plan.catalogItemId = id.nonEmpty
                           if let item = services.first(where: { $0.id == id }) { plan.rate = item.defaultUnitAmount }
-                      }))
-            MoneyField(label: plan.priceUnit == "night" ? L("Price per night") : L("Price per visit"), cents: $plan.rate, key: "rate", form: form,
-                       hint: chosen.map { LF("Empty: %@ from the catalog.", Money.format($0.defaultUnitAmount, currency: $0.currency)) })
-            MoneyField(label: L("Deposit"), cents: $plan.deposit, hint: editing ? L("Empty or 0: no deposit.") : L("Empty: your usual stay deposit. 0: none."))
-            MoneyField(label: L("Vet authorization up to"), cents: $plan.vetAuthorization, hint: L("The family signs it before the first visit."))
+                      }), icon: "clipboard-list")
+            FormGrid {
+                MoneyField(label: plan.priceUnit == "night" ? L("Price per night") : L("Price per visit"), cents: $plan.rate, key: "rate", form: form,
+                           hint: chosen.map { LF("Empty: %@ from the catalog.", Money.format($0.defaultUnitAmount, currency: $0.currency)) })
+                MoneyField(label: L("Deposit"), cents: $plan.deposit, hint: editing ? L("Empty or 0: no deposit.") : L("Empty: your usual stay deposit. 0: none."))
+                MoneyField(label: L("Vet authorization up to"), cents: $plan.vetAuthorization, hint: L("The family signs it before the first visit."))
+            }
         }
     }
 
     private var houseSection: some View {
-        ModalSection(title: L("The house"), subtitle: L("Rules the sitter follows, and chores laid out each day (plants, mail, trash).")) {
-            PMTextField(L("House rules"), text: $plan.houseRules, prompt: L("e.g. Shoes off inside; Luna isn’t allowed on the sofa."), multiline: true)
+        FormBlock(question: .notes, title: L("The house"), hint: L("Rules the sitter follows, and chores laid out each day (plants, mail, trash)."), systemImage: "house") {
+            PMTextField(L("House rules"), text: $plan.houseRules, prompt: L("e.g. Shoes off inside; Luna isn’t allowed on the sofa."), multiline: true, icon: "house")
             FormField(label: L("House tasks")) {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach($plan.houseTasks) { $task in
                         HStack(spacing: 8) {
-                            TextField(L("Water the plants"), text: $task.label).fieldChrome()
-                            Menu {
-                                Button(L("No set time")) { task.time = "" }
-                                ForEach(StaysDay.times(from: "00:00", to: "23:45"), id: \.self) { time in
-                                    Button(StaysDay.clock(time)) { task.time = time }
-                                }
-                            } label: {
-                                Text(task.time.isEmpty ? L("Time") : StaysDay.clock(task.time))
-                                    .font(Theme.text(14, weight: .semibold)).foregroundStyle(task.time.isEmpty ? Theme.inkSoft : Theme.inkStrong)
-                                    .frame(minWidth: 72)
-                                    .fieldChrome()
-                            }
-                            .fixedSize()
+                            PMTextField(L("What"), text: $task.label, prompt: L("Water the plants"), icon: "list-checks")
+                            TimeField(label: L("Time"), value: $task.time, from: "00:00", to: "23:45", allowsEmpty: true)
+                                .frame(width: 150)
                             IconCircleButton(systemImage: "x", label: L("Remove this task"), tint: Theme.inkSoft) {
                                 plan.houseTasks.removeAll { $0.id == task.id }
                             }
@@ -986,14 +975,16 @@ struct StaysHomePlanForm: View {
     }
 
     private var meetGreetSection: some View {
-            ModalSection(title: L("Meet & greet")) {
-                ToggleRow(title: L("Meet the family first"), subtitle: L("A short visit before the stay to meet the pets and get the keys. Not charged."), isOn: $plan.meetGreetOn)
-                if plan.meetGreetOn {
-                    DayField(label: L("Day"), day: $plan.meetGreetDate, min: StaysDay.today(), max: plan.checkInDay, key: "meetGreet", form: form)
-                    TimeField(label: L("Time"), value: $plan.meetGreetTime, from: "07:00", to: "21:00")
-                    MenuField(label: L("Length"), options: [15, 20, 30, 45, 60, 90].map { (value: $0, title: Self.minutesText($0)) }, selection: $plan.meetGreetMinutes)
+        FormBlock(question: .who, title: L("Meet & greet"), systemImage: "calendar-heart") {
+            ToggleRow(title: L("Meet the family first"), subtitle: L("A short visit before the stay to meet the pets and get the keys. Not charged."), isOn: $plan.meetGreetOn, icon: "calendar-heart")
+            if plan.meetGreetOn {
+                FormGrid {
+                    DayField(label: L("Day"), day: $plan.meetGreetDate, min: StaysDay.today(), max: plan.checkInDay, key: "meetGreet", form: form, icon: "calendar-days")
+                    TimeField(label: L("Time"), value: $plan.meetGreetTime, from: "07:00", to: "21:00", icon: "clock-3")
+                    MenuField(label: L("Length"), options: [15, 20, 30, 45, 60, 90].map { (value: $0, title: Self.minutesText($0)) }, selection: $plan.meetGreetMinutes, icon: "hourglass")
                 }
             }
+        }
     }
 }
 
@@ -1042,35 +1033,39 @@ struct StaysHomeBookingSheet: View {
                 ClientPetPicker(client: $client, petIds: $petIds, pets: .several, petRequired: true, petKey: "pets", form: form)
             case .plan:
                 // Web order: How, When, the visits, At their home, Who goes, Meet & greet.
-                StaysHomePlanForm(plan: $plan, form: form, parts: [.mode, .when, .visits])
-                if let client {
-                    ModalSection(title: L("At their home")) {
-                        // The one address picker of every visit at a client's home.
-                        SchedAddressPicker(clientId: client.id, addressId: $addressId, accessNotes: $accessNotes)
+                FormFlow {
+                    StaysHomePlanForm(plan: $plan, form: form, parts: [.mode, .when, .visits])
+                    if let client {
+                        FormBlock(question: .where, title: L("At their home"), systemImage: "house") {
+                            // The one address picker of every visit at a client's home.
+                            SchedAddressPicker(clientId: client.id, addressId: $addressId, accessNotes: $accessNotes)
+                        }
                     }
-                }
-                ModalSection(title: L("Who goes")) {
-                    MenuField(label: L("Sitter"), options: [(value: "", title: L("Decide later"))] + sitters.map { (value: $0.id, title: $0.label) }, selection: $sitterId, key: "sitter", form: form)
-                    if sitters.isEmpty {
-                        Text(L("Nobody on your team looks after stays yet. Give someone “Care and report cards” in Staff."))
-                            .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                    FormBlock(question: .staff, title: L("Who goes"), systemImage: "user-round") {
+                        MenuField(label: L("Sitter"), options: [(value: "", title: L("Decide later"))] + sitters.map { (value: $0.id, title: $0.label) }, selection: $sitterId,
+                                  key: "sitter", form: form, icon: "user-round",
+                                  hint: sitters.isEmpty ? L("Nobody on your team looks after stays yet. Give someone “Care and report cards” in Staff.") : nil)
                     }
+                    StaysHomePlanForm(plan: $plan, form: form, parts: [.meetGreet])
                 }
-                StaysHomePlanForm(plan: $plan, form: form, parts: [.meetGreet])
             case .confirm:
-                summary
-                StaysHomePlanForm(plan: $plan, form: form, parts: [.house])
-                ModalSection(title: L("Notes")) {
-                    PMTextField(L("What the family asked for"), text: $ownerInstructions, prompt: L("e.g. Luna hides under the bed when it thunders."), multiline: true)
-                    PMTextField(L("Note for the team"), text: $internalNotes, prompt: L("Only your team sees this"), multiline: true)
+                FormFlow {
+                    summary
+                    StaysHomePlanForm(plan: $plan, form: form, parts: [.house])
+                    FormBlock(question: .notes, title: L("Notes")) {
+                        PMTextField(L("What the family asked for"), text: $ownerInstructions, prompt: L("e.g. Luna hides under the bed when it thunders."), multiline: true, icon: "paw-print")
+                        PMTextField(L("Note for the team"), text: $internalNotes, prompt: L("Only your team sees this"), multiline: true, icon: "notebook-pen")
+                    }
+                    StaysHomePlanForm(plan: $plan, form: form, parts: [.price])
+                    FormBlock(question: .save, title: L("How to save it")) {
+                        FormChoices(options: [OptionCard(false, title: L("Book now"), description: L("Confirmed straight away; the visits go on the calendar."), icon: "check", hue: .mint),
+                                              OptionCard(true, title: L("Send as a quote"),
+                                                         description: client?.householdId != nil ? L("The family accepts it in the app") : L("The family isn’t on PawMiaw: you share it and confirm it for them"),
+                                                         icon: "send", hue: .peach)],
+                                    selection: $sendQuote)
+                    }
+                    if conflict { StaysHomeTeam.conflictNotice(confirmed: $bookAnyway) }
                 }
-                StaysHomePlanForm(plan: $plan, form: form, parts: [.price])
-                ModalSection(title: L("How to save it")) {
-                    ChoiceCards(options: [(value: false, title: L("Book now"), subtitle: Optional(L("Confirmed straight away; the visits go on the calendar."))),
-                                          (value: true, title: L("Send as a quote"), subtitle: Optional(client?.householdId != nil ? L("The family accepts it in the app") : L("The family isn’t on PawMiaw: you share it and confirm it for them")))],
-                                selection: $sendQuote)
-                }
-                if conflict { StaysHomeTeam.conflictNotice(confirmed: $bookAnyway) }
             }
         }
         .task {
@@ -1094,24 +1089,12 @@ struct StaysHomeBookingSheet: View {
 
     /// Web `SummaryTile`s: who, when and who goes, before the last choices.
     private var summary: some View {
-        VStack(spacing: 8) {
-            StaysSummaryTile(label: L("Who")) {
-                HStack(spacing: 8) {
-                    PetStack(pets: chosenPets.map { (name: $0.name, species: $0.petSpecies, photo: $0.photoUrl) }, size: 28)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(chosenPets.map(\.name).joined(separator: ", ")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                        Text(client?.name ?? "").font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
-                    }
-                }
-            }
-            StaysSummaryTile(label: L("When")) {
-                Text("\(StaysDay.short(plan.checkInDay)) \(StaysDay.clock(plan.checkInTime)) – \(StaysDay.short(plan.checkOutDay)) \(StaysDay.clock(plan.checkOutTime))")
-                    .font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-            }
-            StaysSummaryTile(label: L("Who goes")) {
-                Text(sitters.first { $0.id == sitterId }?.label ?? L("Decide later")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-            }
-        }
+        FormFacts([
+            FormFact(L("Who"), value: [chosenPets.map(\.name).joined(separator: ", ").nonEmpty, client?.name.nonEmpty].compactMap { $0 }.joined(separator: " · "), icon: "paw-print", hue: .sky),
+            FormFact(L("When"), value: "\(StaysDay.short(plan.checkInDay)) \(StaysDay.clock(plan.checkInTime)) – \(StaysDay.short(plan.checkOutDay)) \(StaysDay.clock(plan.checkOutTime))",
+                     icon: "calendar-days", hue: .butter),
+            FormFact(L("Who goes"), value: sitters.first { $0.id == sitterId }?.label ?? L("Decide later"), icon: "user-round", hue: .teal),
+        ])
     }
 
     private func next() {

@@ -46,7 +46,7 @@ struct ClientsStamp: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.inkSoft, 45, with: Theme.borderSoft), style: StrokeStyle(lineWidth: 2, dash: [6, 5])))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.inkSoft, 45, with: Theme.borderSoft), style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [6, 5])))
     }
 }
 
@@ -59,9 +59,7 @@ struct ClientsMovePetSheet: View {
     @StateObject private var form = FormState()
     @State private var preview: ClientsClosingPreview?
     @State private var previewFailed = false
-    @State private var query = ""
-    @StateObject private var found = Pager<ClientsClient> { _, _ in Page(items: [], total: 0) }
-    @State private var chosen: ClientsClient?
+    @State private var chosen: PickedClient?
     @State private var note = ""
     @State private var typed = ""
     @State private var savedSignature: SignatureMark?
@@ -80,27 +78,32 @@ struct ClientsMovePetSheet: View {
             systemImage: "arrow-right-left", accent: .mango,
             isDirty: chosen != nil || !note.isEmpty || !typed.isEmpty || signature.isDirty,
             form: form,
-            primaryTitle: ready ? (saving ? L("Moving…") : chosen.map { LF("Move to %@", $0.ownerFirstName?.nonEmpty ?? $0.ownerName) } ?? L("Move to another client")) : nil,
+            primaryTitle: ready ? (saving ? L("Moving…") : chosen.map { LF("Move to %@", NameText.firstName($0.name).nonEmpty ?? $0.name) } ?? L("Move to another client")) : nil,
             primaryVariant: .destructive,
             isWorking: saving,
             primaryIcon: "arrow-right-left",
             onPrimary: ready ? { submit() } : nil
         ) {
-            FormField(label: L("New client"), key: "client", form: form, required: true) { clientPicker }
-            whatHappens
-            if !blockers.isEmpty {
-                NoticeCard(tone: .problem, title: L("It can’t be done yet"), message: blockers.map { ClientsText.blocker($0, name: target.name) }.joined(separator: "\n"))
+            FormFlow {
+                FormBlock(question: .who, title: L("New client"), required: true) { clientPicker }
+                FormBlock(question: .what, title: L("What happens")) { whatHappens }
+                if !blockers.isEmpty {
+                    FormNotice(tone: .danger, title: L("It can’t be done yet"), message: blockers.map { ClientsText.blocker($0, name: target.name) }.joined(separator: "\n"))
+                }
             }
             if ready {
-                PMTextField(L("Note (optional)"), text: $note, key: "note", form: form, prompt: L("e.g. Her sister adopted her"), multiline: true)
-                ClientsStamp(signed: true)
-                VStack(alignment: .leading, spacing: 8) {
-                    FieldLabel(L("Your signature"), required: true)
-                    SignatureCapture(modes: SignatureCaptureMode.savedOrDrawn, draft: $signature, saved: savedSignature, savedHint: L("Your saved signature goes on this record."), label: nil, form: form)
-                }
-                PMTextField(LF("Type %@ to confirm", target.name), text: $typed, key: "typed", form: form, prompt: target.name, capitalization: .never, required: true)
-                if let problem {
-                    Text(problem).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.destructive)
+                StitchedDivider()
+                FormFlow {
+                    PMTextField(L("Note (optional)"), text: $note, key: "note", form: form, prompt: L("e.g. Her sister adopted her"), multiline: true, icon: "notebook-pen")
+                    ClientsStamp(signed: true)
+                    VStack(alignment: .leading, spacing: 8) {
+                        FieldLabel(L("Your signature"), required: true)
+                        SignatureCapture(modes: SignatureCaptureMode.savedOrDrawn, draft: $signature, saved: savedSignature, savedHint: L("Your saved signature goes on this record."), label: nil, form: form)
+                    }
+                    PMTextField(LF("Type %@ to confirm", target.name), text: $typed, key: "typed", form: form, prompt: target.name, capitalization: .never, required: true, icon: "pen-line")
+                    if let problem {
+                        FormNotice(tone: .danger, message: problem)
+                    }
                 }
             }
         }
@@ -108,100 +111,28 @@ struct ClientsMovePetSheet: View {
         .task { await loadPreview() }
         .onChange(of: typed) { _, _ in problem = nil }
         .onChange(of: note) { _, _ in problem = nil }
-        // The client search's one rule: the server searches from two letters, 250 ms after typing, 20 at a time.
-        .debounced(query) { value in
-            let q = ClientSearch.query(value)
-            found.fetch = { offset, limit in
-                guard let q else { return Page(items: [], total: 0) }
-                return try await API.get("/provider-clients", query: ["limit": "\(limit)", "offset": "\(offset)", "search": q])
-            }
-            await found.reload()
-        }
     }
-
-    /// What the search found, never the client it is already with.
-    private var results: [ClientsClient] { found.items.filter { $0.id != target.clientId } }
 
     // MARK: Parts
 
-    private func clientLine(_ client: ClientsClient) -> String {
-        [client.ownerPhone?.nonEmpty, client.allPets.filter { !$0.isArchived }.map(\.petName).joined(separator: ", ").nonEmpty ?? L("No pets yet")].compactMap { $0 }.joined(separator: " · ")
-    }
-
-    @ViewBuilder
+    /// The one client search (web `ClientList`): never the client it is already with, nobody new.
     private var clientPicker: some View {
-        if let chosen {
-            HStack(spacing: 12) {
-                Glyph("user-round", size: 16).foregroundStyle(Theme.inkStrong).frame(width: 36, height: 36).background(Theme.surface, in: Circle())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(chosen.ownerName).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                    Text(clientLine(chosen)).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                Button { self.chosen = nil; problem = nil } label: {
-                    Text(L("Change")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blue).padding(.horizontal, 12).padding(.vertical, 6)
-                }
-                .buttonStyle(.plain)
-                .disabled(saving)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(Theme.wash(Theme.blue, 8), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.blue, lineWidth: 2))
-        } else {
-            SearchField(prompt: L("Search by name, phone or pet"), text: $query, shape: .field).accessibilityLabel(L("Find the client"))
-            if ClientSearch.query(query) != nil {
-                if (found.isLoading || !found.loadedOnce) && results.isEmpty {
-                    HStack(spacing: 8) { ProgressView().controlSize(.small); Text(L("Searching…")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft) }
-                } else if results.isEmpty {
-                    Text(L("No client matches. Create the client first, then move the pet.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                } else {
-                    if let total = found.total {
-                        Text((total == 1 ? LF("%@ result", "1") : LF("%@ results", String(total))).uppercased())
-                            .font(Theme.text(12)).tracking(1.4).foregroundStyle(Theme.inkSoft)
-                    }
-                    ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(results.enumerated()), id: \.element.id) { index, client in
-                            if index > 0 { RowDivider() }
-                            Button { chosen = client; form.clear("client") } label: {
-                                HStack(spacing: 12) {
-                                    Glyph("user-round", size: 16).foregroundStyle(Theme.inkStrong).frame(width: 36, height: 36).background(Theme.surfaceMuted, in: Circle())
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(client.ownerName).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                                        Text(clientLine(client)).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
-                                    }
-                                    Spacer(minLength: 0)
-                                }
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 10)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .onAppear { found.loadMoreIfNeeded(client) }
-                        }
-                        PagerFooter(pager: found)
-                    }
-                    }
-                    .frame(maxHeight: 320)
-                    .scrollBounceBehavior(.basedOnSize)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
-                }
-            }
-        }
+        ClientPetPicker(client: $chosen, petIds: .constant([]), pets: .none, label: L("Find the client"), key: "client", form: form,
+                        rowState: { $0.id == target.clientId ? .hidden : nil }, canAdd: false,
+                        emptyText: L("No client matches. Create the client first, then move the pet."))
+            .onChange(of: chosen?.id) { _, _ in problem = nil }
+            .disabled(saving)
     }
 
     @ViewBuilder
     private var whatHappens: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(L("What happens").uppercased()).font(.brandText(11.2, weight: .heavy)).tracking(1.34).foregroundStyle(Theme.inkSoft)
             if let data = preview {
                 let visits = data.upcomingVisits ?? []
                 let reminders = data.openFollowUps ?? 0
                 VStack(alignment: .leading, spacing: 8) {
                     line("archive", LF("The record with %@ is archived, with everything written on it.", target.clientName))
-                    line("file-clock", chosen.map { LF("A new record starts with %@. It shows the earlier history (notes, vaccines, weights, prescriptions) to read, not to change.", $0.ownerName) } ?? L("A new record starts with the new client. It shows the earlier history (notes, vaccines, weights, prescriptions) to read, not to change."))
+                    line("file-clock", chosen.map { LF("A new record starts with %@. It shows the earlier history (notes, vaccines, weights, prescriptions) to read, not to change.", $0.name) } ?? L("A new record starts with the new client. It shows the earlier history (notes, vaccines, weights, prescriptions) to read, not to change."))
                     line("calendar-x-2", visits.isEmpty ? L("No visits still to come.") : visits.count == 1 ? L("1 visit still to come is cancelled:") : LF("%d visits still to come are cancelled:", visits.count), quiet: visits.isEmpty)
                     ForEach(visits.prefix(4)) { visit in
                         (Text(ClientsText.dayTime(visit.startsAt)).bold().foregroundStyle(Theme.inkStrong) + Text(" · \(visit.serviceLabel ?? "")").foregroundStyle(Theme.inkSoft))
@@ -219,7 +150,7 @@ struct ClientsMovePetSheet: View {
                     line("message-circle-off", visits.isEmpty ? L("Nothing is sent to either family.") : L("Nothing is sent to either family. If a visit was already agreed, let them know yourself."))
                 }
             } else if previewFailed {
-                Text(L("Could not check what is booked. Close and try again.")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.destructive)
+                FormNotice(tone: .danger, message: L("Could not check what is booked. Close and try again."))
             } else {
                 HStack(spacing: 8) { ProgressView().controlSize(.small); Text(L("Checking what is booked…")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft) }
             }
@@ -266,7 +197,7 @@ struct ClientsMovePetSheet: View {
                     moved == 1 ? L("1 reminder went along") : moved > 1 ? LF("%d reminders went along", moved) : nil,
                     (result.invitationsRevoked ?? 0) > 0 ? L("invitation revoked") : nil,
                 ].compactMap { $0 }
-                let headline = LF("%1$@ is now with %2$@.", target.name, chosen.ownerName)
+                let headline = LF("%1$@ is now with %2$@.", target.name, chosen.name)
                 Toast.show(parts.isEmpty ? headline : "\(headline) \(parts.joined(separator: " · "))")
                 announceDataChanged()
                 dismiss()

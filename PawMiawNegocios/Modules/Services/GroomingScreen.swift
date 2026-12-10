@@ -22,6 +22,7 @@ private enum SvcGroomTab: String, Hashable { case today, pets, due, settings }
 
 private struct SvcGroomingPage: View {
     @EnvironmentObject private var workspace: Workspace
+    @State private var quickAction: QuickConfirmation?
     @State private var tab: SvcGroomTab = .today
     @State private var today: SvcGroomingToday?
     @State private var todayError: String?
@@ -70,9 +71,18 @@ private struct SvcGroomingPage: View {
                 if let today {
                     SvcGroomBoard(today: today, simple: simple, canStage: canStage, busyId: busyId, push: { pushed = $0 }, onNewGroom: canBook ? { pushed = SvcBook.groom(day: today.date) } : nil, onReport: { item in
                         reportTarget = SvcReportTarget(subtitle: "\(item.pet.name) · \(item.serviceLabel ?? "")", pets: [SvcReportPet(id: item.id, name: item.pet.name)], canWrite: canStage)
-                    }, onMove: { item, stage in Task { await move(item, to: stage) } }, onTell: { item, channel in Task { await tell(item, channel) } })
-                } else if todayError != nil {
-                    SvcLoadError(message: L("Today’s grooms couldn’t be loaded.")) { await load() }
+                    }, onMove: { item, stage in
+                        quickAction = QuickConfirmation(title: SvcGroomStage.label(stage, simple: simple), message: item.pet.name, icon: "scissors") {
+                            Task { await move(item, to: stage) }
+                        }
+                    }, onTell: { item, channel in
+                        let recipient = "\(item.client.name) · " + (channel == "whatsapp" ? "WhatsApp" : "PawMiaw")
+                        quickAction = QuickConfirmation(title: L("Tell them it’s ready"), message: recipient, icon: "smartphone") {
+                            Task { await tell(item, channel) }
+                        }
+                    })
+                } else if let todayError {
+                    ErrorState(message: todayError, title: L("Today’s grooms couldn’t be loaded.")) { await load() }
                 } else {
                     LoadingState()
                 }
@@ -85,6 +95,7 @@ private struct SvcGroomingPage: View {
             }
         }
         .navigationDestination(item: $pushed) { RouteView(route: $0) }
+        .quickConfirmation($quickAction)
         .sheet(item: $gate) { request in
             SvcStartGateSheet(request: request) { announceDataChanged() }
         }
@@ -208,7 +219,7 @@ private struct SvcGroomBoard: View {
     let onReport: (SvcGroomItem) -> Void
     let onMove: (SvcGroomItem, String) -> Void
     let onTell: (SvcGroomItem, String) -> Void
-    @State private var showDone = false
+    @State private var foldedStages: Set<String> = ["done"]
 
     private var columns: [(stage: String, items: [SvcGroomItem])] {
         let stages = SvcGroomStage.visible(simple: simple)
@@ -239,78 +250,61 @@ private struct SvcGroomBoard: View {
     }
 
     private func stageColumn(_ stage: String, _ items: [SvcGroomItem]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SectionHeading(title: SvcGroomStage.label(stage, simple: simple), count: items.count, dot: ProviderState.groom(stage).color, style: .label, bubble: Theme.surface, showsZero: true)
-                .padding(.horizontal, 14)
-                .padding(.top, 12)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 10, alignment: .top)], alignment: .leading, spacing: 10) {
-                if items.isEmpty {
-                    Text(L("Nobody here"))
-                        .font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkSoft)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
-                } else {
-                    ForEach(items) { item in
+        BoardSectionCard(title: SvcGroomStage.label(stage, simple: simple), count: items.count,
+                         tone: ProviderState.groom(stage).color, folded: folded(stage)) {
+            if items.isEmpty {
+                Text(L("Nobody here"))
+                    .font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkSoft)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        if index > 0 { RowDivider() }
                         SvcGroomCard(item: item, simple: simple, timeZone: today.timeZone, canStage: canStage, busy: busyId == item.id, push: push, onReport: { onReport(item) }, onMove: { onMove(item, $0) }, onTell: { onTell(item, $0) })
                     }
                 }
             }
-            .padding(10)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.wash(Theme.surfaceMuted, 45), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(SvcGroomStage.label(stage, simple: simple))
     }
 
     /// Done is the quiet end of the day: folded, one line each.
     private func doneFold(_ done: [SvcGroomItem]) -> some View {
-        VStack(spacing: 0) {
-            Button {
-                withAnimation(.easeOut(duration: 0.2)) { showDone.toggle() }
-            } label: {
-                HStack(spacing: 8) {
-                    SectionHeading(title: SvcGroomStage.label("done", simple: simple), count: done.count, dot: ProviderState.groom("done").color, style: .label, bubble: Theme.surfaceMuted, showsZero: true)
-                    Spacer(minLength: 8)
-                    Glyph("chevron-down", size: 16).foregroundStyle(Theme.inkSoft).rotationEffect(.degrees(showDone ? 180 : 0))
+        BoardSectionCard(title: SvcGroomStage.label("done", simple: simple), count: done.count,
+                         tone: ProviderState.groom("done").color, folded: folded("done")) {
+            ForEach(Array(done.enumerated()), id: \.element.id) { index, item in
+                if index > 0 { RowDivider() }
+                HStack(spacing: 12) {
+                    Button { push(.patientChart(petId: item.pet.id)) } label: {
+                        PetAvatar(name: item.pet.name, species: item.pet.species, photoURL: item.pet.photoUrl, size: 32)
+                    }
+                    .buttonStyle(.plain)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Button { push(.patientChart(petId: item.pet.id)) } label: {
+                            Text(item.pet.name).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
+                        }
+                        .buttonStyle(.plain)
+                        Text([item.serviceLabel, item.client.name, item.groomer?.name].compactMap { $0?.nonEmpty }.joined(separator: " · "))
+                            .font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    SvcGroomBillingChip(billing: item.billing)
+                    Button { push(.appointment(item.id)) } label: {
+                        Text(L("Open visit")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blue)
+                    }
+                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            if showDone {
-                ForEach(done) { item in
-                    RowDivider()
-                    HStack(spacing: 12) {
-                        Button { push(.patientChart(petId: item.pet.id)) } label: {
-                            PetAvatar(name: item.pet.name, species: item.pet.species, photoURL: item.pet.photoUrl, size: 32)
-                        }
-                        .buttonStyle(.plain)
-                        VStack(alignment: .leading, spacing: 0) {
-                            Button { push(.patientChart(petId: item.pet.id)) } label: {
-                                Text(item.pet.name).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                            }
-                            .buttonStyle(.plain)
-                            Text([item.serviceLabel, item.client.name, item.groomer?.name].compactMap { $0?.nonEmpty }.joined(separator: " · "))
-                                .font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        SvcGroomBillingChip(billing: item.billing)
-                        Button { push(.appointment(item.id)) } label: {
-                            Text(L("Open visit")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blue)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                }
+                .padding(.vertical, 10)
             }
         }
-        .listCard()
+    }
+
+    private func folded(_ stage: String) -> Binding<Bool> {
+        Binding(get: { foldedStages.contains(stage) }, set: { isFolded in
+            if isFolded { foldedStages.insert(stage) } else { foldedStages.remove(stage) }
+        })
     }
 }
 
@@ -393,14 +387,9 @@ private struct SvcGroomCard: View {
             footer
         }
         .padding(.vertical, 14)
-        .padding(.leading, 18)
-        .padding(.trailing, 14)
+        .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface)
         .overlay(alignment: .leading) { Rectangle().fill(ProviderState.groom(stage).color).frame(width: 4) }
-        .clipShape(shape)
-        .overlay(shape.strokeBorder(Theme.borderSoft, lineWidth: 1.5))
-        .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
         .opacity(busy ? 0.85 : 1)
     }
 

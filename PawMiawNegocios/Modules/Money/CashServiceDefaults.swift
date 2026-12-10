@@ -118,7 +118,7 @@ struct CashServiceDefaultsPanel: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     /// A lane's icon (web `PROVIDER_CATEGORY_ICONS`; the vet, groomer and walker marks drawn with Lucide's nearest).
@@ -151,7 +151,7 @@ struct CashServiceDefaultsPanel: View {
                         .padding(.horizontal, 8)
                         .padding(.vertical, 2)
                         .background(current != nil ? AnyShapeStyle(Theme.wash(Theme.lime, 32)) : AnyShapeStyle(Color.clear), in: Capsule())
-                        .overlay { if current == nil { Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1) } }
+                        .overlay { if current == nil { Capsule().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth) } }
                 }
                 if let description = service.description?.nonEmpty {
                     Text(description).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).lineLimit(2)
@@ -175,7 +175,7 @@ struct CashServiceDefaultsPanel: View {
                 .padding(.trailing, 14)
                 .frame(height: 40)
                 .background(Theme.inputFill, in: Capsule())
-                .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1))
+                .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
             }
             .disabled(!canEdit || saving == service.id)
             .accessibilityLabel(LF("Default item for %@", service.label))

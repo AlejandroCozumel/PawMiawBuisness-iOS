@@ -154,29 +154,9 @@ struct SvcGroomDifferenceBox: View {
     let editable: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Glyph("shuffle", size: 14)
-                Eyebrow(L("Different from what was asked"), size: 12, color: Theme.inkStrong)
-            }
-            .foregroundStyle(Theme.inkStrong)
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(SvcGroomAsk.lines(differences), id: \.self) { line in
-                    Text(line).font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
-                }
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(L("Why is it different?")).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft)
-                TextField(L("e.g. it was matted, so a puppy cut instead of a shave"), text: $note, axis: .vertical)
-                    .lineLimit(2...6)
-                    .fieldChrome(multiline: true)
-                    .disabled(!editable)
-            }
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.wash(Theme.mango, 12), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.mango, 60, with: Theme.borderSoft), lineWidth: 2))
+        FormNotice(tone: .warn, title: L("Different from what was asked"), message: SvcGroomAsk.lines(differences).joined(separator: "\n"), icon: "shuffle")
+        PMTextField(L("Why is it different?"), text: $note, prompt: L("e.g. it was matted, so a puppy cut instead of a shave"), multiline: true, lines: 2...6, icon: "notebook-pen")
+            .disabled(!editable)
     }
 }
 
@@ -209,7 +189,7 @@ struct SvcUsualStyleOffer: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4])))
         }
     }
 

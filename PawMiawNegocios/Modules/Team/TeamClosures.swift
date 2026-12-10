@@ -166,7 +166,7 @@ struct TeamClosuresCard: View {
                 }
                 .padding(.horizontal, 14).padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
             }
         }
     }
@@ -245,60 +245,36 @@ private struct TeamClosureSheet: View {
             primaryIcon: "calendar-off",
             onPrimary: { save() }
         ) {
-            ModalSection(title: L("Dates")) {
-                ToggleRow(title: L("1 day"), isOn: $oneDay)
-                DayField(label: L("First day"), day: Binding(get: { startDay }, set: { firstDay = $0; form.clear("dates") }), min: closure == nil ? today : nil)
-                if !oneDay {
-                    DayField(label: L("Last day"), day: Binding(get: { endDay }, set: { lastDay = $0; form.clear("dates") }), min: startDay)
-                    Text(LF("%d days", max(1, days))).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+            FormFlow {
+                FormBlock(question: .when, title: L("Dates")) {
+                    ToggleRow(title: L("1 day"), isOn: $oneDay, icon: "calendar-days")
+                    DateRangeField(start: Binding(get: { startDay }, set: { firstDay = $0; form.clear("dates") }),
+                                   end: Binding(get: { endDay }, set: { lastDay = $0; form.clear("dates") }),
+                                   startLabel: L("First day"), endLabel: L("Last day"), lengthLabel: { LF("%d days", max(1, $0 + 1)) },
+                                   single: oneDay, minLength: 0, min: closure == nil ? today : nil, key: "dates", form: form)
+                    ToggleRow(title: L("Every year"), subtitle: days > 31 ? L("Only for a month at most.") : L("It comes back on the same days each year: Christmas, New Year. Not for holidays that change date."), isOn: $yearly, icon: "repeat")
+                    if spanError == nil {
+                        TeamBookedNotice(conflicts: conflicts, loading: checking, today: today, scheduleFilter: ScheduleFilter(day: conflicts?.firstDay, view: "day"))
+                    }
                 }
-                if let error = form.error("dates") {
-                    Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral).id("dates")
-                } else {
-                    Color.clear.frame(height: 0).id("dates")
+                // The web's "Name (optional)" part.
+                FormBlock(question: .what, title: L("Name") + " " + L("(optional)"), systemImage: "tag") {
+                    PMTextField(L("Name"), text: $label, prompt: L("e.g. Christmas"), optional: true, icon: "tag")
                 }
-                ToggleRow(title: L("Every year"), subtitle: days > 31 ? L("Only for a month at most.") : L("It comes back on the same days each year: Christmas, New Year. Not for holidays that change date."), isOn: $yearly)
-                if spanError == nil {
-                    TeamBookedNotice(conflicts: conflicts, loading: checking, today: today, scheduleFilter: ScheduleFilter(day: conflicts?.firstDay, view: "day"))
+                FormBlock(question: .when, title: L("Hours those days"), systemImage: "clock-3") {
+                    FormChoices(options: [
+                        OptionCard(false, title: L("Closed all day"), description: L("No online booking; booking a visit asks your team to confirm."), icon: "calendar-off"),
+                        OptionCard(true, title: L("Special hours"), description: L("These hours replace the usual week on those dates."), icon: "clock-3"),
+                    ], selection: Binding(get: { special }, set: { chooseSpecial($0) }))
+                    if special {
+                        TeamRangesEditor(ranges: $ranges)
+                        Color.clear.frame(height: 0).id("ranges")
+                    }
                 }
-            }
-            // The web's "Name (optional)" part: the field under it, its label read aloud only.
-            ModalSection(title: L("Name") + " " + L("(optional)")) {
-                TextField(L("e.g. Christmas"), text: $label)
-                    .fieldChrome()
-                    .accessibilityLabel(L("Name"))
-            }
-            ModalSection(title: L("Hours those days")) {
-                ChoiceCards(options: [
-                    (false, L("Closed all day"), L("No online booking; booking a visit asks your team to confirm.")),
-                    (true, L("Special hours"), L("These hours replace the usual week on those dates.")),
-                ], selection: Binding(get: { special }, set: { chooseSpecial($0) }))
-                if special {
-                    TeamRangesEditor(ranges: $ranges)
-                        .padding(12)
-                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
-                    Color.clear.frame(height: 0).id("ranges")
-                }
-            }
-            if closure == nil && !otherLocations.isEmpty {
-                ModalSection(title: L("Also at"), subtitle: L("The same days and hours at your other locations. Each keeps its own copy to change later.")) {
-                    ForEach(otherLocations) { location in
-                        let on = alsoAt.contains(location.id)
-                        Button {
-                            alsoAt = on ? alsoAt.filter { $0 != location.id } : alsoAt + [location.id]
-                        } label: {
-                            // The web's checkbox rows: a 20 tick, the name, a 1 pt box.
-                            HStack(spacing: 12) {
-                                Tick(on: on)
-                                Text(location.name).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.horizontal, 12).padding(.vertical, 10)
-                            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
+                if closure == nil && !otherLocations.isEmpty {
+                    FormBlock(question: .where, title: L("Also at"), hint: L("The same days and hours at your other locations. Each keeps its own copy to change later.")) {
+                        FormChoices(options: otherLocations.map { OptionCard($0.id, title: $0.name, icon: "map-pin") },
+                                    selection: Binding(get: { Set(alsoAt) }, set: { picked in alsoAt = otherLocations.map(\.id).filter(picked.contains) }))
                     }
                 }
             }

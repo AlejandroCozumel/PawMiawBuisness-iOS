@@ -236,9 +236,9 @@ struct ClientsChartView: View {
             if archived { closingBanner(chart) }
             if let from = chart.pet.movedFrom {
                 // It came from another client: its earlier history is read here, and lives on the earlier record.
-                NoticeCard(tone: .warning, title: LF("Came from %@", from.clientName ?? "—"), message: L("Its earlier history shows here to read. It is changed only on the earlier record."), actionTitle: reading ? nil : L("Open the earlier record")) {
+                NoticeCard(tone: .warning, title: LF("Came from %@", from.clientName ?? "—"), message: L("Its earlier history shows here to read. It is changed only on the earlier record."), actionTitle: reading ? nil : L("Open the earlier record"), action: {
                     route = .clientPet(clientId: from.clientId, petId: from.petId)
-                }
+                })
             }
             if !reading { quickActions(chart) }
             // Always on screen, before anything else.
@@ -503,10 +503,10 @@ struct ClientsChartSectionTitle: View {
 }
 
 extension View {
-    /// A bordered box inside a card (web `rounded-box border border-soft`): 16 corners, a 1 pt grey border, a fill.
-    func clientsChartBox<S: ShapeStyle>(_ fill: S, border: Color = Theme.borderSoft, lineWidth: CGFloat = 1) -> some View {
+    /// A bordered box inside a card (web `rounded-box border border-soft`): 16 corners, the shared border and a fill.
+    func clientsChartBox<S: ShapeStyle>(_ fill: S, border: Color = Theme.borderSoft) -> some View {
         background(fill, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(border, lineWidth: lineWidth))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(border, lineWidth: Theme.borderWidth))
     }
 
     /// The same box on the surface.
@@ -746,7 +746,7 @@ struct ClientsWeightCard: View {
                 RowDivider()
                 FlowLayout(spacing: 8) {
                     HStack(spacing: 6) {
-                        Circle().strokeBorder(Theme.apricot, lineWidth: 1.75).background(Circle().fill(Theme.surface)).frame(width: 10, height: 10)
+                        Circle().strokeBorder(Theme.apricot, lineWidth: Theme.borderWidth).background(Circle().fill(Theme.surface)).frame(width: 10, height: 10)
                         Text(LF("At home: %@ · %@", ClientsText.weight(latest) ?? "—", ClientsText.shortDay(home.latestAt))).font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
                     }
                     .frame(minHeight: 40)

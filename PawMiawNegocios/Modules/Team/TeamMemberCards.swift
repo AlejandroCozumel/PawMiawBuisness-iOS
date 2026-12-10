@@ -180,7 +180,7 @@ struct TeamMemberAccessCard: View {
                     .padding(.horizontal, 14).padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Theme.wash(Theme.mango, 9), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.mango, 50, with: Theme.borderSoft), lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.mango, 50, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 8, alignment: .top)], spacing: 8) {
                     ForEach(some, id: \.group.key) { entry in
@@ -199,7 +199,7 @@ struct TeamMemberAccessCard: View {
                         }
                         .padding(.horizontal, 14).padding(.vertical, 10)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                     }
                 }
                 if !none.isEmpty {
@@ -261,7 +261,7 @@ struct TeamMemberAccessCard: View {
                 .overlay(alignment: .top) { RowDivider() }
             }
         }
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 }
 
@@ -413,7 +413,7 @@ struct TeamMemberOnlineCard: View {
                         }
                     }
                     .padding(.horizontal, 12).padding(.vertical, 6)
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(error != nil ? Theme.destructive : Theme.borderSoft, lineWidth: error != nil ? 2 : 1))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(error != nil ? Theme.destructive : Theme.borderSoft, lineWidth: Theme.borderWidth))
                     if let error { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
                 }
             }

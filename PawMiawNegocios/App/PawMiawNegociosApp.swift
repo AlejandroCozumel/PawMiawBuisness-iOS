@@ -31,6 +31,8 @@ struct PawMiawNegociosApp: App {
                 .tint(Theme.blue)
                 .preferredColorScheme(theme == "dark" ? .dark : .light)
                 .toastHost()
+                // "Your plan is full" (PlanLimitSheet), over any sheet.
+                .planLimitHost()
                 // Back from Google's sign-in page.
                 .onOpenURL { _ = SocialSignIn.handle($0) }
         }
@@ -93,6 +95,7 @@ struct WorkspaceGate: View {
                     ErrorState(message: message) { await workspace.load() }
                     PMButton(L("Sign out"), variant: .outline, size: .compact) { Task { await session.signOut() } }
                 }
+                .padding(.horizontal, 16)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Theme.canvas.ignoresSafeArea())
             case .ready:
@@ -154,8 +157,11 @@ struct WorkspacePausedView: View {
     @State private var ownerName: String?
     @State private var choosingPlan = false
     @State private var updatingCard = false
+    @State private var choosingFree = false
 
     private var manages: Bool { WorkspaceAccess.managesPlan(workspace) }
+    /// "Continue on Free": the owner, once a plan or trial ended (never before a first plan).
+    private var offersFree: Bool { !legacy && workspace.role == "owner" && reason != nil && reason != "never_paid" }
     private var reason: String? { WorkspaceAccess.reason(workspace) }
     /// An older server (no `access`): the old locked screen, as the web and Android keep it.
     /// It refuses a paused business's reads and has no Pay now, so neither is offered.
@@ -182,6 +188,9 @@ struct WorkspacePausedView: View {
                 } else if manages {
                     planButton
                 }
+                if offersFree {
+                    PMButton(L("Continue on Free"), systemImage: "leaf", variant: .outline, fullWidth: true) { choosingFree = true }
+                }
                 PMButton(manages || legacy ? L("I already did: check again") : L("Check again"), variant: .outline, fullWidth: true, isWorking: checking) {
                     checking = true
                     // Stripe first, so a payment its webhook hasn't brought yet opens the business now.
@@ -199,6 +208,9 @@ struct WorkspacePausedView: View {
         .task(id: workspace.clinicId) { await loadOwner() }
         .sheet(isPresented: $choosingPlan) {
             OnboardPlansScreen(workspace: workspace) { choosingPlan = false }
+        }
+        .sheet(isPresented: $choosingFree) {
+            WorkspaceFreePlanSheet(workspace: workspace) { await store.load() }
         }
     }
 

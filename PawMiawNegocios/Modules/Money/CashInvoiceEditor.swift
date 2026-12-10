@@ -225,34 +225,44 @@ struct CashInvoiceEditorSheet: View {
     // MARK: Step 2: the bill
 
     @ViewBuilder private var billStep: some View {
-        ModalSection(title: L("What it charges"), systemImage: "file-text", tint: Theme.aqua) {
-            VStack(alignment: .leading, spacing: 12) {
+        FormFlow {
+            FormBlock(question: .what, title: L("What it charges"), systemImage: "file-text") {
                 if lines.isEmpty {
-                    Text(L("Nothing on the bill yet. Find a service or product below, or type a line by hand."))
-                        .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                        .padding(.horizontal, 12).padding(.vertical, 12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+                    FormNotice(message: L("Nothing on the bill yet. Find a service or product below, or type a line by hand."))
                 }
                 ForEach($lines) { $line in lineEditor($line) }
                 itemSearch
                 if let error = form.error("lines") { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
             }
+            .id("lines")
+            discountBlock
+            FormBlock(question: .notes, title: L("Notes"), hint: L("Neither note is printed on the client’s receipt.")) {
+                PMTextField(L("Billing note"), text: $billingNote, prompt: L("For the desk: what to check, how to follow up."), multiline: true, icon: "receipt-text")
+                PMTextField(L("Internal notes"), text: $notes, prompt: L("Anything the clinic should keep on the bill itself."), multiline: true, icon: "notebook-pen")
+            }
         }
-        .id("lines")
-        ModalSection(title: L("Discount and total"), systemImage: "circle-dollar-sign", tint: Theme.butter) {
-            if canDiscount {
-                MoneyField(label: L("Discount"), cents: Binding(get: { discount }, set: { discount = $0; changed = true }), key: "discount", form: form)
-                if discountNeedsReason { CashReasonField(kind: .discount, text: $discountReason, key: "discountReason", form: form) }
-            } else if (discount ?? 0) > 0 {
-                FactRow(label: L("Discount"), value: cashMoney(discount))
+    }
+
+    private var discountBlock: some View {
+        FormBlock(question: .price, title: L("Discount and total"), systemImage: "circle-dollar-sign") {
+            FormGrid {
+                if canDiscount {
+                    MoneyField(label: L("Discount"), cents: Binding(get: { discount }, set: { discount = $0; changed = true }), key: "discount", form: form)
+                } else if (discount ?? 0) > 0 {
+                    FormFacts([FormFact(L("Discount"), value: cashMoney(discount))])
+                }
+                if dateLocked {
+                    FormFacts([FormFact(L("Bill date"), value: DateText.date(issuedAt), icon: "calendar-days")])
+                } else {
+                    DateTimeField(label: L("Bill date"), date: Binding(get: { issuedAt }, set: { issuedAt = $0; changed = true }), components: [.date], key: "issuedAt", form: form, required: true)
+                }
+            }
+            if canDiscount, discountNeedsReason { CashReasonField(kind: .discount, text: $discountReason, key: "discountReason", form: form) }
+            if !canDiscount, (discount ?? 0) > 0 {
                 Text(L("You can see the discount here, but your role cannot change it.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
             }
             if dateLocked {
-                FactRow(label: L("Bill date"), value: DateText.date(issuedAt))
                 Text(L("Fixed once the bill left draft: it is the day its money counts.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-            } else {
-                DateTimeField(label: L("Bill date"), date: Binding(get: { issuedAt }, set: { issuedAt = $0; changed = true }), components: [.date], key: "issuedAt", form: form, required: true)
             }
             VStack(alignment: .leading, spacing: 6) {
                 CashBillTotalRow(label: L("Subtotal"), value: cashMoney(subtotal))
@@ -268,31 +278,26 @@ struct CashInvoiceEditorSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
         }
-        ModalSection(title: L("Notes"), systemImage: "file-text", tint: Theme.surfaceMuted) {
-            PMTextField(L("Billing note"), text: $billingNote, prompt: L("For the desk: what to check, how to follow up."), multiline: true)
-            PMTextField(L("Internal notes"), text: $notes, prompt: L("Anything the clinic should keep on the bill itself."), multiline: true)
-            Text(L("Neither note is printed on the client’s receipt.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-        }
     }
 
     // MARK: Step 3: where it goes
 
     @ViewBuilder private var destinationStep: some View {
-        // The question with its red mark, what it comes to, then the three ways (web `OptionCardGrid`).
-        VStack(alignment: .leading, spacing: 4) {
-            FieldLabel(L("Where does this bill go?"), required: true)
-            Text(LF(includesTax ? "%@, tax included, for %@." : "%@ before tax for %@.", cashMoney(total), client?.name.nonEmpty ?? bill?.clientName ?? "") + " " + L("Once it leaves draft, its products leave the shelf and its medicines count against their prescription."))
-                .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        OptionCards(options: destinationOptions, selection: Binding(get: { destination }, set: { next in
-            destination = next
-            form.clear("dueAt")
-            changed = true
-        }))
-        if destination == "open" {
-            // The family's receipt says it, and they are reminded the day before (docs/family-money.md §3).
-            DateTimeField(label: L("Pay by"), date: $dueAt, min: issuedAt, components: [.date], key: "dueAt", form: form, hint: L("The family sees this date and is reminded the day before."), required: true)
+        // The question with its red mark, what it comes to, then the three ways (web `FormChoice` grid).
+        FormFlow {
+            FormBlock(question: .save, title: L("Where does this bill go?"),
+                      hint: LF(includesTax ? "%@, tax included, for %@." : "%@ before tax for %@.", cashMoney(total), client?.name.nonEmpty ?? bill?.clientName ?? "") + " " + L("Once it leaves draft, its products leave the shelf and its medicines count against their prescription."),
+                      required: true) {
+                OptionCards(options: destinationOptions, selection: Binding(get: { destination }, set: { next in
+                    destination = next
+                    form.clear("dueAt")
+                    changed = true
+                }))
+                if destination == "open" {
+                    // The family's receipt says it, and they are reminded the day before (docs/family-money.md §3).
+                    DateTimeField(label: L("Pay by"), date: $dueAt, min: issuedAt, components: [.date], key: "dueAt", form: form, hint: L("The family sees this date and is reminded the day before."), required: true)
+                }
+            }
         }
     }
 
@@ -330,12 +335,12 @@ struct CashInvoiceEditorSheet: View {
                         }
                         LoadMoreRow(hasMore: found.count > shownFound || foundMore, busy: finding) { Task { await more() } }
                     }
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                 }
             }
         }
         .padding(12)
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4])))
     }
 
     private func foundRow(_ item: CashFoundItem) -> some View {
@@ -383,13 +388,9 @@ struct CashInvoiceEditorSheet: View {
         let key = value.key
         VStack(alignment: .leading, spacing: 12) {
             PMTextField(L("What is charged"), text: line.label, key: "label-\(key)", form: form, prompt: L("e.g. Annual wellness exam"), required: true)
-            HStack(alignment: .top, spacing: 12) {
-                FormField(label: L("Qty"), key: "qty-\(key)", form: form, required: true) {
-                    TextField("1", text: Binding(get: { value.quantity.map(String.init) ?? "" }, set: { line.wrappedValue.quantity = Int($0.filter(\.isNumber)); changed = true; form.clear("qty-\(key)") }))
-                        .keyboardType(.numberPad).multilineTextAlignment(.center).monospacedDigit()
-                        .fieldChrome(invalid: form.error("qty-\(key)") != nil)
-                }
-                .frame(width: 88)
+            FormGrid {
+                PMTextField(L("Qty"), text: Binding(get: { value.quantity.map(String.init) ?? "" }, set: { line.wrappedValue.quantity = Int($0.filter(\.isNumber)); changed = true }),
+                            key: "qty-\(key)", form: form, prompt: "1", required: true, number: .plain, icon: "hash")
                 MoneyField(label: L("Unit price"), cents: Binding(get: { value.unitAmount }, set: { line.wrappedValue.unitAmount = $0; changed = true }), key: "price-\(key)", form: form)
                     .disabled(value.courtesy && value.unit <= 0)
             }
@@ -413,18 +414,13 @@ struct CashInvoiceEditorSheet: View {
                 if value.unpriced {
                     Text(L("Needs a price")).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.destructive)
                 }
-                if value.unit <= 0 || value.courtesy {
-                    Toggle(isOn: Binding(get: { value.courtesy }, set: {
-                        line.wrappedValue.courtesy = $0
-                        line.wrappedValue.unitAmount = $0 ? 0 : nil
-                        changed = true
-                    })) {
-                        Text(L("Courtesy")).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                    }
-                    .toggleStyle(PMSwitchStyle())
-                    .fixedSize()
-                    .accessibilityHint(L("Given on purpose for $0: it doesn’t hold the bill for a price."))
-                }
+            }
+            if value.unit <= 0 || value.courtesy {
+                FormToggle(L("Courtesy"), detail: L("Given on purpose for $0: it doesn’t hold the bill for a price."), icon: "gift", isOn: Binding(get: { value.courtesy }, set: {
+                    line.wrappedValue.courtesy = $0
+                    line.wrappedValue.unitAmount = $0 ? 0 : nil
+                    changed = true
+                }))
             }
             HStack(spacing: 12) {
                 Spacer(minLength: 0)
@@ -439,7 +435,7 @@ struct CashInvoiceEditorSheet: View {
                 CashReasonField(kind: kind, text: line.reason, key: "reason-\(key)", form: form)
             }
             if value.needsPrescription, let catalogId = value.catalogId {
-                FormField(label: L("Prescription"), key: "rx-\(key)", form: form) {
+                FormField(label: L("Prescription"), key: "rx-\(key)", form: form, icon: "file-text", below: true) {
                     CashPrescriptionPicker(petId: petId, catalogItemId: catalogId, selection: Binding(get: { line.wrappedValue.prescriptionItemId }, set: {
                         line.wrappedValue.prescriptionItemId = $0
                         changed = true
@@ -447,13 +443,12 @@ struct CashInvoiceEditorSheet: View {
                     }), quantity: value.quantity ?? 1, autoPick: false)
                 }
             }
-            TextField(L("A note on this line (optional)"), text: Binding(get: { value.description }, set: { line.wrappedValue.description = $0; changed = true }))
-                .font(Theme.text(14))
-                .fieldChrome()
+            PMTextField(L("Description"), text: Binding(get: { value.description }, set: { line.wrappedValue.description = $0; changed = true }),
+                        prompt: L("A note on this line (optional)"), icon: "align-left")
         }
         .padding(12)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     // MARK: Loading

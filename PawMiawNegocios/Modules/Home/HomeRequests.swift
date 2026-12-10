@@ -135,35 +135,37 @@ struct HomeProgramRequestSheet: View {
         ProviderModal(title: modalTitle, subtitle: modalSubtitle, systemImage: StaysWords.requestKindIcon(request.kind), accent: .aqua,
                       isDirty: !message.isEmpty || !reason.isEmpty, form: form, primaryTitle: canAnswer ? primaryTitle : nil, primaryVariant: variant,
                       isWorking: working, cancelTitle: canAnswer ? L("Cancel") : L("Close"), onPrimary: answer) {
-            StatusChip(text: status.0, state: status.1)
-            ModalSection(title: L("What they asked for")) {
-                FactRow(label: L("Start"), value: StaysWords.requestRange(request.kind, request.startDay, request.endDay))
-                if request.familyAcceptedAt != nil {
-                    Text(L("The family accepted these dates you proposed.")).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.blueText)
-                }
-                FactRow(label: L("Family"), value: request.clientName ?? L("A family"))
-                if let phone = request.clientPhone?.nonEmpty { PhoneLink(phone: phone) }
-                if let program = request.program?.nonEmpty { FactRow(label: L("What they are looking for"), value: program) }
-                if let place = request.location?.name { FactRow(label: L("Location"), value: place) }
-                if let notes = request.notes?.nonEmpty { StaysNoteBlock(label: L("Notes"), text: "“\(notes)”") }
-            }
-            outcome
-            if canAnswer {
-                // The web's answer panel: the three answers as one switch (the online bookings' too), on a pale blue card.
-                VStack(alignment: .leading, spacing: 16) {
-                    Segmented(options: answerOptions, selection: $mode, label: L("Answer"))
-                    switch mode {
-                    case .confirm: confirmForm
-                    case .propose: proposeForm
-                    case .decline: declineForm
+            FormFlow {
+                VStack(alignment: .leading, spacing: 12) {
+                    StatusChip(text: status.0, state: status.1)
+                    FormBlock(question: .what, title: L("What they asked for")) {
+                        FormFacts([
+                            FormFact(L("Start"), value: StaysWords.requestRange(request.kind, request.startDay, request.endDay), icon: "calendar-days", hue: .butter),
+                            FormFact(L("Family"), value: request.clientName ?? L("A family"), icon: "user-round", hue: .sky),
+                            FormFact(L("What they are looking for"), value: request.program?.nonEmpty, icon: "clipboard-list"),
+                            FormFact(L("Location"), value: request.location?.name, icon: "map-pin", hue: .mint),
+                        ])
+                        if request.familyAcceptedAt != nil {
+                            Text(L("The family accepted these dates you proposed.")).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.blueText)
+                        }
+                        if let phone = request.clientPhone?.nonEmpty { PhoneLink(phone: phone) }
+                        if let notes = request.notes?.nonEmpty { FormNotice(title: L("Notes"), message: "“\(notes)”", icon: "notebook-pen") }
                     }
+                    outcome
                 }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.wash(Theme.blue, 5), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
-            } else if request.status == "pending" {
-                Text(L("Someone with access to book this can answer it.")).font(Theme.smallFont).foregroundStyle(Theme.inkSoft)
+                if canAnswer {
+                    // The web's answer panel: the three answers as one switch (the online bookings' too).
+                    FormBlock(question: .save, title: L("Answer")) {
+                        Segmented(options: answerOptions, selection: $mode, label: L("Answer"))
+                        switch mode {
+                        case .confirm: confirmForm
+                        case .propose: proposeForm
+                        case .decline: declineForm
+                        }
+                    }
+                } else if request.status == "pending" {
+                    Text(L("Someone with access to book this can answer it.")).font(Theme.smallFont).foregroundStyle(Theme.inkSoft)
+                }
             }
         }
         .presentationDetents([.large])
@@ -183,14 +185,14 @@ struct HomeProgramRequestSheet: View {
         switch request.status {
         case "proposed":
             let start = request.proposedStartDay ?? request.startDay
-            NoticeCard(tone: .info, title: LF("You proposed %@", StaysWords.requestRange(request.kind, start, request.proposedEndDay ?? start)),
+            FormNotice(tone: .info, title: LF("You proposed %@", StaysWords.requestRange(request.kind, start, request.proposedEndDay ?? start)),
                        message: (request.providerMessage?.nonEmpty.map { "“\($0)” " } ?? "") + L("Waiting for the family to accept or cancel."))
         case "declined":
-            NoticeCard(tone: .problem, title: L("Declined"), message: request.providerMessage.map { "“\($0)”" })
+            FormNotice(tone: .danger, title: L("Declined"), message: request.providerMessage.map { "“\($0)”" })
         case "cancelled":
-            NoticeCard(tone: .info, title: L("The family cancelled this request"))
+            FormNotice(tone: .info, title: L("The family cancelled this request"))
         case "confirmed":
-            NoticeCard(tone: .success, title: L("Confirmed"), message: (request.appointmentIds ?? []).isEmpty ? nil : LP((request.appointmentIds ?? []).count, "%d visit booked.", "%d visits booked."))
+            FormNotice(tone: .good, title: L("Confirmed"), message: (request.appointmentIds ?? []).isEmpty ? nil : LP((request.appointmentIds ?? []).count, "%d visit booked.", "%d visits booked."))
         default:
             EmptyView()
         }
@@ -233,30 +235,31 @@ struct HomeProgramRequestSheet: View {
 
     @ViewBuilder
     private var confirmForm: some View {
-        MenuField(label: L("Service"), options: serviceOptions, selection: serviceBinding)
-        MenuField(label: L("Who goes"), options: memberOptions, selection: $memberId)
-        DayField(label: L("First session"), day: $firstDay, min: StaysDay.today(), key: "firstDay", form: form)
-        TimeField(label: L("Time"), value: $time)
-        MenuField(label: L("Weekly sessions"), options: sessionOptions, selection: $sessions)
-        MenuField(label: L("Length of each visit"), options: lengthOptions, selection: $duration)
-        PMTextField(L("A line for the family (optional)"), text: $message)
+        FormGrid {
+            MenuField(label: L("Service"), options: serviceOptions, selection: serviceBinding, icon: "clipboard-list")
+            MenuField(label: L("Who goes"), options: memberOptions, selection: $memberId, icon: "user-round-check")
+            DayField(label: L("First session"), day: $firstDay, min: StaysDay.today(), key: "firstDay", form: form, icon: "calendar-days")
+            TimeField(label: L("Time"), value: $time, icon: "clock-3")
+            MenuField(label: L("Weekly sessions"), options: sessionOptions, selection: $sessions, icon: "hash")
+            MenuField(label: L("Length of each visit"), options: lengthOptions, selection: $duration, icon: "hourglass")
+        }
+        PMTextField(L("A line for the family (optional)"), text: $message, icon: "message-circle")
         Text(totalLine).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
     }
 
     @ViewBuilder
     private var proposeForm: some View {
-        DayField(label: L("Start"), day: $startDay, min: StaysDay.today(), key: "dates", form: form)
-        PMTextField(L("A line for the family (optional)"), text: $message, prompt: L("e.g. We are full that weekend, the next one is free."), multiline: true)
+        DayField(label: L("Start"), day: $startDay, min: StaysDay.today(), key: "dates", form: form, icon: "calendar-days")
+        PMTextField(L("A line for the family (optional)"), text: $message, prompt: L("e.g. We are full that weekend, the next one is free."), multiline: true, icon: "message-circle")
     }
 
     @ViewBuilder
     private var declineForm: some View {
-        FlowLayout(spacing: 6) {
-            ForEach(["We are full on those dates.", "We can’t take this pet.", "We don’t offer that at the moment."], id: \.self) { quick in
-                FilterChip(title: L(quick), isSelected: reason == L(quick)) { reason = L(quick); form.clear("reason") }
-            }
-        }
-        PMTextField(L("Why (the family reads this)"), text: $reason, key: "reason", form: form, multiline: true)
+        let quick = [L("We are full on those dates."), L("We can’t take this pet."), L("We don’t offer that at the moment.")]
+        FormChoices(options: quick.map { OptionCard($0, title: $0, icon: nil, hue: .periwinkle) },
+                    selection: Binding(get: { quick.contains(reason) ? reason : nil }, set: { if let picked = $0 { reason = picked; form.clear("reason") } }),
+                    stacked: true)
+        PMTextField(L("Why (the family reads this)"), text: $reason, key: "reason", form: form, multiline: true, icon: "notebook-pen")
     }
 
     static func minutesLabel(_ minutes: Int) -> String {

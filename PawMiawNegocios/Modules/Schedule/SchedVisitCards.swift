@@ -145,18 +145,24 @@ private struct SchedTriageSheet: View {
             save(clear: false)
         } content: {
             // The web's triage sheet: the priority, why (required), then the quick vitals, always open.
-            VStack(alignment: .leading, spacing: 8) {
-                PillPicker(options: HospWords.priorities.map { ($0, HospWords.triage($0)) }, choice: Binding(get: { draft.priority }, set: { draft.priority = $0; draft.on = true; invalid = nil }))
-                if invalid == .priority { Text(SchedTriageDraft.missingText(.priority)).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.destructive) }
-            }
-            .id("priority")
-            VStack(alignment: .leading, spacing: 8) {
-                PMTextField(L("Why"), text: Binding(get: { draft.reason }, set: { draft.reason = $0; invalid = nil }), prompt: L("Why they came, e.g. Hit by a car, breathing fast"), required: true)
-                if invalid == .reason { Text(SchedTriageDraft.missingText(.reason)).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.destructive) }
-            }
-            ModalSection(title: L("Quick vitals"), subtitle: L("A new reading; earlier ones stay on the chart.")) {
-                HospVitalsFields(draft: $draft.vitals, invalid: vitalInvalid)
-                    .onChange(of: draft.vitals) { _, _ in invalid = nil }
+            FormFlow {
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        FormChoices(options: HospWords.priorities.map { OptionCard($0, title: HospWords.triage($0), icon: nil, accent: HospTone.triage($0)) },
+                                    selection: Binding(get: { draft.priority }, set: { draft.priority = $0; draft.on = true; invalid = nil }),
+                                    invalid: invalid == .priority, minimum: 96)
+                        if invalid == .priority { Text(SchedTriageDraft.missingText(.priority)).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+                    }
+                    .id("priority")
+                    VStack(alignment: .leading, spacing: 6) {
+                        PMTextField(L("Why"), text: Binding(get: { draft.reason }, set: { draft.reason = $0; invalid = nil }), prompt: L("Why they came, e.g. Hit by a car, breathing fast"), required: true, icon: "stethoscope")
+                        if invalid == .reason { Text(SchedTriageDraft.missingText(.reason)).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+                    }
+                }
+                FormBlock(question: .health, title: L("Quick vitals"), hint: L("A new reading; earlier ones stay on the chart."), systemImage: "activity") {
+                    HospVitalsFields(draft: $draft.vitals, invalid: vitalInvalid)
+                        .onChange(of: draft.vitals) { _, _ in invalid = nil }
+                }
             }
         }
         .onAppear {
@@ -365,8 +371,8 @@ struct SchedVisitChart: View {
             }
             .padding(.horizontal, 14)
             if canLogWeight {
-                HStack(spacing: 8) {
-                    TextField(L("Today, in kg"), text: $weight).font(Theme.bodyFont).keyboardType(.decimalPad).fieldChrome()
+                HStack(alignment: .center, spacing: 8) {
+                    PMTextField(L("Weight"), text: $weight, prompt: L("Today, in kg"), keyboard: .decimalPad, icon: "scale")
                     PMButton(L("Save"), variant: .outline, size: .compact, isWorking: saving) { saveWeight() }
                         .disabled(weight.nonEmpty == nil)
                 }
@@ -530,20 +536,27 @@ struct SchedVisitUpdatesCard: View {
                 SectionCard(title: L("Notes to the family"), subtitle: linked ? L("Send the family a note from this visit — a photo, a mood, a line. It shows on their Home in PawMiaw, with a notification.") : nil, icon: "message-square-heart", accent: Theme.pink) {
                     EmptyView()
                 } content: {
-                  VStack(alignment: .leading, spacing: 12) {
-                    if linked && canSend && happened {
-                        PMButton(L("Send an update"), systemImage: "send", size: .compact) { composing = true }
-                    }
-                    if !linked && canSend && happened {
-                        NoticeCard(tone: .info, title: LF("%@ isn’t on PawMiaw", appointment.clientName), message: L("Send them a note by WhatsApp instead."))
-                        if let url = schedWhatsAppURL(appointment.clientPhone, message: LF("Hi %@, a quick note about %@: ", NameText.firstName(appointment.clientName), appointment.petName)) {
-                            Link(destination: url) { HStack(spacing: 6) { Glyph("message-circle", size: 16); Text("WhatsApp") } }.buttonStyle(.pm(.outline, size: .compact))
+                  VStack(alignment: .leading, spacing: 0) {
+                    if (linked && canSend && happened) || (!linked && canSend && happened) || (linked && updates.isEmpty) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            if linked && canSend && happened {
+                                PMButton(L("Send an update"), systemImage: "send", size: .compact) { composing = true }
+                            }
+                            if !linked && canSend && happened {
+                                NoticeCard(tone: .info, title: LF("%@ isn’t on PawMiaw", appointment.clientName), message: L("Send them a note by WhatsApp instead."))
+                                if let url = schedWhatsAppURL(appointment.clientPhone, message: LF("Hi %@, a quick note about %@: ", NameText.firstName(appointment.clientName), appointment.petName)) {
+                                    Link(destination: url) { HStack(spacing: 6) { Glyph("message-circle", size: 16); Text("WhatsApp") } }.buttonStyle(.pm(.outline, size: .compact))
+                                }
+                            }
+                            if linked && updates.isEmpty {
+                                Text(L("No notes sent from this visit yet.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                            }
                         }
+                        .padding(16)
+                        if !updates.isEmpty { RowDivider() }
                     }
-                    if linked && updates.isEmpty {
-                        Text(L("No notes sent from this visit yet.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                    }
-                    ForEach(updates) { update in
+                    ForEach(Array(updates.enumerated()), id: \.element.id) { index, update in
+                        if index > 0 { RowDivider() }
                         HStack(alignment: .top, spacing: 10) {
                             if let photo = APIConfig.assetURL(update.photoUrl) {
                                 AsyncImage(url: photo) { phase in
@@ -559,11 +572,10 @@ struct SchedVisitUpdatesCard: View {
                             }
                             Spacer(minLength: 0)
                         }
-                        .padding(10)
-                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
                     }
                   }
-                  .padding(16)
                 }
             } else {
                 LoadAnchor()
@@ -594,34 +606,20 @@ private struct SchedVisitUpdateSheet: View {
                       isDirty: !message.isEmpty || photo.data != nil || mood != nil, form: form, primaryTitle: L("Send to the family"), isWorking: working, primaryIcon: "send") {
             send()
         } content: {
-            ModalSection(title: LF("How is %@ doing?", petName)) {
-                // Five tiles, an emoji over its word (web visit-updates-card).
-                HStack(spacing: 8) {
-                    ForEach(StaysWords.moods, id: \.value) { option in
-                        let chosen = mood == option.value
-                        let shape = RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous)
-                        Button { mood = chosen ? nil : option.value } label: {
-                            VStack(spacing: 4) {
-                                Text(option.emoji).font(.system(size: 24))
-                                Text(StaysWords.mood(option.value)?.label ?? option.label)
-                                    .font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft)
-                                    .lineLimit(1).minimumScaleFactor(0.7)
-                            }
-                            .padding(.vertical, 12)
-                            .frame(maxWidth: .infinity)
-                            .background(chosen ? AnyShapeStyle(Theme.wash(Theme.lime, 30)) : AnyShapeStyle(Theme.surface), in: shape)
-                            .overlay(shape.strokeBorder(chosen ? Theme.blue : Theme.borderSoft, lineWidth: 2))
-                            .contentShape(shape)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(chosen ? .isSelected : [])
-                    }
+            FormFlow {
+                FormBlock(question: .health, title: LF("How is %@ doing?", petName), systemImage: "smile") {
+                    // One mood or none: a second tap on the chosen one clears it.
+                    FormChoices(options: StaysWords.moods.map { option in
+                        OptionCard(option.value, title: StaysWords.mood(option.value)?.label ?? option.label, icon: nil, hue: .teal, emoji: option.emoji)
+                    }, selection: $mood, allowsClear: true, minimum: 132)
+                }
+                FormBlock(question: .notes, title: L("A line for the family"), systemImage: "message-circle") {
+                    PMTextField(L("A line for the family"), text: $message, key: "message", form: form, prompt: LF("e.g. Bath done, drying now — %@ is being a star", petName), multiline: true, icon: "message-circle")
+                }
+                FormBlock(question: .notes, title: L("Photo"), systemImage: "camera") {
+                    PhotoField(label: L("Photo"), hint: L("Families love a photo mid-visit."), draft: $photo, allowsRemove: false)
                 }
             }
-            ModalSection(title: L("A line for the family")) {
-                SchedBareField(prompt: LF("e.g. Bath done, drying now — %@ is being a star", petName), text: $message, key: "message", form: form)
-            }
-            PhotoField(label: L("Photo"), hint: L("Families love a photo mid-visit."), draft: $photo, allowsRemove: false)
         }
     }
 
@@ -666,21 +664,27 @@ struct SchedVisitPrescriptions: View {
                         PMButton(L("Prescribe"), systemImage: "plus", size: .header) { writing = true }
                     }
                 } content: {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 0) {
                         if let items {
                             if items.isEmpty {
-                                Text(L("No prescriptions yet.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                                if rights.canWrite { PMButton(L("Prescribe"), systemImage: "plus", size: .compact) { writing = true } }
-                            }
-                            ForEach(items) { prescription in
-                                Button { opened = prescription.id } label: { StockPrescriptionRow(prescription: prescription) }
+                                VStack(alignment: .leading, spacing: 10) {
+                                    Text(L("No prescriptions yet.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                                    if rights.canWrite { PMButton(L("Prescribe"), systemImage: "plus", size: .compact) { writing = true } }
+                                }
+                                .padding(16)
+                            } else {
+                                ForEach(Array(items.enumerated()), id: \.element.id) { index, prescription in
+                                    if index > 0 { RowDivider() }
+                                    Button { opened = prescription.id } label: {
+                                        StockPrescriptionRow(prescription: prescription, bare: true)
+                                    }
                                     .buttonStyle(.plain)
+                                }
                             }
                         } else {
-                            LoadingState()
+                            LoadingState().padding(16)
                         }
                     }
-                    .padding(16)
                 }
             }
         }

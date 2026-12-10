@@ -59,7 +59,7 @@ struct CashFinanceCollections: View {
                 list(data)
                 if let credits = data.credits, !credits.isEmpty { creditsSection(credits, currency: data.summary.currency) }
             } else if let error {
-                CashFinError(title: L("Who owes could not be loaded."), message: error) { await load() }
+                ErrorState(message: error, title: L("Who owes could not be loaded.")) { await load() }
             } else {
                 LoadingState()
             }
@@ -95,7 +95,7 @@ struct CashFinanceCollections: View {
             .padding(12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(active ? Theme.inkStrong : Theme.borderSoft, lineWidth: 2))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(active ? Theme.inkStrong : Theme.borderSoft, lineWidth: Theme.borderWidth))
             .shadow(color: active ? Theme.navy.opacity(0.1) : .clear, radius: 1.5, y: 1)
             .contentShape(Rectangle())
         }
@@ -324,7 +324,7 @@ struct CashAccountScreen: View {
             if account.owed > 0 && canRecord { collecting = true }
         }
         .sheet(isPresented: $collecting) { if let account = loader.value { CashCollectSheet(account: account) { Task { await loader.load() } } } }
-        .sheet(isPresented: $depositing) { if let account = loader.value { DepositSheet(clientId: account.client.id, clientName: account.client.name) { await loader.load() } } }
+        .sheet(isPresented: $depositing) { if let account = loader.value { DepositSheet(clientId: account.client.id, clientName: account.client.name, onTaken: { await loader.load() }) } }
         .sheet(isPresented: $noting) { if let account = loader.value { CashNoteSheet(account: account) { Task { await loader.load() } } } }
         .sheet(isPresented: $limiting) { if let account = loader.value { CashCreditLimitSheet(account: account) { Task { await loader.load() } } } }
         .navigationDestination(isPresented: $openClient) { RouteView(route: .client(clientId)) }
@@ -515,7 +515,7 @@ struct CashAccountScreen: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 2))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -669,13 +669,16 @@ struct CashCollectSheet: View {
             ContextPills(client: account.client.walkIn == true ? nil : account.client.name, pets: pets) {
                 Chip(text: LF("Owes %@", money(account.owed)), tone: .muted, size: .large)
             }
-            ModalSection(title: L("Amount received")) {
-                MoneyField(label: L("Amount received"), cents: $amount, key: "amount", form: form)
-                    .id(seed)
-                PMButton(L("All of it"), variant: .outline, size: .compact) {
-                    amount = method == "credit" ? min(account.owed, account.credit) : account.owed
-                    seed += 1
-                    requestId = cashRequestId()
+            FormFlow {
+            FormBlock(question: .price, title: L("Amount received")) {
+                HStack(alignment: .center, spacing: 12) {
+                    MoneyField(label: L("Amount received"), cents: $amount, key: "amount", form: form)
+                        .id(seed)
+                    PMButton(L("All of it"), variant: .outline, size: .compact) {
+                        amount = method == "credit" ? min(account.owed, account.credit) : account.owed
+                        seed += 1
+                        requestId = cashRequestId()
+                    }
                 }
                 if (amount ?? 0) > 0 {
                     VStack(alignment: .leading, spacing: 4) {
@@ -697,19 +700,19 @@ struct CashCollectSheet: View {
                     .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
                 }
             }
-            ModalSection(title: L("How they paid")) {
+            FormBlock(question: .price, title: L("How they paid"), systemImage: "wallet") {
                 FlowLayout(spacing: 8) {
                     ForEach(methods, id: \.self) { entry in
                         CashMethodPill(title: CashText.method(entry), isOn: method == entry) { method = entry; requestId = cashRequestId() }
                     }
                 }
                 if method == "credit" {
-                    let over = (amount ?? 0) > account.credit
-                    Text(LF("From their deposits: %@ available.", money(account.credit))).font(Theme.text(14, weight: over ? .bold : .regular)).foregroundStyle(over ? Theme.destructive : Theme.inkSoft)
+                    FormNotice(tone: (amount ?? 0) > account.credit ? .danger : .info, message: LF("From their deposits: %@ available.", money(account.credit)))
                 } else if method != "cash" {
-                    PMTextField(L("Reference"), text: $reference, prompt: L("Reference (authorization, transfer…)"))
+                    PMTextField(L("Reference"), text: $reference, prompt: L("Reference (authorization, transfer…)"), icon: "hash")
                 }
                 CashRegisterGate(device: device, wantsCash: method == "cash")
+            }
             }
         }
         .modifier(CashKeepsRegister(device: device))
@@ -762,12 +765,18 @@ struct CashNoteSheet: View {
         ProviderModal(title: L("Follow up"), subtitle: L("What you talked about, and when they said they would pay."), systemImage: "notebook-pen", accent: .pink, isDirty: !body_.isEmpty || promising, form: form, primaryTitle: promising ? L("Save promise") : L("Save note"), isWorking: working, primaryIcon: "notebook-pen") {
             submit()
         } content: {
-            PMTextField(L("Note"), text: $body_, key: "body", form: form, prompt: L("Called, will pay on Friday…"), optional: promising, multiline: true)
-            ToggleRow(title: L("They promised to pay"), isOn: $promising)
-            if promising {
-                // A week from the business's today, never the device's.
-                DayField(label: L("By@day"), day: $promisedOn, min: account.today)
-                MoneyField(label: L("Amount (optional)"), cents: $promised, optional: true)
+            FormFlow {
+                FormBlock(question: .notes, title: L("Follow up"), hint: L("What you talked about, and when they said they would pay.")) {
+                    PMTextField(L("Note"), text: $body_, key: "body", form: form, prompt: L("Called, will pay on Friday…"), optional: promising, multiline: true, icon: "notebook-pen")
+                    ToggleRow(title: L("They promised to pay"), isOn: $promising, icon: "handshake")
+                    if promising {
+                        FormGrid {
+                            // A week from the business's today, never the device's.
+                            DayField(label: L("By@day"), day: $promisedOn, min: account.today)
+                            MoneyField(label: L("Amount (optional)"), cents: $promised)
+                        }
+                    }
+                }
             }
         }
         .presentationDetents([.medium, .large])
@@ -811,10 +820,14 @@ struct CashCreditLimitSheet: View {
                       secondaryActions: current != nil ? [ModalAction(L("Remove")) { save(nil) }] : []) {
             save(limit)
         } content: {
-            MoneyField(label: L("Credit limit"), cents: $limit, key: "limit", form: form, hint: current.map { LF("Up to %@", cashMoney($0, account.currency)) } ?? L("No limit"), optional: true)
-                .id(seed)
-            if let current, account.owed > current {
-                Chip(text: L("Over the limit"), tone: .danger, size: .medium)
+            FormFlow {
+                FormBlock(question: .settings, title: L("Credit limit"), systemImage: "shield-check") {
+                    MoneyField(label: L("Credit limit"), cents: $limit, key: "limit", form: form, hint: current.map { LF("Up to %@", cashMoney($0, account.currency)) } ?? L("No limit"), optional: true)
+                        .id(seed)
+                    if let current, account.owed > current {
+                        Chip(text: L("Over the limit"), tone: .danger, size: .medium)
+                    }
+                }
             }
         }
         .presentationDetents([.medium])

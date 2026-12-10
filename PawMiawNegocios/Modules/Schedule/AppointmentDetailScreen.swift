@@ -58,6 +58,7 @@ struct AppointmentDetailScreen: View {
     @State private var invoice: SchedInvoice?
     @State private var members: [SchedMember] = []
     @State private var sheet: SchedVisitSheet?
+    @State private var quickAction: QuickConfirmation?
     @State private var askToSign: SignatureAsk?
     @State private var pushed: ProviderRoute?
     @State private var busy = false
@@ -91,6 +92,7 @@ struct AppointmentDetailScreen: View {
             }
         }
         .asksToSign($askToSign)
+        .quickConfirmation($quickAction)
         .sheet(item: $sheet) { item in
             if let appointment { sheetView(item, appointment) }
         }
@@ -262,6 +264,12 @@ struct AppointmentDetailScreen: View {
                 sideCards(a, f)
             }
             bookingCard(a, f)
+            if workspace.can(.clientsView) {
+                SectionCard(L("Client"), icon: "user-round") {
+                    DetailContact(name: a.clientName, phone: a.clientPhone, route: .client(a.providerClientId))
+                        .padding(16)
+                }
+            }
             if !workspace.onlyOwnCare {
                 AuditHistoryCard(entityType: "provider_appointment", entityId: a.id, title: L("History of changes"), description: L("Every change to this visit, who made it and when."))
             }
@@ -444,7 +452,7 @@ struct AppointmentDetailScreen: View {
     }
 
     @ViewBuilder private func headerFooter(_ a: SchedAppointment, _ f: Facts) -> some View {
-        // A groom that is here: where it is, moved in one tap, and telling the family once it is ready.
+        // The current grooming stage and the family’s pickup notification.
         if a.serviceCategory == "groomer", a.groomStage != nil, f.waiting || f.status == "in_progress", f.start {
             RowDivider()
             SchedGroomStageBar(appointment: a, simple: simpleStages) { prompt in sheet = .gate(prompt) }
@@ -617,10 +625,6 @@ struct AppointmentDetailScreen: View {
             }
             .padding(16)
             if workspace.can(.clientsView) {
-                RowDivider()
-                linkRow(L("Client"), title: a.clientName, route: .client(a.providerClientId)) {
-                    Avatar(name: a.clientName, imageURL: a.clientPhotoUrl, size: 32)
-                }
                 RowDivider()
                 linkRow(L("Pet"), title: a.petName, route: .clientPet(clientId: a.providerClientId, petId: a.providerClientPetId)) {
                     PetAvatar(name: a.petName, species: a.petSpecies, photoURL: a.petPhotoUrl, size: 32)
@@ -800,6 +804,10 @@ struct AppointmentDetailScreen: View {
     }
 
     private func startVisit(_ a: SchedAppointment) {
+        quickAction = QuickConfirmation(title: L("Start"), message: a.petName, icon: "play") { startConfirmedVisit(a) }
+    }
+
+    private func startConfirmedVisit(_ a: SchedAppointment) {
         busy = true
         Task {
             defer { busy = false }
@@ -861,12 +869,15 @@ struct AppointmentDetailScreen: View {
     }
 
     private func move(_ a: SchedAppointment, _ path: String, _ success: String) {
-        Task {
-            do {
-                let _: SchedMoveResponse = try await SchedAPI.send("POST", "/provider-appointments/\(a.id)/\(path)", body: [:])
-                Toast.show(success)
-                announceDataChanged()
-            } catch { schedToast(error) }
+        let title = path == "undo-arrival" ? L("Undo arrival") : L("Reopen visit")
+        quickAction = QuickConfirmation(title: title, message: a.petName, icon: "undo-2") {
+            Task {
+                do {
+                    let _: SchedMoveResponse = try await SchedAPI.send("POST", "/provider-appointments/\(a.id)/\(path)", body: [:])
+                    Toast.show(success)
+                    announceDataChanged()
+                } catch { schedToast(error) }
+            }
         }
     }
 }

@@ -178,6 +178,8 @@ final class InboxOlfatoChatModel: ObservableObject {
     private func note(_ refusal: InboxOlfatoRefusal) {
         if refusal.code == "olfato_chat_not_found" { gone = true }
         if refusal.isGate { onGateRefusal?() }
+        // The Free plan: no Olfato, or this month's questions used (PlanLimitSheet).
+        if let plan = PlanLimitRefusal(code: refusal.code, data: refusal.data) { PlanLimit.show(plan) }
     }
 
     // MARK: Writing in place

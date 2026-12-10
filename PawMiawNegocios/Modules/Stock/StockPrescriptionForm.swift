@@ -298,9 +298,10 @@ struct StockMedicineForm: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ModalSection(title: L("Medicine")) {
-                PillPicker(options: [(value: true, title: L("From the Catalog")), (value: false, title: L("Write it in"))], selection: $fromCatalog)
+        FormFlow {
+            FormBlock(question: .health, title: L("Medicine"), systemImage: "pill") {
+                FormChoices(options: [OptionCard(true, title: L("From the Catalog"), icon: "package"), OptionCard(false, title: L("Write it in"), icon: "pen-line")],
+                            selection: $fromCatalog, minimum: 150)
                     .accessibilityLabel(L("Where the medicine comes from"))
                     .onChange(of: fromCatalog) { _, catalog in
                         // Writing it in lets go of the Catalog product and keeps its name to edit.
@@ -323,10 +324,7 @@ struct StockMedicineForm: View {
                         PMButton(L("Type it instead"), systemImage: "pen-line", variant: .outline) { fromCatalog = false }
                         Text(L("Its name comes from the Catalog, so the counter and the bill can hand it out against this prescription.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
                     }
-                    .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 2))
                 } else if fromCatalog {
                     FormField(label: L("Find in the Catalog"), key: key("medicineName"), hint: L("A Catalog product can be dispensed at the counter and on the bill."), form: form) {
                         SearchField(prompt: L("Search a product"), text: $query)
@@ -365,45 +363,41 @@ struct StockMedicineForm: View {
                         }
                     }
                 } else {
-                    PMTextField(L("Medicine (commercial name)"), text: $item.medicineName, key: key("medicineName"), form: form, required: true)
+                    PMTextField(L("Medicine (commercial name)"), text: $item.medicineName, key: key("medicineName"), form: form, required: true, icon: "pill")
                     if let message = error("medicineName"), form.error(key("medicineName")) == nil { fieldError(message) }
                 }
                 let conflicts = StockRxRules.allergyConflicts(item, sources: allergySources ?? allergies.map { StockAllergySource(trigger: $0) }).map(\.trigger)
                 if !conflicts.isEmpty {
-                    NoticeCard(tone: .problem, title: LF("It looks like an allergy on the chart: %@.", conflicts.joined(separator: ", ")), message: L("Check it before you sign. It can still be prescribed."), icon: "triangle-alert")
+                    FormNotice(tone: .danger, title: LF("It looks like an allergy on the chart: %@.", conflicts.joined(separator: ", ")), message: L("Check it before you sign. It can still be prescribed."))
                 }
             }
 
-            ModalSection(title: L("What it is")) {
-                PMTextField(L("Active ingredient"), text: $item.activeIngredient, key: key("activeIngredient"), form: form, hint: mexico ? L("NOM-064 asks for it next to the commercial name.") : nil, optional: !mexico)
+            FormBlock(question: .what, title: L("What it is"), systemImage: "flask-conical") {
+                PMTextField(L("Active ingredient"), text: $item.activeIngredient, key: key("activeIngredient"), form: form, hint: mexico ? L("NOM-064 asks for it next to the commercial name.") : nil, optional: !mexico, icon: "flask-conical")
                 if let message = error("activeIngredient"), form.error(key("activeIngredient")) == nil { fieldError(message) }
-                HStack(alignment: .top, spacing: 10) {
+                FormGrid(minimum: 150) {
                     PMTextField(L("Strength"), text: $item.strength, prompt: "250 mg")
                     PMTextField(L("Form"), text: $item.presentation, prompt: L("e.g. tablets"))
                 }
             }
 
-            ModalSection(title: L("How much"), subtitle: L("To sign: the dose, the dose by weight, or the instructions for the family.")) {
-                HStack(alignment: .top, spacing: 10) {
-                    StockRxNumberField(label: L("Dose"), text: $item.doseAmount, key: key("doseAmount"), form: form, prompt: "1", decimal: true)
-                    PMTextField(L("Unit"), text: $item.doseUnit, prompt: L("tablet, mL, drops"))
+            FormBlock(question: .health, title: L("How much"), hint: L("To sign: the dose, the dose by weight, or the instructions for the family."), systemImage: "scale") {
+                FormGrid(minimum: 150) {
+                    StockRxNumberField(label: L("Dose"), text: $item.doseAmount, key: key("doseAmount"), form: form, prompt: "1", decimal: true, icon: "hash")
+                    PMTextField(L("Unit"), text: $item.doseUnit, prompt: L("tablet, mL, drops"), icon: "ruler")
                 }
                 if let message = error("doseAmount"), form.error(key("doseAmount")) == nil { fieldError(message) }
-                HStack(alignment: .top, spacing: 10) {
+                FormGrid(minimum: 150) {
                     StockRxNumberField(label: L("Dose by weight"), text: $item.doseRate, key: key("doseRate"), form: form, prompt: "10", decimal: true)
-                    MenuField(label: L("Per"), options: StockRxRules.doseRateUnits.map { (value: $0, title: $0) }, selection: $item.doseRateUnit)
+                    MenuField(label: L("Per"), options: StockRxRules.doseRateUnits.map { (value: $0, title: $0) }, selection: $item.doseRateUnit, icon: "ruler")
                 }
                 if let message = error("doseRate"), form.error(key("doseRate")) == nil { fieldError(message) }
-                HStack(alignment: .top, spacing: 8) {
-                    Glyph("scale", size: 16).padding(.top, 2)
-                    Text(doseMaths).fixedSize(horizontal: false, vertical: true)
-                }
-                .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                FormNotice(message: doseMaths, icon: "scale")
             }
 
-            ModalSection(title: L("How it is given")) {
+            FormBlock(question: .when, title: L("How it is given"), systemImage: "clock-3") {
                 MenuField(label: L("Route"), options: StockRxRules.routes.map { (value: $0, title: StockRxRules.route($0)) }, selection: $item.route)
-                HStack(alignment: .top, spacing: 10) {
+                FormGrid(minimum: 150) {
                     StockRxNumberField(label: L("Every"), text: $item.everyHours, key: key("everyHours"), form: form, prompt: "12", suffix: L("hours"), decimal: true)
                     StockRxNumberField(label: L("For"), text: $item.durationDays, key: key("durationDays"), form: form, prompt: "7", optional: true, suffix: L("days"))
                 }
@@ -415,9 +409,9 @@ struct StockMedicineForm: View {
                           isOn: $item.asNeeded)
             }
 
-            ModalSection(title: L("How much to dispense")) {
-                HStack(alignment: .top, spacing: 10) {
-                    StockRxNumberField(label: L("Quantity"), text: $item.quantity, key: key("quantity"), form: form, prompt: "1")
+            FormBlock(question: .stock, title: L("How much to dispense")) {
+                FormGrid(minimum: 150) {
+                    StockRxNumberField(label: L("Quantity"), text: $item.quantity, key: key("quantity"), form: form, prompt: "1", icon: "hash")
                     PMTextField(L("Of"), text: $item.quantityUnit, prompt: L("boxes, tablets"))
                 }
                 if let message = error("quantity"), form.error(key("quantity")) == nil { fieldError(message) }
@@ -427,9 +421,10 @@ struct StockMedicineForm: View {
                 if let message = error("refills"), form.error(key("refills")) == nil { fieldError(message) }
             }
 
-            ModalSection(title: L("Controlled")) {
+            FormBlock(question: .health, title: L("Controlled"), systemImage: "triangle-alert") {
                 MenuField(label: L("Controlled medicine"), options: [(value: "", title: mexico ? L("Not controlled (Group II or III)") : L("Not controlled"))] + StockRxRules.schedules(country).map { (value: $0, title: StockRxWords.schedule($0) ?? $0) },
-                          selection: $item.controlSchedule, key: key("controlSchedule"), form: form, optional: true)
+                          selection: $item.controlSchedule, key: key("controlSchedule"), form: form, optional: true,
+                          hint: item.controlSchedule.isEmpty ? L("Choose its class if it is a controlled medicine. Most are not.") : nil)
                     .onChange(of: item.controlSchedule) { _, value in
                         // A class with fewer refills brings the number down to what it allows.
                         if !value.isEmpty { item.refills = String(min(Int(StockItemDraft.number(item.refills) ?? 0), StockRxRules.maxRefills(value))) }
@@ -437,31 +432,21 @@ struct StockMedicineForm: View {
                 if let message = error("controlSchedule") { fieldError(message) }
                 if let schedule = item.controlSchedule.nonEmpty {
                     let validity = StockRxRules.validity(schedule)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(L("What this class asks of the prescription:")).font(Theme.text(14, weight: .bold))
-                        ForEach([
-                            L("A prescription of its own: no other medicine goes with it."),
-                            refillCap == 0 ? L("No refills.") : LF("Up to %d refills.", refillCap),
-                            validity.defaultDays == validity.maxDays ? LF("Valid for %d days.", validity.maxDays) : LF("Valid for %d days unless you set fewer or more, up to %d.", validity.defaultDays, validity.maxDays),
-                            L("It prints as an original and a copy."),
-                            L("A controlled prescription goes on paper, signed by hand — it can’t be sent as a link."),
-                        ] + (schedule == "mx_group_1" ? [L("Group I goes on the official prescription pad the health authority assigns; the pharmacy keeps the original.")] : [])
-                          + (country?.uppercased() == "US" ? [L("A controlled medicine needs your DEA number on the prescription.")] : []), id: \.self) { line in
-                            HStack(alignment: .top, spacing: 8) {
-                                Glyph("check", size: 16).foregroundStyle(Theme.blue).padding(.top, 2)
-                                Text(line).fixedSize(horizontal: false, vertical: true)
-                            }
-                            .font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
-                        }
-                    }
-                } else {
-                    Text(L("Choose its class if it is a controlled medicine. Most are not.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                    let lines = [
+                        L("A prescription of its own: no other medicine goes with it."),
+                        refillCap == 0 ? L("No refills.") : LF("Up to %d refills.", refillCap),
+                        validity.defaultDays == validity.maxDays ? LF("Valid for %d days.", validity.maxDays) : LF("Valid for %d days unless you set fewer or more, up to %d.", validity.defaultDays, validity.maxDays),
+                        L("It prints as an original and a copy."),
+                        L("A controlled prescription goes on paper, signed by hand — it can’t be sent as a link."),
+                    ] + (schedule == "mx_group_1" ? [L("Group I goes on the official prescription pad the health authority assigns; the pharmacy keeps the original.")] : [])
+                      + (country?.uppercased() == "US" ? [L("A controlled medicine needs your DEA number on the prescription.")] : [])
+                    FormNotice(title: L("What this class asks of the prescription:"), message: lines.map { "• " + $0 }.joined(separator: "\n"), icon: "shield-alert")
                 }
             }
 
-            ModalSection(title: L("For the family")) {
-                PMTextField(L("Instructions for the family"), text: $item.instructions, prompt: L("e.g. Give with food. Finish the course."), hint: LF("%d of 1000 characters", item.instructions.count), optional: true, multiline: true)
-                PMTextField(L("Withdrawal time"), text: $item.withdrawalPeriod, hint: L("For animals whose meat, milk or eggs are consumed."), optional: true)
+            FormBlock(question: .contact, title: L("For the family"), systemImage: "users-round") {
+                PMTextField(L("Instructions for the family"), text: $item.instructions, prompt: L("e.g. Give with food. Finish the course."), hint: LF("%d of 1000 characters", item.instructions.count), optional: true, multiline: true, icon: "notebook-pen")
+                PMTextField(L("Withdrawal time"), text: $item.withdrawalPeriod, hint: L("For animals whose meat, milk or eggs are consumed."), optional: true, icon: "hourglass")
             }
         }
         .onAppear {

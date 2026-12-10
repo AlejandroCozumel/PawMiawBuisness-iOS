@@ -19,7 +19,8 @@ import SwiftUI
 /// The server's `access` (every field optional: an older server sends none of it).
 struct WorkspaceServerAccess: Codable, Hashable {
     let open: Bool?
-    /// trial | active | payment_retrying | cancel_pending | locked
+    /// trial | active | payment_retrying | cancel_pending | free | locked
+    /// (`free`: the Free plan, open with no end date and nothing to pay.)
     let phase: String?
     /// never_paid | trial_ended | payment_failed | plan_ended | refunded (locked only)
     let reason: String?
@@ -48,11 +49,12 @@ enum WorkspaceAccess {
         return legacyOpen(w)
     }
 
-    /// trial | active | payment_retrying | cancel_pending | locked
+    /// trial | active | payment_retrying | cancel_pending | free | locked
     static func phase(_ w: ProviderWorkspace) -> String {
         if !isOpen(w) { return "locked" }
         if let phase = w.access?.phase, phase != "locked" { return phase }
         switch w.billingStatus {
+        case "free": return "free"
         case "trialing": return "trial"
         case "grace_period", "past_due": return "payment_retrying"
         case "canceled": return "cancel_pending"
@@ -113,7 +115,7 @@ enum WorkspaceAccess {
     private static func legacyOpen(_ w: ProviderWorkspace) -> Bool {
         guard let status = w.billingStatus, w.billingProvider != nil else { return false }
         switch status {
-        case "active", "grace_period":
+        case "active", "grace_period", "free":
             return true
         case "canceled":
             return (DateText.parse(w.currentPeriodEndsAt) ?? .distantPast) > Date()
@@ -126,9 +128,10 @@ enum WorkspaceAccess {
 
     // MARK: Words
 
-    /// Starter, Business, Clínica (the Subscription page's names).
+    /// Free, Starter, Business, Clínica (the Subscription page's names).
     static func planName(_ plan: String?) -> String? {
         switch plan {
+        case "free": L("Free@plan")
         case "basic": L("Starter@plan")
         case "pro": L("Business@plan")
         case "enterprise": L("Clinic@plan")
@@ -144,6 +147,11 @@ enum WorkspaceAccess {
         let sameYear = DateText.calendar.component(.year, from: date) == DateText.calendar.component(.year, from: Date())
         f.setLocalizedDateFormatFromTemplate(sameYear ? "dMMMM" : "dMMMMyyyy")
         return f.string(from: date)
+    }
+
+    /// A trial with no card on file (`billingHasPaymentMethod == false`): what happens when it ends.
+    static func noCardTrialWords(_ end: Date) -> String {
+        LF("Your free trial ends on %@. Add a card before then to keep your plan; if you don't, nothing is charged and the business moves to the Free plan (one person and one location), or pauses if your team is bigger.", day(end))
     }
 
     /// The paused screen's title and text for whoever manages the plan (§3.2).
@@ -165,7 +173,7 @@ enum WorkspaceAccess {
         case "refunded":
             return (L("Your plan was refunded"), LF("Choose a plan to reopen %@.", w.name))
         default:
-            return (L("Start your 14-day trial"), L("Pick a plan and add a card; nothing is charged for 14 days. Then set up your business details and hours."))
+            return (L("Start your 14-day trial"), L("Pick a plan: the 14-day trial needs no card. Then set up your business details and hours."))
         }
     }
 
@@ -305,8 +313,11 @@ struct WorkspacePlanBanners: View {
             let phase = WorkspaceAccess.phase(workspace)
             let until = WorkspaceAccess.until(workspace)
             if phase == "trial", let until, until > now, until.timeIntervalSince(now) <= 3 * Self.day {
-                NoticeCard(tone: .custom(Theme.mango), title: LF("Your free trial ends on %@.", WorkspaceAccess.day(until)),
-                           message: L("Then your plan is charged to your card."), icon: "calendar-clock", look: .banner,
+                // A trial started with no card: nothing is charged, and the business moves to Free (or pauses).
+                let noCard = workspace.billingHasPaymentMethod == false
+                NoticeCard(tone: .custom(Theme.mango),
+                           title: noCard ? WorkspaceAccess.noCardTrialWords(until) : LF("Your free trial ends on %@.", WorkspaceAccess.day(until)),
+                           message: noCard ? nil : L("Then your plan is charged to your card."), icon: "calendar-clock", look: .banner,
                            actionTitle: L("Review plan"), action: { openURL(WorkspaceAccess.billingURL) })
             }
             if phase == "payment_retrying" {

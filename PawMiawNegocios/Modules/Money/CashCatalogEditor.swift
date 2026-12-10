@@ -162,18 +162,20 @@ struct CashCatalogEditorSheet: View {
                 if forDelivery {
                     Text(L("It is added to the Catalog and you carry on receiving it.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
                 }
-                if item != nil {
-                    detailsSection
-                    priceSection
-                    if isProduct { stockSection }
-                    availabilitySection
-                } else {
-                    switch step {
-                    case "price": priceSection
-                    case "stock": stockSection
-                    default: detailsSection
+                FormFlow {
+                    if item != nil {
+                        detailsSection
+                        priceSection
+                        if isProduct { stockSection }
+                        availabilitySection
+                    } else {
+                        switch step {
+                        case "price": priceSection
+                        case "stock": stockSection
+                        default: detailsSection
+                        }
+                        if isLastStep { availabilitySection }
                     }
-                    if isLastStep { availabilitySection }
                 }
             }
         }
@@ -209,7 +211,7 @@ struct CashCatalogEditorSheet: View {
 
     /// "What are you adding?" (web `CatalogKindStep`, an `OptionCardGrid`): a service or a product; a tap opens its form.
     private var kindStep: some View {
-        ModalSection(title: L("What are you adding?"), subtitle: L("Each kind has its own details: a product has stock.")) {
+        FormBlock(question: .what, title: L("What are you adding?"), hint: L("Each kind has its own details: a product has stock."), systemImage: "shapes") {
             OptionCards(options: ["service", "product"].map { type in
                 OptionCard(type, title: type == "product" ? L("Product") : L("Service"),
                            description: type == "product" ? L("Food, medicine or supplies, with stock") : L("A visit, a groom, a night — what you charge for"),
@@ -254,39 +256,39 @@ struct CashCatalogEditorSheet: View {
     }
 
     @ViewBuilder private var detailsSection: some View {
-        ModalSection(title: L("What it is")) {
+        FormBlock(question: .what, title: L("What it is"), systemImage: "tag") {
             PhotoField(label: L("Photo"), hint: L("JPG, PNG or WebP, up to 3 MB."), currentURL: item?.photoUrl, draft: $photo, removeTitle: L("Remove the new photo"), removeSavedTitle: L("Remove photo"), removedNote: L("The photo is removed when you save."))
-            PMTextField(L("Name"), text: $name, key: "name", form: form, prompt: isProduct ? L("e.g. Hypoallergenic dog food 2 kg") : L("e.g. Annual wellness exam"), required: true)
-            FormField(label: L("Category"), key: "category", form: form) {
+            PMTextField(L("Name"), text: $name, key: "name", form: form, prompt: isProduct ? L("e.g. Hypoallergenic dog food 2 kg") : L("e.g. Annual wellness exam"), required: true, icon: "tag")
+            FormField(label: L("Category"), key: "category", form: form, icon: "tags", picks: true) {
                 Menu {
                     Button(L("Uncategorized")) { categoryId = "" }
                     ForEach(typeCategories) { entry in Button(entry.active ? entry.name : "\(entry.name) (\(L("inactive")))") { categoryId = entry.id } }
                     Divider()
                     Button { addingCategory = true } label: { GlyphLabel(L("+ New category"), icon: "plus") }
                 } label: {
-                    HStack {
-                        Text(typeCategories.first { $0.id == categoryId }?.name ?? L("Uncategorized")).font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
-                        Spacer()
-                        Glyph("chevron-down", size: 16).foregroundStyle(Theme.inkSoft)
-                    }
-                    .fieldChrome()
+                    Text(typeCategories.first { $0.id == categoryId }?.name ?? L("Uncategorized"))
+                        .foregroundStyle(Theme.inkStrong)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .fieldChrome()
                 }
             }
             if addingCategory {
                 PMTextField(isProduct ? L("New product category") : L("New service category"), text: $newCategory, key: "categoryName", form: form,
-                            prompt: isProduct ? L("e.g. Food") : L("e.g. Grooming"), required: true)
+                            prompt: isProduct ? L("e.g. Food") : L("e.g. Grooming"), required: true, icon: "tags")
                 HStack(spacing: 8) {
                     PMButton(L("Cancel"), variant: .outline, size: .compact, fullWidth: true) { addingCategory = false; newCategory = "" }
                     PMButton(L("Save category"), systemImage: "plus", size: .compact, fullWidth: true) { saveCategory() }
                 }
             }
             if isProduct {
-                BarcodeField(label: L("SKU"), text: $sku, key: "sku", form: form, prompt: L("e.g. DF-2KG"), hint: L("Optional. Search finds it too."), capitalization: .characters) { scan in
+                BarcodeField(label: L("SKU"), text: $sku, key: "sku", form: form, prompt: L("e.g. DF-2KG"), hint: L("Optional. Search finds it too."), capitalization: .characters, icon: "hash") { scan in
                     skuScanned = scan.code
                     Task { await checkTwin(scan.code, format: scan.format, sku: true) }
                 }
                 if let skuTwin, skuTwin.code == sku {
-                    NoticeCard(tone: .warning, title: LF("%@ already uses this SKU.", skuTwin.name),
+                    FormNotice(tone: .warn, title: LF("%@ already uses this SKU.", skuTwin.name),
                                message: L("Two items cannot share a SKU: change it, or it will not be saved."))
                 }
                 if let scanned = skuScanned, scanned == sku, tracksOwnStock && canEditInventory {
@@ -306,17 +308,19 @@ struct CashCatalogEditorSheet: View {
                     }
                 }
             } else {
-                PMTextField(L("Internal code"), text: $sku, key: "sku", form: form, prompt: L("e.g. CONS-01"), hint: L("Optional. Search finds it too."), capitalization: .characters)
+                PMTextField(L("Internal code"), text: $sku, key: "sku", form: form, prompt: L("e.g. CONS-01"), hint: L("Optional. Search finds it too."), capitalization: .characters, icon: "hash")
             }
-            if isProduct {
-                CashProductKindField(kind: Binding(get: { productKind }, set: { productKind = $0; if $0 != "medication" { controlSchedule = nil; requiresPrescription = false } }))
-                if medication {
-                    if mexico { mexicoGroups } else { controlledField }
-                }
-            }
-            PMTextField(L("Description"), text: $description, prompt: L("Optional notes for the team: what it includes, when to offer it."), multiline: true)
+            PMTextField(L("Description"), text: $description, prompt: L("Optional notes for the team: what it includes, when to offer it."), multiline: true, icon: "align-left")
         }
         .id("section-details")
+        if isProduct {
+            FormBlock(question: .what, title: L("Kind of product") + " · " + L("optional"),
+                      hint: productKind == "medication" ? L("Sold to a PawMiaw family for their pet, a medication lands in the pet’s cabinet with its lot and expiry.") : nil, systemImage: "shapes") {
+                CashProductKindField(kind: Binding(get: { productKind }, set: { productKind = $0; if $0 != "medication" { controlSchedule = nil; requiresPrescription = false } }))
+                if medication && !mexico { controlledField }
+            }
+            if medication && mexico { mexicoGroups }
+        }
     }
 
     /// The price, in the business currency, and how it is taxed (web `CatalogPriceSection`).
@@ -324,7 +328,7 @@ struct CashCatalogEditorSheet: View {
         let keepsNoPrice = item?.defaultUnitAmount == 0
         let lead = keepsNoPrice && price == nil ? L("No price yet: it will be asked for when charging. Add one here to stop asking.")
             : L("What staff see first on an invoice or at the counter. It can be changed on each sale.")
-        ModalSection(title: L("Price and tax")) {
+        FormBlock(question: .price, title: L("Price and tax")) {
             MoneyField(label: L("Price"), cents: $price, key: "price", form: form,
                        hint: lead + " " + LF("In %@, the business currency, set in Settings.", storeSettings?.currency ?? workspace.currency), required: !keepsNoPrice)
             CashTaxField(treatment: $taxTreatment, rate: $taxRate, price: price, settings: storeSettings, form: form)
@@ -334,10 +338,10 @@ struct CashCatalogEditorSheet: View {
 
     /// Whether it is offered on new sales (web `CatalogAvailabilitySection`).
     private var availabilitySection: some View {
-        ModalSection(title: L("Availability")) {
+        FormBlock(question: .settings, title: L("Availability"), systemImage: "eye") {
             ToggleRow(title: active ? L("Active") : L("Archived"),
                       subtitle: active ? L("Offered on new invoices, visits and at the counter.") : L("Hidden from new sales. Past invoices keep it, and you can turn it back on any time."),
-                      isOn: $active)
+                      isOn: $active, icon: "eye")
         }
         .id("section-availability")
     }
@@ -350,31 +354,14 @@ struct CashCatalogEditorSheet: View {
             ("group_2", L("Group II · simple prescription"), L("Prescription only: sold to a client for a specific pet, never over the counter to a walk-in."), Theme.pink),
             ("group_3", L("Group III · free sale"), L("Sold over the counter, with no prescription."), ProviderState.done.color),
         ]
-        FormField(label: L("Group (NOM-064)"), hint: L("It is printed on the box: it decides whether it needs a prescription and whether it is controlled.")) {
-            VStack(spacing: 8) {
-                ForEach(groups, id: \.value) { group in
-                    let chosen = current == group.value
-                    Button {
-                        controlSchedule = group.value == "group_1" ? "mx_group_1" : nil
-                        requiresPrescription = group.value != "group_3"
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 8) {
-                                Circle().fill(group.tone).frame(width: 8, height: 8)
-                                Text(group.title).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                            }
-                            Text(group.body).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).multilineTextAlignment(.leading)
-                        }
-                        .padding(12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(chosen ? AnyShapeStyle(Theme.wash(group.tone, 12)) : AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(chosen ? AnyShapeStyle(Theme.mix(group.tone, 60, with: Theme.inkStrong)) : AnyShapeStyle(Theme.borderSoft), lineWidth: 2))
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(chosen ? .isSelected : [])
-                }
-            }
+        FormBlock(question: .health, title: L("Group (NOM-064)"), hint: L("It is printed on the box: it decides whether it needs a prescription and whether it is controlled."), systemImage: "scale") {
+            FormChoices(options: groups.map { group in
+                OptionCard(group.value, title: group.title, description: group.body,
+                           icon: group.value == "group_1" ? "shield-alert" : group.value == "group_2" ? "file-text" : "shopping-bag", accent: group.tone)
+            }, selection: Binding(get: { current }, set: { value in
+                controlSchedule = value == "group_1" ? "mx_group_1" : nil
+                requiresPrescription = value != "group_3"
+            }), stacked: true)
         }
     }
 
@@ -382,12 +369,12 @@ struct CashCatalogEditorSheet: View {
         ToggleRow(title: L("Prescription only"), subtitle: controlled ? L("A controlled medicine: always prescription-only.") : L("Only sold to a client for a specific pet, never over the counter to a walk-in."),
                   isOn: Binding(get: { requiresPrescription || controlled }, set: { requiresPrescription = $0 }))
         MenuField(label: L("Controlled medicine"), options: [(value: "", title: L("Not controlled"))] + CashCatalogText.schedules.map { (value: $0, title: CashCatalogText.schedule($0)) },
-                  selection: Binding(get: { controlSchedule ?? "" }, set: { controlSchedule = $0.nonEmpty; if $0.nonEmpty != nil { requiresPrescription = true } }))
+                  selection: Binding(get: { controlSchedule ?? "" }, set: { controlSchedule = $0.nonEmpty; if $0.nonEmpty != nil { requiresPrescription = true } }), icon: "shield-alert")
         Text(L("Sold only against a controlled prescription; every unit goes to the control log.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
     }
 
     @ViewBuilder private var stockSection: some View {
-        ModalSection(title: L("Stock")) {
+        FormBlock(question: .stock, title: L("Stock")) {
             CashPackField(stockItemId: $packId, stockItemName: $packName, units: $packUnits, picking: $pickingPack, excludeId: item?.id, form: form)
             if !isPack && !pickingPack {
                 ToggleRow(title: L("Track stock"), subtitle: L("Count what is on the shelf, get a warning at the reorder point, and log every sale and delivery."), isOn: Binding(get: { trackInventory }, set: { trackInventory = $0; form.clear("trackInventory") }))
@@ -400,28 +387,32 @@ struct CashCatalogEditorSheet: View {
             }
             if tracksOwnStock && canEditInventory {
                 if controlled {
-                    NoticeCard(tone: .custom(Theme.pink), title: L("Controlled medicine: its stock is not typed here."),
+                    FormNotice(tone: .danger, title: L("Controlled medicine: its stock is not typed here."),
                                message: item?.inventory != nil ? L("It is received, counted and written off in Inventory, where each unit has its lot and expiry for the controlled register.")
-                                   : L("Save it, then receive it in Inventory with its lot and expiry: that is what opens its controlled register."), icon: nil)
-                    PMTextField(item?.inventory == nil ? L("Starting quantity") : L("Quantity on hand"), text: .constant("\(item?.inventory?.quantityOnHand ?? 0)"))
-                        .disabled(true)
-                } else {
-                    PMTextField(item?.inventory == nil ? L("Starting quantity") : L("Quantity on hand"), text: $quantity, key: "quantity", form: form, prompt: "12",
-                                hint: forDelivery ? L("What is on the shelf before this delivery: usually 0.") : item?.inventory != nil ? L("Changing it records a count.") : nil, keyboard: .numberPad, required: true)
+                                   : L("Save it, then receive it in Inventory with its lot and expiry: that is what opens its controlled register."), icon: "shield-alert")
                 }
-                if lowStockAlert {
-                    PMTextField(L("Reorder point"), text: $reorderPoint, key: "reorderPoint", form: form, prompt: "3", hint: L("At or below this, it shows as needing restocking."), keyboard: .numberPad, required: true)
-                }
-                PMTextField(L("Reorder quantity"), text: $reorderQuantity, key: "reorderQuantity", form: form, prompt: "12", hint: L("How many you usually order."), keyboard: .numberPad)
-                if seesCost { MoneyField(label: L("Unit cost"), cents: $unitCost, key: "unitCost", form: form, hint: L("What you pay per unit; it values your stock.")) }
-                BarcodeField(label: L("Barcode"), text: $barcode, key: "barcode", form: form, prompt: L("Scan or type it")) { scan in
-                    Task { await checkTwin(scan.code, format: scan.format, sku: false) }
+                FormGrid {
+                    if controlled {
+                        PMTextField(item?.inventory == nil ? L("Starting quantity") : L("Quantity on hand"), text: .constant("\(item?.inventory?.quantityOnHand ?? 0)"), icon: "package")
+                            .disabled(true)
+                    } else {
+                        PMTextField(item?.inventory == nil ? L("Starting quantity") : L("Quantity on hand"), text: $quantity, key: "quantity", form: form, prompt: "12",
+                                    hint: forDelivery ? L("What is on the shelf before this delivery: usually 0.") : item?.inventory != nil ? L("Changing it records a count.") : nil, keyboard: .numberPad, required: true, icon: "package")
+                    }
+                    if lowStockAlert {
+                        PMTextField(L("Reorder point"), text: $reorderPoint, key: "reorderPoint", form: form, prompt: "3", hint: L("At or below this, it shows as needing restocking."), keyboard: .numberPad, required: true, icon: "bell-ring")
+                    }
+                    PMTextField(L("Reorder quantity"), text: $reorderQuantity, key: "reorderQuantity", form: form, prompt: "12", hint: L("How many you usually order."), keyboard: .numberPad, icon: "shopping-cart")
+                    if seesCost { MoneyField(label: L("Unit cost"), cents: $unitCost, key: "unitCost", form: form, hint: L("What you pay per unit; it values your stock.")) }
+                    BarcodeField(label: L("Barcode"), text: $barcode, key: "barcode", form: form, prompt: L("Scan or type it")) { scan in
+                        Task { await checkTwin(scan.code, format: scan.format, sku: false) }
+                    }
+                    PMTextField(L("Where it is kept"), text: $storageLocation, prompt: L("e.g. Front shelf A2"), icon: "map-pin")
                 }
                 if let barcodeTwin, barcodeTwin.code == barcode, form.error("barcode") == nil {
-                    NoticeCard(tone: .warning, title: LF("%@ already has this barcode.", barcodeTwin.name),
+                    FormNotice(tone: .warn, title: LF("%@ already has this barcode.", barcodeTwin.name),
                                message: L("Two products cannot share a barcode: change it, or it will not be saved."))
                 }
-                PMTextField(L("Where it is kept"), text: $storageLocation, prompt: L("e.g. Front shelf A2"))
                 ToggleRow(title: L("Mark it low on Home and Inventory"),
                           subtitle: lowStockAlert ? L("It shows as needing restocking at the reorder point, here, at the counter and on Home.") : L("Never flagged as low: it only shows once it is out of stock."),
                           isOn: Binding(get: { lowStockAlert }, set: { on in
@@ -431,12 +422,7 @@ struct CashCatalogEditorSheet: View {
                           }))
                 ToggleRow(title: L("Allow backorders"), subtitle: L("Keep selling when the count reaches zero. Leave it off to stop at zero."), isOn: $allowBackorder)
             } else if tracksOwnStock && !forDelivery {
-                Text(L("Stock is tracked for this product, but your role cannot change stock settings here."))
-                    .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1.5))
+                FormNotice(message: L("Stock is tracked for this product, but your role cannot change stock settings here."))
             }
         }
         .id("section-stock")
@@ -707,34 +693,12 @@ private struct CashProductKindField: View {
     private static let kinds = ["medication", "food", "supply", "accessory", "other"]
 
     var body: some View {
-        FormField(label: L("Kind of product"), hint: kind == "medication" ? L("Sold to a PawMiaw family for their pet, a medication lands in the pet’s cabinet with its lot and expiry.") : nil, optional: true) {
-            FlowLayout(spacing: 8) {
-                ForEach(Self.kinds, id: \.self) { value in
-                    let chosen = kind == value
-                    let tone = CashCatalogLook.productHue(value).color
-                    Button { kind = chosen ? "" : value } label: {
-                        HStack(spacing: 8) {
-                            Glyph(CashCatalogLook.productIcon(value), size: 16)
-                                .foregroundStyle(chosen ? Theme.inkOnBright : Theme.inkStrong)
-                                .frame(width: 32, height: 32)
-                                .background(chosen ? AnyShapeStyle(tone) : AnyShapeStyle(Theme.wash(tone, 26)), in: Circle())
-                            Text(title(value)).lineLimit(1)
-                            if chosen { Glyph("check", size: 16) }
-                        }
-                        .font(Theme.text(14, weight: .bold))
-                        .foregroundStyle(chosen ? Theme.inkStrong : Theme.inkSoft)
-                        .padding(.leading, 8)
-                        .padding(.trailing, 14)
-                        .frame(height: 48)
-                        .background(chosen ? AnyShapeStyle(Theme.wash(tone, 18)) : AnyShapeStyle(Theme.surface), in: Capsule())
-                        .overlay(Capsule().strokeBorder(chosen ? AnyShapeStyle(Theme.mix(tone, 60, with: Theme.inkStrong)) : AnyShapeStyle(Theme.borderSoft), lineWidth: 2))
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(chosen ? .isSelected : [])
-                }
-            }
-        }
+        // A second tap on the chosen kind clears it (it is optional).
+        FormChoices(options: Self.kinds.map { value in
+            OptionCard(value, title: title(value), icon: CashCatalogLook.productIcon(value), hue: CashCatalogLook.productHue(value))
+        }, selection: Binding<String?>(get: { kind.nonEmpty }, set: { next in
+            kind = next == kind ? "" : (next ?? "")
+        }), minimum: 150)
     }
 
     private func title(_ value: String) -> String {

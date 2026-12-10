@@ -67,6 +67,16 @@ enum ClientSearch {
     }
 }
 
+/// What a sheet says about one client in the picker's list (web `ClientRowState`): left out
+/// (the client a pet is already with), shown but not choosable, and a line under the contact.
+struct ClientRowState {
+    var hidden = false
+    var disabled = false
+    var note: String? = nil
+
+    static let hidden = ClientRowState(hidden: true)
+}
+
 struct ClientPetPicker: View {
     enum Pets { case none, one, several }
 
@@ -84,6 +94,17 @@ struct ClientPetPicker: View {
     var petNote: ((PickedPet) -> (text: String, disabled: Bool)?)? = nil
     /// A line under "For {name}" (how booking several pets together works).
     var petHint: String? = nil
+    /// Each client's row: hidden, disabled, a note (web `rowState`). Hidden ones leave the count too.
+    var rowState: ((PickedClient) -> ClientRowState?)? = nil
+    /// Offer "Add “Laura”" (web `canAdd`): off where the client must already exist.
+    var canAdd: Bool = true
+    /// What the list says when nobody is there and nothing was searched.
+    var emptyText: String? = nil
+    /// Only clients whose family isn't on PawMiaw (web `unlinked`).
+    var unlinked: Bool = false
+    /// The list stays open once a client is chosen (a sheet that goes on with "Continue"):
+    /// the chosen row is ticked, and a second tap on it un-chooses.
+    var staysOpen: Bool = false
 
     @State private var search = ""
     @State private var found: [PickedClient] = []
@@ -99,7 +120,7 @@ struct ClientPetPicker: View {
 
     /// The same people as "Add client" on Clients: the server asks for all three.
     private var mayAdd: Bool {
-        workspace.can(.clientsCreate) && workspace.can(.petsCreate) && workspace.canAny(.clientsAssignSelf, .clientsAssignAnyone)
+        canAdd && workspace.can(.clientsCreate) && workspace.can(.petsCreate) && workspace.canAny(.clientsAssignSelf, .clientsAssignAnyone)
     }
 
     private struct NewClient: Identifiable {
@@ -111,14 +132,19 @@ struct ClientPetPicker: View {
     private var clientError: String? { form?.error(key) }
     private var petError: String? { form?.error(petKey) }
 
-    /// The chosen client first, then what the search found.
+    /// The chosen client first, then what the search found; hidden rows left out.
     private var shown: [PickedClient] {
-        guard let client, !found.contains(where: { $0.id == client.id }) else { return found }
-        return [client] + found
+        let visible = found.filter { rowState?($0)?.hidden != true }
+        guard let client, !found.contains(where: { $0.id == client.id }) else { return visible }
+        return [client] + visible
     }
 
     private var pinned: Bool { query != nil && client != nil && !found.contains(where: { $0.id == client?.id }) }
-    private var resultCount: Int { total ?? found.count }
+    /// The server's count, less the rows a sheet hides (web: `total - hiddenCount`).
+    private var resultCount: Int {
+        let hidden = found.filter { rowState?($0)?.hidden == true }.count
+        return max(0, (total ?? found.count) - hidden)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
@@ -143,9 +169,9 @@ struct ClientPetPicker: View {
         }
         .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.34), value: listOpen)
         // A client handed in (a pet's page, a follow-up) starts folded.
-        .onAppear { if client != nil { listOpen = false } }
+        .onAppear { if client != nil, !staysOpen { listOpen = false } }
         .onChange(of: client?.id) { _, id in if id == nil { listOpen = true } }
-        .task(id: "\(query ?? "")|\(assignedMemberId ?? "")") {
+        .task(id: "\(query ?? "")|\(assignedMemberId ?? "")|\(unlinked)") {
             if asked != nil { try? await Task.sleep(for: ClientSearch.debounce) }
             guard !Task.isCancelled else { return }
             await load(reset: true)
@@ -171,12 +197,14 @@ struct ClientPetPicker: View {
             if loading && shown.isEmpty {
                 PickerEmpty(text: L("Searching clients…"))
             } else if shown.isEmpty {
-                PickerEmpty(text: query != nil ? L("No clients matched that search.") : Workspace.shared.can(.clientsAssignAnyone) ? L("No clients exist yet. Add a client and their pet first.") : L("You have no clients of your own yet."))
+                PickerEmpty(text: query != nil ? L("No clients matched that search.") : emptyText ?? (Workspace.shared.can(.clientsAssignAnyone) ? L("No clients exist yet. Add a client and their pet first.") : L("You have no clients of your own yet.")))
             } else {
                 ScrollView {
                     LazyVStack(spacing: 12) {
                         ForEach(shown) { entry in
-                            ClientTile(client: entry, chosen: entry.id == client?.id, pinned: pinned && entry.id == client?.id) { choose(entry) }
+                            let state = rowState?(entry)
+                            ClientTile(client: entry, chosen: entry.id == client?.id, pinned: pinned && entry.id == client?.id, query: query ?? "",
+                                       disabled: state?.disabled == true && entry.id != client?.id, note: state?.note) { choose(entry) }
                                 .onAppear { if entry.id == shown.last?.id, hasMore, !loading { Task { await load(reset: false) } } }
                         }
                         if loading && !shown.isEmpty { ProgressView().tint(Theme.blue).padding(.vertical, 6) }
@@ -200,7 +228,7 @@ struct ClientPetPicker: View {
         .padding(clientError == nil ? 0 : 12)
         .overlay {
             if clientError != nil {
-                RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.destructive.opacity(0.7), lineWidth: 1)
+                RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.destructive.opacity(0.7), lineWidth: Theme.borderWidth)
             }
         }
         .id(key)
@@ -223,7 +251,7 @@ struct ClientPetPicker: View {
                 }
                 .buttonStyle(.plain)
             }
-            ClientTile(client: chosen, chosen: true, pinned: false) { listOpen = true }
+            ClientTile(client: chosen, chosen: true, pinned: false, query: "") { listOpen = true }
                 .accessibilityHint(L("Opens the list to choose another client"))
         }
         .id(key)
@@ -251,11 +279,9 @@ struct ClientPetPicker: View {
             if list.isEmpty {
                 PickerEmpty(text: L("This client has no pets yet."))
             } else {
-                VStack(spacing: 12) {
+                LazyVGrid(columns: PetTile.grid, alignment: .leading, spacing: 12) {
                     ForEach(list) { pet in
-                        let note = petNote?(pet)
-                        PetTile(pet: pet, chosen: petIds.contains(pet.id), several: pets == .several, note: note) { toggle(pet.id) }
-                            .disabled(note?.disabled == true && !petIds.contains(pet.id))
+                        PetTile(pet: pet, chosen: petIds.contains(pet.id), several: pets == .several, note: petNote?(pet)) { toggle(pet.id) }
                     }
                 }
             }
@@ -264,7 +290,7 @@ struct ClientPetPicker: View {
         .padding(petError == nil ? 0 : 12)
         .overlay {
             if petError != nil {
-                RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.destructive.opacity(0.7), lineWidth: 1)
+                RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.destructive.opacity(0.7), lineWidth: Theme.borderWidth)
             }
         }
         .id(petKey)
@@ -274,7 +300,12 @@ struct ClientPetPicker: View {
 
     private func choose(_ entry: PickedClient) {
         form?.clear(key)
-        listOpen = false
+        if staysOpen {
+            // Open lists choose and un-choose (web: `current?.id === entry.id ? null : entry`).
+            if entry.id == client?.id { client = nil; petIds = []; return }
+        } else {
+            listOpen = false
+        }
         guard entry.id != client?.id else { return }
         client = entry
         let available = entry.activePets.filter { petNote?($0)?.disabled != true }
@@ -308,6 +339,7 @@ struct ClientPetPicker: View {
             "offset": String(offset),
             "search": text,
             "assignedOrganizationMemberId": assignedMemberId,
+            "unlinked": unlinked ? "true" : nil,
         ])
         // A slower answer for an older search never replaces a newer one.
         guard text == query else { return }
@@ -324,10 +356,18 @@ private struct ClientTile: View {
     let client: PickedClient
     let chosen: Bool
     let pinned: Bool
+    /// What was searched: marked in the name, the phone and the email.
+    let query: String
+    /// The sheet's row state: can't be chosen, and why (web `ClientRowState`).
+    var disabled: Bool = false
+    var note: String? = nil
     let action: () -> Void
 
     private var petCount: Int { client.petCount ?? client.activePets.count }
-    private var contact: String { client.ownerEmail?.nonEmpty ?? client.ownerPhone?.nonEmpty ?? L("No contact yet") }
+    /// The phone and the email, both when there are both (web `clientContact`).
+    private var contact: String? {
+        [client.ownerPhone?.nonEmpty.map { PhoneText.display($0) }, client.ownerEmail?.nonEmpty].compactMap { $0 }.joined(separator: " · ").nonEmpty
+    }
 
     var body: some View {
         Button(action: action) {
@@ -342,10 +382,18 @@ private struct ClientTile: View {
                 }
                 .frame(width: 48, height: 48)
                 .clipShape(Circle())
-                .overlay(Circle().strokeBorder(Theme.blue, lineWidth: 2))
+                .overlay(Circle().strokeBorder(Theme.blue, lineWidth: Theme.borderWidth))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(client.name).font(Theme.text(16, weight: .semibold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                    Text(contact).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                    MatchText(text: client.name, query: query).font(Theme.text(16, weight: .semibold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
+                    if let contact {
+                        MatchText(text: contact, query: query).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).lineLimit(2)
+                    } else {
+                        Text(L("No contact yet")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                    }
+                    if let note = note?.nonEmpty {
+                        Text(note).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkStrong)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     HStack(spacing: 8) {
                         Text((petCount == 1 ? LF("%@ pet", "1") : LF("%@ pets", String(petCount))).uppercased())
                             .font(Theme.text(12)).tracking(1.4).foregroundStyle(Theme.inkSoft)
@@ -368,51 +416,12 @@ private struct ClientTile: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .background(chosen ? AnyShapeStyle(Theme.wash(Theme.lime, 16)) : AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(chosen ? Theme.blue : Theme.borderSoft, lineWidth: 2))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(chosen ? Theme.blue : Theme.borderSoft, lineWidth: Theme.borderWidth))
             .contentShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(chosen ? .isSelected : [])
-    }
-}
-
-/// A pet in the picker: chosen = PAW Blue edge on Sky Blue 18%; several = a tick.
-private struct PetTile: View {
-    let pet: PickedPet
-    let chosen: Bool
-    let several: Bool
-    let note: (text: String, disabled: Bool)?
-    let action: () -> Void
-    @Environment(\.isEnabled) private var isEnabled
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                PetAvatar(name: pet.name, species: pet.petSpecies, photoURL: pet.photoUrl, size: 48)
-                    .overlay(Circle().strokeBorder(Theme.blue, lineWidth: 2))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(pet.name).font(Theme.text(16, weight: .semibold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                    Text([PickerSpecies.label(pet.petSpecies), pet.petBreed?.nonEmpty].compactMap { $0 }.joined(separator: " · ").nonEmpty ?? L("Pet profile"))
-                        .font(Theme.text(14)).foregroundStyle(Theme.inkSoft).lineLimit(1)
-                    if let note {
-                        Text(note.text).font(Theme.text(12, weight: .semibold)).foregroundStyle(note.disabled ? Theme.destructive : Theme.inkSoft).lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 4)
-                if several {
-                    Tick(on: chosen)
-                } else if chosen {
-                    Glyph("check", size: 20).foregroundStyle(Theme.blue)
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .background(chosen ? AnyShapeStyle(Theme.wash(Theme.aqua, 18)) : AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(chosen ? Theme.blue : Theme.borderSoft, lineWidth: 2))
-            .opacity(isEnabled ? 1 : 0.5)
-            .contentShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        }
-        .buttonStyle(.plain)
+        .disabled(disabled)
+        .opacity(disabled ? 0.55 : 1)
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 }
@@ -425,7 +434,68 @@ private struct PickerEmpty: View {
             .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16).padding(.vertical, 20)
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4])))
+    }
+}
+
+/// A text split where the searched words are, to mark them (web `lib/match-parts.ts`): without
+/// accents or case, as the server searches ("jose" marks "José"), and always in the text's own
+/// letters. Each folded letter remembers the letter it came from, since folding can change how
+/// many there are.
+func matchParts(_ text: String, _ query: String) -> [(text: String, hit: Bool)] {
+    func fold(_ value: String) -> [Character] {
+        Array(value.folding(options: .diacriticInsensitive, locale: nil).lowercased())
+    }
+    let words = query.split(whereSeparator: \.isWhitespace).map { fold(String($0)) }.filter { !$0.isEmpty }
+    guard !words.isEmpty, !text.isEmpty else { return [(text, false)] }
+
+    let letters = Array(text)
+    var folded: [Character] = []
+    var from: [Int] = []
+    for (index, letter) in letters.enumerated() {
+        let plain = fold(String(letter))
+        folded.append(contentsOf: plain)
+        from.append(contentsOf: Array(repeating: index, count: plain.count))
+    }
+
+    var hits = Set<Int>()
+    for word in words where word.count <= folded.count {
+        var at = 0
+        while at + word.count <= folded.count {
+            if Array(folded[at..<(at + word.count)]) == word {
+                for index in from[at]...from[at + word.count - 1] { hits.insert(index) }
+                at += word.count
+            } else {
+                at += 1
+            }
+        }
+    }
+
+    var parts: [(text: String, hit: Bool)] = []
+    for (index, letter) in letters.enumerated() {
+        let hit = hits.contains(index)
+        if let last = parts.last, last.hit == hit {
+            parts[parts.count - 1].text.append(letter)
+        } else {
+            parts.append((String(letter), hit))
+        }
+    }
+    return parts
+}
+
+/// The text with what was searched for marked on butter (web `Match`).
+struct MatchText: View {
+    let text: String
+    let query: String
+
+    var body: some View {
+        var marked = AttributedString()
+        for part in matchParts(text, query) {
+            var piece = AttributedString(part.text)
+            if part.hit { piece.backgroundColor = Hue.butter.color.opacity(0.55) }
+            marked += piece
+        }
+        return Text(marked)
     }
 }
 

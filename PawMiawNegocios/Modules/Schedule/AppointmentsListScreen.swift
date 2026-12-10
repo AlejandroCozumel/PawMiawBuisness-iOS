@@ -44,10 +44,12 @@ struct SchedVisitList: View {
     var onCounts: ((Int?, Int?) -> Void)? = nil
 
     @EnvironmentObject private var workspace: Workspace
+    @State private var quickAction: QuickConfirmation?
     @State private var checkingIn: SchedAppointment?
     @State private var gate: SchedGatePrompt?
     @State private var loadedSearch = ""
     @State private var opened: String?
+    @State private var reloadID = UUID()
 
     static func makePager() -> Pager<SchedAppointment> {
         Pager<SchedAppointment> { _, _ in Page(items: [], total: 0, hasMore: false) }
@@ -105,11 +107,12 @@ struct SchedVisitList: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .listCard()
-        .task(id: filterKey) { await reload(debounce: false) }
+        .task(id: filterKey) { await reload() }
         .debounced(filters.q) { value in
             guard ClientSearch.query(value) != ClientSearch.query(loadedSearch) else { return }
-            await reload(debounce: true)
+            await reload()
         }
+        .quickConfirmation($quickAction)
         .sheet(item: $checkingIn) { visit in
             SchedCheckInSheet(appointment: visit, canStart: workspace.can(.appointmentsComplete)) { prompt in
                 Task { try? await Task.sleep(for: .milliseconds(450)); gate = prompt }
@@ -122,12 +125,15 @@ struct SchedVisitList: View {
     @ViewBuilder private var content: some View {
         if !pager.loadedOnce {
             LoadingState()
-        } else if pager.error != nil, pager.items.isEmpty {
+        } else if let error = pager.error, pager.items.isEmpty {
             // A failed load is said as one, never as "nothing matches".
-            EmptyState(systemImage: "triangle-alert", title: L("The visits didn’t load"), message: L("Check the connection and try again."),
-                       actionTitle: L("Try again"), action: { Task { await pager.reload() } }, accent: Theme.mango)
+            ErrorState(message: error, title: L("The visits didn’t load")) { await pager.reload() }
         } else if pager.items.isEmpty {
-            EmptyState(systemImage: "search", title: L("No visits match"), message: L("Try another search, or clear the filters."), accent: Theme.blue)
+            let filtered = filters != SchedListFilters()
+            EmptyState(systemImage: "search", title: L("No visits match"),
+                       message: L("Try another search, or clear the filters."),
+                       actionTitle: filtered ? L("Clear filters") : nil,
+                       action: filtered ? { filters = SchedListFilters() } : nil, accent: Theme.blue)
         } else {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(pager.items.enumerated()), id: \.element.id) { index, visit in
@@ -177,7 +183,10 @@ struct SchedVisitList: View {
     private func act(_ visit: SchedAppointment, _ action: SchedRowAction) {
         switch action {
         case .checkIn: checkingIn = visit
-        case .start: Task { await SchedVisitOps.startWithGate(visit) { gate = $0 } }
+        case .start:
+            quickAction = QuickConfirmation(title: L("Start"), message: visit.petName, icon: "play") {
+                Task { await SchedVisitOps.startWithGate(visit) { gate = $0 } }
+            }
         // Answering and finishing happen on the visit's page.
         case .open, .answer, .finish: opened = visit.id
         }
@@ -188,7 +197,7 @@ struct SchedVisitList: View {
         var query: [String: String?] = ["locationId": workspace.locationId]
         if f.when == "upcoming" {
             query["from"] = DateText.iso(SchedDay.start(SchedDay.today))
-            query["hideMissed"] = "true"
+            if f.status.isEmpty { query["hideMissed"] = "true" }
         }
         if f.when == "past" {
             query["to"] = DateText.iso(Date())
@@ -202,10 +211,14 @@ struct SchedVisitList: View {
         return query
     }
 
-    private func reload(debounce: Bool) async {
+    private func reload() async {
+        let requestID = UUID()
+        reloadID = requestID
+        let only = filters.only
         loadedSearch = filters.q
-        var query = baseQuery()
-        switch filters.only {
+        let base = baseQuery()
+        var query = base
+        switch only {
         case "double": query["doubleBooked"] = "true"
         case "requests": query["requests"] = "true"
         case "online": query["online"] = "true"
@@ -219,16 +232,18 @@ struct SchedVisitList: View {
             return try await API.get("/provider-appointments", query: q)
         }
         await pager.reload()
-        guard let onCounts else { return }
-        if filters.only == "double" {
-            onCounts(pager.total, pager.total)
+        guard let onCounts, reloadID == requestID, !Task.isCancelled else { return }
+        let total = pager.error == nil ? pager.total : nil
+        if only == "double" {
+            onCounts(total, total)
         } else {
-            var q = baseQuery()
+            var q = base
             q["limit"] = "1"
             q["offset"] = "0"
             q["doubleBooked"] = "true"
             let doubled: Page<SchedAppointment>? = try? await API.get("/provider-appointments", query: q)
-            onCounts(pager.total, doubled?.total)
+            guard reloadID == requestID, !Task.isCancelled else { return }
+            onCounts(total, doubled?.total)
         }
     }
 }

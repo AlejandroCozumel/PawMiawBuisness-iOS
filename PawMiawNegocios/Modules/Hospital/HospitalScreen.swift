@@ -137,6 +137,8 @@ private struct HospBoardView: View {
     let canManage: Bool
     let canSetUpRooms: Bool
     let onAdmit: () -> Void
+    @State private var pendingFolded = false
+    @State private var recentFolded = false
 
     private var patients: [HospSummary] { board.patients ?? [] }
     private var rooms: [HospWardRoom] { board.rooms ?? [] }
@@ -169,10 +171,10 @@ private struct HospBoardView: View {
             }
 
             if !pending.isEmpty {
-                VStack(alignment: .leading, spacing: 12) {
-                    HospGroupTitle(title: L("Waiting for admission"), systemImage: "circle-dashed", count: pending.count, tone: Theme.mango)
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        ForEach(pending) { patient in
+                BoardSectionCard(title: L("Waiting for admission"), count: pending.count, tone: Theme.mango, folded: $pendingFolded) {
+                    VStack(spacing: 0) {
+                        ForEach(Array(pending.enumerated()), id: \.element.id) { index, patient in
+                            if index > 0 { RowDivider() }
                             RouteLink(ProviderRoute.hospitalization(patient.id)) { HospPendingCard(patient: patient) }
                                 .buttonStyle(.plain)
                         }
@@ -209,9 +211,8 @@ private struct HospBoardView: View {
             }
 
             if let recent = board.recent, !recent.isEmpty {
-                VStack(alignment: .leading, spacing: 12) {
-                    HospGroupTitle(title: L("Recently left"), systemImage: "circle-check", count: recent.count, tone: ProviderState.done.color)
-                    Card(padding: 0, spacing: 0) {
+                BoardSectionCard(title: L("Recently left"), count: recent.count, tone: ProviderState.done.color, folded: $recentFolded) {
+                    VStack(spacing: 0) {
                         ForEach(Array(recent.enumerated()), id: \.element.id) { index, patient in
                             if index > 0 { RowDivider() }
                             RouteLink(ProviderRoute.hospitalization(patient.id)) {
@@ -246,81 +247,60 @@ private struct HospWardGroup: View {
     let room: HospWardRoom?
     let patients: [HospSummary]
     let zone: TimeZone
+    @State private var folded = false
 
     var body: some View {
-        SectionCard(title: room?.name ?? L("Not placed in a ward"), trailing: {
-            if let room {
-                let occupied = room.occupied ?? 0, capacity = room.capacity ?? 0
-                let over = occupied > capacity, full = occupied >= capacity
-                let tone = over ? Theme.destructive : full ? Theme.mango : ProviderState.done.color
+        BoardSectionCard(title: room?.name ?? L("Not placed in a ward"), count: room == nil ? patients.count : nil,
+                         tone: room == nil ? Theme.aqua : Theme.pink,
+                         accessory: room.map { AnyView(occupancy($0)) }, folded: $folded) {
+            if patients.isEmpty {
                 HStack(spacing: 8) {
-                    Text((room.kind == "cage" ? L("Cage") : L("Ward")).uppercased())
-                        .font(Theme.text(11.2, weight: .heavy)).tracking(11.2 * 0.1).foregroundStyle(Theme.inkSoft)
-                    HStack(spacing: 6) {
-                        Circle().fill(tone).frame(width: 6, height: 6)
-                        Text(LF("%d of %d", occupied, capacity)).monospacedDigit()
-                    }
-                    .font(Theme.text(12, weight: .heavy))
-                    .foregroundStyle(over ? Theme.destructive : Theme.inkStrong)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 2)
-                    .background(Theme.wash(tone, over ? 14 : 22), in: Capsule())
+                    Glyph("bed-double", size: 16)
+                    Text(L("Empty"))
                 }
-            }
-        }) {
-            Group {
-                if patients.isEmpty {
-                    // A free bed, dashed.
-                    HStack(spacing: 8) {
-                        Glyph("bed-double", size: 16)
-                        Text(L("Empty"))
-                    }
-                    .font(Theme.text(14, weight: .semibold))
-                    .foregroundStyle(Theme.inkSoft)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
-                } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 290), spacing: 12, alignment: .top)], spacing: 12) {
-                        ForEach(patients) { patient in
-                            RouteLink(ProviderRoute.hospitalization(patient.id)) { HospPatientCard(patient: patient, zone: zone) }
-                                .buttonStyle(.plain)
-                        }
+                .font(Theme.text(14, weight: .semibold))
+                .foregroundStyle(Theme.inkSoft)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(patients.enumerated()), id: \.element.id) { index, patient in
+                        if index > 0 { RowDivider() }
+                        RouteLink(ProviderRoute.hospitalization(patient.id)) { HospPatientCard(patient: patient, zone: zone) }
+                            .buttonStyle(.plain)
                     }
                 }
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.mix(Theme.surfaceMuted, 45, with: Theme.surface))
+        }
+    }
+
+    private func occupancy(_ room: HospWardRoom) -> some View {
+        let occupied = room.occupied ?? 0
+        let capacity = room.capacity ?? 0
+        let tone = occupied > capacity ? Theme.destructive : occupied == capacity ? Theme.mango : ProviderState.done.color
+        return HStack(spacing: 6) {
+            Text((room.kind == "cage" ? L("Cage") : L("Ward")).uppercased())
+                .font(Theme.text(11.2, weight: .heavy)).foregroundStyle(Theme.inkSoft)
+            Chip(LF("%d of %d", occupied, capacity), color: tone, dot: true)
         }
     }
 }
 
-/// One card for every patient on the board (web `CARD`): a box with a
-/// 1.5 pt border and a 4 pt left edge in the colour of what it needs.
-private struct HospBoardBox: ViewModifier {
-    let edge: Color
+/// One row for a patient on the board: edge-to-edge inside its ward card, with a 4 pt left accent when attention is needed.
+private struct HospBoardRow: ViewModifier {
+    let edge: Color?
     var waiting: Bool = false
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous) }
 
     func body(content: Content) -> some View {
         content
-            .padding(16)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(waiting ? AnyShapeStyle(Theme.wash(Theme.mango, 6)) : AnyShapeStyle(Theme.surface), in: shape)
-            .overlay {
-                if waiting {
-                    shape.strokeBorder(Theme.mix(Theme.mango, 60, with: Theme.borderSoft), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
-                } else {
-                    shape.strokeBorder(Theme.borderSoft, lineWidth: 1.5)
-                }
+            .background(waiting ? AnyShapeStyle(Theme.wash(Theme.mango, 6)) : AnyShapeStyle(Color.clear), in: Rectangle())
+            .overlay(alignment: .leading) {
+                if let edge { Rectangle().fill(edge).frame(width: 4) }
             }
-            .overlay(alignment: .leading) { Rectangle().fill(edge).frame(width: 4) }
-            .clipShape(shape)
-            .shadow(color: Theme.navy.opacity(0.08), radius: 1.5, y: 1)
             .contentShape(Rectangle())
     }
 }
@@ -350,12 +330,12 @@ private struct HospPatientCard: View {
     let patient: HospSummary
     let zone: TimeZone
 
-    private var edge: Color {
+    private var edge: Color? {
         let a = patient.attention
         if (a?.m ?? 0) > 0 { return Theme.destructive }
         if (a?.l ?? 0) > 0 { return Theme.mango }
         if (a?.d ?? 0) > 0 { return Theme.aqua }
-        return Theme.borderSoft
+        return nil
     }
 
     private var vitalsLine: String {
@@ -410,7 +390,7 @@ private struct HospPatientCard: View {
             .padding(.top, 12)
             .overlay(alignment: .top) { RowDivider() }
         }
-        .modifier(HospBoardBox(edge: edge))
+        .modifier(HospBoardRow(edge: edge))
     }
 }
 
@@ -484,7 +464,7 @@ private struct HospPendingCard: View {
             .padding(.top, 12)
             .overlay(alignment: .top) { Rectangle().fill(Theme.mix(Theme.mango, 35, with: Theme.borderSoft)).frame(height: 1) }
         }
-        .modifier(HospBoardBox(edge: Theme.mango, waiting: true))
+        .modifier(HospBoardRow(edge: Theme.mango, waiting: true))
     }
 }
 

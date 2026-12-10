@@ -122,7 +122,6 @@ struct SchedRepeatFields: View {
     /// The first visit's day.
     let firstDay: String
     let category: String?
-    var invalid = false
 
     private static let shown = 8
 
@@ -134,59 +133,54 @@ struct SchedRepeatFields: View {
     private var until: String { draft.until ?? SchedRepeat.defaultUntil(firstDay) }
     private var dates: [String] { SchedRepeat.dates(draft, first: firstDay) }
 
+    private var choiceOptions: [OptionCard<String>] {
+        [OptionCard("none", title: L("Does not repeat"), icon: nil, hue: .butter)]
+            + presets.map { OptionCard($0.id, title: $0.label, icon: nil, hue: .butter) }
+            + [OptionCard("custom", title: L("Other…"), icon: nil, hue: .butter)]
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            FlowLayout(spacing: 8) {
-                FilterChip(title: L("Does not repeat"), isSelected: choice == "none") { draft.on = false }
-                ForEach(presets, id: \.id) { preset in
-                    FilterChip(title: preset.label, isSelected: choice == preset.id) { pick(preset) }
-                }
-                FilterChip(title: L("Other…"), isSelected: choice == "custom") {
-                    draft.on = true
-                    draft.choice = "custom"
-                }
-            }
+            FormChoices(options: choiceOptions, selection: Binding(get: { choice }, set: { pickChoice($0) }), minimum: 150)
             if draft.on {
-                VStack(alignment: .leading, spacing: 12) {
-                    if choice == "custom" {
-                        Segmented(options: [
-                            .init("weeks", L("Every N weeks")),
-                            .init("weekdays", L("On these days")),
-                        ], selection: $draft.mode, look: .raised, label: L("Repeat"))
-                        if draft.mode == "weekdays" { weekdayChips }
-                        Stepper(value: $draft.everyWeeks, in: 1...SchedRepeat.maxWeeks) {
-                            Text("\(L("Every")) \(draft.everyWeeks) \(L("week(s)"))").font(Theme.text(15, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                        }
-                    }
-                    if draft.mode == "weeks" {
-                        Stepper(value: $draft.occurrences, in: 2...52) {
-                            Text(choice == "custom" ? "\(draft.occurrences) \(L("visits in all"))" : "\(L("How many times")): \(draft.occurrences)")
-                                .font(Theme.text(15, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                        }
-                    } else {
-                        untilField
-                    }
-                    datesList
+                if choice == "custom" {
+                    Segmented(options: [
+                        .init("weeks", L("Every N weeks")),
+                        .init("weekdays", L("On these days")),
+                    ], selection: $draft.mode, look: .raised, label: L("Repeat"))
+                    if draft.mode == "weekdays" { weekdayChips }
+                    FormStepper(L("Every"), value: $draft.everyWeeks, in: 1...SchedRepeat.maxWeeks, icon: "repeat") { "\($0) \(L("week(s)"))" }
                 }
-                .padding(12)
-                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(invalid ? Theme.coral : Theme.borderSoft, lineWidth: invalid ? 2 : 1))
+                if draft.mode == "weeks" {
+                    FormStepper(L("How many times"), value: $draft.occurrences, in: 2...52, icon: "hash") { "\($0) \(L("visits in all"))" }
+                } else {
+                    untilField
+                }
+                datesList
             }
         }
     }
 
-    private var weekdayChips: some View {
-        let chosen = SchedRepeat.weekdays(draft.weekdays, first: firstDay)
-        let locked = SchedRepeat.isoWeekday(firstDay)
-        return FlowLayout(spacing: 6) {
-            ForEach(1...7, id: \.self) { weekday in
-                FilterChip(title: SchedRepeat.weekdayLabel(weekday), isSelected: chosen.contains(weekday)) {
-                    guard weekday != locked else { return }
-                    var next = chosen
-                    if next.contains(weekday) { next.removeAll { $0 == weekday } } else { next.append(weekday) }
-                    draft.weekdays = SchedRepeat.weekdays(next, first: firstDay)
-                }
-            }
+    private func pickChoice(_ value: String) {
+        switch value {
+        case "none": draft.on = false
+        case "custom":
+            draft.on = true
+            draft.choice = "custom"
+        default:
+            if let preset = presets.first(where: { $0.id == value }) { pick(preset) }
         }
+    }
+
+    private var weekdayChips: some View {
+        let locked = SchedRepeat.isoWeekday(firstDay)
+        return FormChoices(
+            options: (1...7).map { OptionCard($0, title: SchedRepeat.weekdayLabel($0), icon: $0 == locked ? "lock" : nil, hue: .butter) },
+            selection: Binding(get: { Set(SchedRepeat.weekdays(draft.weekdays, first: firstDay)) },
+                               // The first visit's day is always one of them.
+                               set: { draft.weekdays = SchedRepeat.weekdays(Array($0), first: firstDay) }),
+            minimum: 96
+        )
     }
 
     private var untilField: some View {
@@ -195,7 +189,7 @@ struct SchedRepeatFields: View {
             if SchedRepeat.untilProblem(firstDay, until) {
                 Text(L("Choose an end date within 26 weeks of the first visit")).font(Theme.text(13, weight: .semibold)).foregroundStyle(Theme.coralText)
             } else if draft.mode == "weekdays" {
-                let days = SchedRepeat.weekdays(draft.weekdays, first: firstDay).map(SchedRepeat.weekdayLabel).joined(separator: ", ")
+                let days = SchedRepeat.weekdays(draft.weekdays, first: firstDay).map { SchedRepeat.weekdayLabel($0) }.joined(separator: ", ")
                 Text(LF("%@ visits · %@ · until %@", String(dates.count), days, SchedDay.shortLabel(until))).font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
             }
         }
@@ -239,6 +233,8 @@ struct SchedAddressPicker: View {
     @Binding var addressId: String?
     @Binding var accessNotes: String
     var error: String? = nil
+    /// Its own "Where" title; false inside a sheet's "Where" block, which has it.
+    var titled = true
 
     @EnvironmentObject private var workspace: Workspace
     @State private var home: ClientsHome?
@@ -252,30 +248,33 @@ struct SchedAddressPicker: View {
     private var canEdit: Bool { workspace.can(.clientsEdit) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(L("Where")).font(Theme.text(15, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                Spacer()
-                if canEdit && !addresses.isEmpty {
-                    Button { adding = true } label: { HStack(spacing: 4) { Glyph("plus", size: 14); Text(L("New address")) } }
-                        .font(Theme.text(13, weight: .bold)).foregroundStyle(Theme.blue)
+        VStack(alignment: .leading, spacing: 12) {
+            if titled || (canEdit && !addresses.isEmpty) {
+                HStack {
+                    if titled { Text(L("Where")).font(Theme.text(15, weight: .bold)).foregroundStyle(Theme.inkStrong) }
+                    Spacer()
+                    if canEdit && !addresses.isEmpty {
+                        PMButton(L("New address"), systemImage: "plus", variant: .link, size: .slim) { adding = true }
+                    }
                 }
             }
             if failed && home == nil {
-                NoticeCard(tone: .warning, title: L("Couldn’t load the addresses."), actionTitle: L("Try again")) { Task { await load(selectNew: false) } }
+                FormNotice(tone: .warn, title: L("Couldn’t load the addresses.")) {
+                    PMButton(L("Try again"), variant: .link, size: .slim) { Task { await load(selectNew: false) } }
+                }
             } else if home == nil {
                 ProgressView().frame(maxWidth: .infinity)
             } else if addresses.isEmpty {
-                NoticeCard(tone: .info, title: L("No address yet"),
+                FormNotice(tone: .info, title: L("No address yet"),
                            message: canEdit ? L("A home visit needs the client’s address. Add it here.") : L("Ask someone who can edit clients to add the address."),
-                           actionTitle: canEdit ? L("Add address") : nil, action: canEdit ? { adding = true } : nil)
-            } else {
-                VStack(spacing: 8) {
-                    ForEach(addresses) { address in option(address) }
+                           icon: "map-pin") {
+                    if canEdit { PMButton(L("Add address"), systemImage: "plus", size: .small) { adding = true } }
                 }
+            } else {
+                FormChoices(options: addresses.map(option), selection: $addressId, invalid: error != nil, stacked: true)
             }
-            if let error { Text(error).font(Theme.text(13, weight: .semibold)).foregroundStyle(Theme.coral) }
-            PMTextField(L("Arrival & access notes"), text: $accessNotes, prompt: L("Ring the side door; the dog barks but is friendly."), hint: L("Travels with this visit. Codes and keys go in the address’s access details."), optional: true, multiline: true)
+            if let error { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+            PMTextField(L("Arrival & access notes"), text: $accessNotes, prompt: L("Ring the side door; the dog barks but is friendly."), hint: L("Travels with this visit. Codes and keys go in the address’s access details."), optional: true, multiline: true, icon: "notebook-pen")
         }
         .task(id: clientId) { await load(selectNew: false) }
         .sheet(isPresented: $adding) {
@@ -283,30 +282,12 @@ struct SchedAddressPicker: View {
         }
     }
 
-    private func option(_ address: ClientsAddress) -> some View {
-        let active = addressId == address.id
-        return Button { addressId = address.id } label: {
-            HStack(alignment: .top, spacing: 10) {
-                Glyph(active ? "circle-dot" : "circle", size: 20).foregroundStyle(active ? Theme.blue : Theme.inkSoft)
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text(address.label?.nonEmpty ?? L("Address")).font(Theme.text(15, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                        if address.isDefault == true { Chip(text: L("Default"), tone: .good, icon: "star") }
-                        if address.source == "family" { Chip(text: L("From the family"), tone: .online) }
-                    }
-                    Text(address.formatted ?? address.line1 ?? "—").font(Theme.smallFont).foregroundStyle(Theme.inkStrong)
-                    if let reference = address.reference?.nonEmpty { Text(reference).font(Theme.captionFont).foregroundStyle(Theme.inkSoft).lineLimit(1) }
-                    if address.vault?.hasVault == true {
-                        HStack(spacing: 4) { Glyph("key-round", size: 12); Text(L("Access details written")) }.font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(12)
-            .background(active ? AnyShapeStyle(Theme.wash(Theme.aqua, 18)) : AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(active ? Theme.aqua.opacity(0.7) : Theme.borderSoft, lineWidth: 1.5))
-        }
-        .buttonStyle(.plain)
+    private func option(_ address: ClientsAddress) -> OptionCard<String> {
+        let tags = [address.isDefault == true ? L("Default") : nil, address.source == "family" ? L("From the family") : nil].compactMap { $0 }
+        let detail = [address.formatted ?? address.line1 ?? "—", address.reference?.nonEmpty].compactMap { $0 }.joined(separator: "\n")
+        return OptionCard(address.id, title: address.label?.nonEmpty ?? L("Address"), description: detail, icon: "map-pin",
+                          badge: tags.isEmpty ? nil : tags.joined(separator: " · "), hue: .mint,
+                          footer: address.vault?.hasVault == true ? L("Access details written") : nil)
     }
 
     /// The default is chosen first; a choice that is no longer the client's falls back to it. A new one is chosen.
@@ -381,16 +362,18 @@ struct SchedTriageFields: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if !lockOn {
-                ToggleRow(title: L("Emergency"), subtitle: L("Triage it: the waiting room goes by priority."), isOn: $draft.on)
+            if lockOn {
+                FormNotice(tone: .danger, title: L("Emergency"), icon: "siren")
+            } else {
+                ToggleRow(title: L("Emergency"), subtitle: L("Triage it: the waiting room goes by priority."), isOn: $draft.on, icon: "siren", hue: .peach)
             }
             if shown {
-                FormField(label: L("Triage")) {
-                    PillPicker(options: HospWords.priorities.map { ($0, HospWords.triage($0)) }, choice: Binding(get: { draft.priority }, set: { draft.priority = $0; draft.on = true }))
-                }
-                if invalid == .priority { Text(SchedTriageDraft.missingText(.priority)).font(Theme.text(13, weight: .semibold)).foregroundStyle(Theme.coral) }
-                PMTextField(L("Why"), text: Binding(get: { draft.reason }, set: { draft.reason = $0; draft.on = true }), prompt: L("Why they came, e.g. Hit by a car, breathing fast"))
-                if invalid == .reason { Text(SchedTriageDraft.missingText(.reason)).font(Theme.text(13, weight: .semibold)).foregroundStyle(Theme.coral) }
+                FormChoices(options: HospWords.priorities.map { OptionCard($0, title: HospWords.triage($0), icon: nil, accent: HospTone.triage($0)) },
+                            selection: Binding(get: { draft.priority }, set: { draft.priority = $0; draft.on = true }),
+                            invalid: invalid == .priority, minimum: 96)
+                if invalid == .priority { Text(SchedTriageDraft.missingText(.priority)).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+                PMTextField(L("Why"), text: Binding(get: { draft.reason }, set: { draft.reason = $0; draft.on = true }), prompt: L("Why they came, e.g. Hit by a car, breathing fast"), icon: "stethoscope")
+                if invalid == .reason { Text(SchedTriageDraft.missingText(.reason)).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
                 DisclosureGroup(isExpanded: Binding(get: { showVitals || vitalInvalid != nil }, set: { showVitals = $0 })) {
                     HospVitalsFields(draft: $draft.vitals, invalid: vitalInvalid).padding(.top, 8)
                 } label: {
@@ -399,8 +382,6 @@ struct SchedTriageFields: View {
                 .tint(Theme.inkStrong)
             }
         }
-        .padding(shown ? 12 : 0)
-        .background(shown ? AnyShapeStyle(Theme.wash(Theme.pink, 14)) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
         .id("triage")
     }
 }

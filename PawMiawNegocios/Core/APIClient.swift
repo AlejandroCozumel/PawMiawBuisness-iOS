@@ -59,10 +59,10 @@ func errorText(_ error: Error, fallback: String = L("Something went wrong. Try a
     return fallback
 }
 
-struct EmptyResponse: Decodable {}
+nonisolated struct EmptyResponse: Decodable {}
 
 /// Any JSON value, for answers whose shape a screen only reads in part.
-enum JSONValue: Codable, Hashable {
+nonisolated enum JSONValue: Codable, Hashable {
     case string(String), number(Double), bool(Bool), object([String: JSONValue]), array([JSONValue]), null
 
     init(from decoder: Decoder) throws {
@@ -237,6 +237,8 @@ enum API {
             if error.isWorkspaceLocked {
                 NotificationCenter.default.post(name: .pawMiawWorkspaceLocked, object: nil)
             }
+            // A Free business's storage is full: any upload can meet it, so the plan sheet opens here.
+            if PlanLimit.opensOnItsOwn(error) { PlanLimit.show(error) }
             throw error
         }
         return data
@@ -308,7 +310,7 @@ enum API {
 
 /// A page of a list the server pages (`limit` + `offset`), in the shapes the
 /// provider endpoints answer with: `{ items|data|rows|…, total }`.
-struct Page<T: Decodable>: Decodable {
+nonisolated struct Page<T: Decodable>: Decodable {
     let items: [T]
     let total: Int?
     let hasMore: Bool?

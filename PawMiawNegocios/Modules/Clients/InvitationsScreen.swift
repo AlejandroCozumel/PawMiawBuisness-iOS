@@ -133,6 +133,7 @@ struct InvitationsScreen: View {
     var clientId: String? = nil
 
     @EnvironmentObject private var workspace: Workspace
+    @State private var quickAction: QuickConfirmation?
     @State private var query = ""
     @State private var search = ""
     @State private var status: String?
@@ -186,6 +187,7 @@ struct InvitationsScreen: View {
             await reloadList()
         }
         .navigationDestination(item: $route) { RouteView(route: $0) }
+        .quickConfirmation($quickAction)
         .sheet(isPresented: $bulkOpen) {
             ClientsBulkInviteSheet { client in
                 bulkOpen = false
@@ -289,10 +291,10 @@ struct InvitationsScreen: View {
                 // The statuses in the colours the rows and the header's numbers use.
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        FilterChip(title: L("All"), count: everCount, isSelected: status == nil, tone: Theme.blue) { setStatus(nil) }
+                        FilterChip(title: L("All"), count: search.isEmpty && clientFilter == nil ? everCount : nil, isSelected: status == nil, tone: Theme.blue) { setStatus(nil) }
                         ForEach(ClientsInvitationWords.statuses, id: \.self) { value in
                             let tone = ClientsInvitationWords.state(value).color
-                            FilterChip(title: ClientsInvitationWords.filterLabel(value), count: counts[value], isSelected: status == value, tone: tone, dot: tone) { toggleStatus(value) }
+                            FilterChip(title: ClientsInvitationWords.filterLabel(value), count: search.isEmpty && clientFilter == nil ? counts[value] : nil, isSelected: status == value, tone: tone, dot: tone) { toggleStatus(value) }
                         }
                     }
                     .padding(.horizontal, 16)
@@ -474,6 +476,13 @@ struct InvitationsScreen: View {
     // MARK: Actions
 
     private func resend(_ invitation: ClientsInvitation) {
+        let title = ClientsInvitationWords.wasEmailed(invitation) ? L("Resend") : L("Send by email")
+        quickAction = QuickConfirmation(title: title, message: ClientsInvitationWords.name(invitation), icon: "mail-plus") {
+            sendInvitation(invitation)
+        }
+    }
+
+    private func sendInvitation(_ invitation: ClientsInvitation) {
         resendingId = invitation.id
         Task {
             defer { resendingId = nil }
@@ -667,36 +676,13 @@ private struct ClientsInvitationSummary: View {
                 Spacer(minLength: 8)
                 ClientsInvitationStatusTag(status: status)
             }
-            VStack(alignment: .leading, spacing: 6) {
-                ClientsTermRow(label: L("Pets"), value: (invitation.pets ?? []).compactMap(\.petName).joined(separator: ", ").nonEmpty ?? "—")
+            FormFacts([
+                FormFact(L("Pets"), value: (invitation.pets ?? []).compactMap(\.petName).joined(separator: ", ").nonEmpty ?? "—", icon: "paw-print"),
                 // "Sent" only when an email went out; a link shared by hand was created.
-                ClientsTermRow(label: ClientsInvitationWords.wasEmailed(invitation) ? L("Sent@invitation") : L("Created@invitation"),
-                               value: ClientsText.dayTime(invitation.createdAt) + (invitation.createdBy?.name?.nonEmpty.map { " · \($0)" } ?? ""))
-                if status == "pending" { ClientsTermRow(label: L("Expires@invitation"), value: ClientsText.dayTime(invitation.expiresAt)) }
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
-    }
-}
-
-/// A term and its value in a sheet's box (web `<dl>`): 14 grey label in a fixed column, the value 14 semibold.
-private struct ClientsTermRow: View {
-    let label: String
-    let value: String
-    var width: CGFloat = 80
-    var icon: String? = nil
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(label).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).frame(width: width, alignment: .leading)
-            HStack(spacing: 6) {
-                if let icon { Glyph(icon, size: 14).foregroundStyle(Theme.inkSoft) }
-                Text(value).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-            }
-            Spacer(minLength: 0)
+                FormFact(ClientsInvitationWords.wasEmailed(invitation) ? L("Sent@invitation") : L("Created@invitation"),
+                         value: ClientsText.dayTime(invitation.createdAt) + (invitation.createdBy?.name?.nonEmpty.map { " · \($0)" } ?? ""), icon: "calendar-days"),
+                status == "pending" ? FormFact(L("Expires@invitation"), value: ClientsText.dayTime(invitation.expiresAt), icon: "hourglass") : nil,
+            ])
         }
     }
 }
@@ -724,8 +710,10 @@ private struct ClientsRevokeInvitationSheet: View {
             primaryIcon: "triangle-alert",
             onPrimary: { revoke() }
         ) {
-            ClientsInvitationSummary(invitation: invitation)
-            Text(L("If the family opens the link, they’ll see that the invitation is no longer valid.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+            FormFlow {
+                ClientsInvitationSummary(invitation: invitation)
+                FormNotice(message: L("If the family opens the link, they’ll see that the invitation is no longer valid."))
+            }
         }
         .presentationDetents([.medium, .large])
     }
@@ -798,13 +786,15 @@ struct ClientsReviewAcceptanceSheet: View {
                     showsCancel: !canManage,
                     onPrimary: canManage ? { approve() } : nil
                 ) {
-                    Text(LF("%@ accepted from an account other than the email you invited. Nothing is shared until you confirm it’s the right person.", who)).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                    if let problem {
-                        NoticeCard(tone: .problem, title: problem, message: L("Choose “It’s not this person”, then invite the family again so they can choose again."))
-                    }
-                    accountBox
-                    ModalSection(title: L("Their choices"), subtitle: L("Your pets on the invitation, and what the family chose for each.")) {
-                        choices
+                    FormFlow {
+                        FormNotice(tone: .warn, message: LF("%@ accepted from an account other than the email you invited. Nothing is shared until you confirm it’s the right person.", who))
+                        if let problem {
+                            FormNotice(tone: .danger, title: problem, message: L("Choose “It’s not this person”, then invite the family again so they can choose again."))
+                        }
+                        accountBox
+                        FormBlock(question: .who, title: L("Their choices"), hint: L("Your pets on the invitation, and what the family chose for each."), systemImage: "paw-print") {
+                            choices
+                        }
                     }
                 }
             }
@@ -822,18 +812,13 @@ struct ClientsReviewAcceptanceSheet: View {
                     Text(account?.email ?? "—").font(Theme.text(14)).foregroundStyle(Theme.inkSoft).lineLimit(1)
                 }
             }
-            VStack(alignment: .leading, spacing: 6) {
-                ClientsTermRow(label: L("Household"), value: invitation.pendingAcceptance?.household?.name?.nonEmpty ?? "—", width: 96, icon: "house")
-                ClientsTermRow(label: L("Invited"), value: [ClientsInvitationWords.name(invitation), invitation.recipientEmail].compactMap { $0 }.joined(separator: " · "), width: 96)
-                if let at = invitation.pendingAcceptance?.requestedAt {
-                    ClientsTermRow(label: L("Accepted"), value: ClientsText.dayTime(at), width: 96)
-                }
-            }
+            FormFacts([
+                FormFact(L("Household"), value: invitation.pendingAcceptance?.household?.name?.nonEmpty ?? "—", icon: "house"),
+                FormFact(L("Invited"), value: [ClientsInvitationWords.name(invitation), invitation.recipientEmail].compactMap { $0 }.joined(separator: " · "), icon: "mail"),
+                invitation.pendingAcceptance?.requestedAt.map { FormFact(L("Accepted"), value: ClientsText.dayTime($0), icon: "calendar-check") },
+            ])
         }
-        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
     }
 
     /// Each pet → what the family chose for it.
@@ -854,7 +839,7 @@ struct ClientsReviewAcceptanceSheet: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     @ViewBuilder
@@ -945,12 +930,18 @@ struct ClientsReaddressSheet: View {
         ) {
             save()
         } content: {
-            PMTextField(L("Email"), text: $email, key: "recipientEmail", form: form, keyboard: .emailAddress)
-            PMTextField(L("Name"), text: $name, key: "recipientName", form: form, prompt: invitation.client?.ownerName, capitalization: .words)
-            ToggleRow(title: L("Send the invitation email"), subtitle: sendEmail ? L("We email the new link to this address.") : L("We copy the new link for you to share."), isOn: $sendEmail)
-            NoticeCard(tone: .custom(Theme.aqua), message: L("A new link is made: the previous one stops working. The invitation stays open at least another week."), icon: nil)
-            if let shareURL {
-                ShareLink(item: shareURL) { GlyphLabel(L("Share link"), icon: "share") }.buttonStyle(.pm(.outline, fullWidth: true))
+            FormFlow {
+                FormGrid {
+                    PMTextField(L("Email"), text: $email, key: "recipientEmail", form: form, keyboard: .emailAddress, icon: "mail")
+                    PMTextField(L("Name"), text: $name, key: "recipientName", form: form, prompt: invitation.client?.ownerName, capitalization: .words, icon: "user-round")
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    ToggleRow(title: L("Send the invitation email"), subtitle: sendEmail ? L("We email the new link to this address.") : L("We copy the new link for you to share."), isOn: $sendEmail, icon: "send")
+                    FormNotice(message: L("A new link is made: the previous one stops working. The invitation stays open at least another week."))
+                    if let shareURL {
+                        ShareLink(item: shareURL) { GlyphLabel(L("Share link"), icon: "share") }.buttonStyle(.pm(.outline, fullWidth: true))
+                    }
+                }
             }
         }
     }
@@ -994,9 +985,8 @@ struct ClientsInvitePicker: View {
     let onPick: (ClientsClient) -> Void
 
     @StateObject private var form = FormState()
-    @State private var query = ""
-    @State private var selected: ClientsClient?
-    @StateObject private var pager = Pager<ClientsClient> { _, _ in Page(items: [], total: 0) }
+    @State private var selected: PickedClient?
+    @State private var opening = false
 
     init(pending: [String: ClientsInvitation] = [:], onPick: @escaping (ClientsClient) -> Void) {
         self.pending = pending
@@ -1011,6 +1001,7 @@ struct ClientsInvitePicker: View {
             accent: .aqua,
             form: form,
             primaryTitle: L("Continue"),
+            isWorking: opening,
             // The web's footer line: what Continue leads to.
             footerSummary: AnyView(
                 Text(selected == nil ? L("Pick a client to continue.") : L("Next: the email, the pets and how long the link lasts."))
@@ -1018,73 +1009,32 @@ struct ClientsInvitePicker: View {
             ),
             onPrimary: {
                 guard form.check([("client", selected == nil ? L("Pick a client to continue.") : nil)]), let selected else { return }
-                onPick(selected)
+                open(selected)
             }
         ) {
-            SearchField(prompt: L("Client, pet, email or phone"), text: $query, shape: .field)
-            Group {
-                if !pager.loadedOnce && pager.isLoading {
-                    LoadingState()
-                } else if let error = pager.error, pager.items.isEmpty {
-                    ErrorState(message: error) { await pager.reload() }
-                } else if pager.items.isEmpty {
-                    let searched = ClientSearch.query(query)
-                    EmptyState(systemImage: searched == nil ? "house" : "search",
-                               title: searched.map { LF("No client matches “%@”", $0) } ?? L("Every client is already on PawMiaw"),
-                               message: searched == nil ? L("New clients you add show up here until their family links.") : L("Families already linked don’t show here."),
-                               accent: Theme.aqua)
-                } else {
-                    LazyVStack(spacing: 8) {
-                        ForEach(pager.items) { client in
-                            row(client).onAppear { pager.loadMoreIfNeeded(client) }
-                        }
-                        PagerFooter(pager: pager)
-                    }
-                }
-            }
-            .id("client")
-        }
-        .debounced(query) { value in
-            // The client search's one rule: the server searches from two letters, 20 at a time.
-            let q = ClientSearch.query(value)
-            pager.fetch = { offset, limit in
-                try await API.get("/provider-clients", query: ["limit": "\(limit)", "offset": "\(offset)", "unlinked": "true", "sort": "name", "search": q])
-            }
-            await pager.reload()
+            // The one client search (web `ClientList` in InviteClientPicker): families not on PawMiaw,
+            // an invitation still out noted on its row, nobody new.
+            ClientPetPicker(client: $selected, petIds: .constant([]), pets: .none, label: L("Search clients"), key: "client", form: form,
+                            rowState: { client in
+                                guard let open = pending[client.id], open.status == "pending" else { return nil }
+                                return ClientRowState(note: LF("Invited · expires %@", DateText.ago(open.expiresAt)))
+                            },
+                            canAdd: false, emptyText: L("Every client is already on PawMiaw"), unlinked: true, staysOpen: true)
         }
     }
 
-    private func row(_ client: ClientsClient) -> some View {
-        let active = selected?.id == client.id
-        let pets = client.allPets.filter { !$0.isArchived }
-        let contact = client.ownerEmail?.nonEmpty ?? client.ownerPhone?.nonEmpty ?? L("No email or phone yet")
-        let open = pending[client.id]
-        return Button {
-            selected = active ? nil : client
-            form.clear("client")
-        } label: {
-            HStack(spacing: 12) {
-                Avatar(name: client.ownerName, imageURL: client.photoUrl, size: 40)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(client.ownerName).font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                    Text([contact, pets.map(\.petName).joined(separator: ", ").nonEmpty].compactMap { $0 }.joined(separator: " · "))
-                        .font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
-                    if let open, open.status == "pending" {
-                        Chip(text: LF("Invited · expires %@", DateText.ago(open.expiresAt)), tone: .custom(Theme.mango), percent: 24, ink: Theme.inkStrong)
-                            .padding(.top, 2)
-                    }
-                }
-                Spacer(minLength: 0)
-                Tick(on: active, style: .choice)
+    /// The invitation sheet reads the whole client (its pets, its language).
+    private func open(_ picked: PickedClient) {
+        opening = true
+        Task {
+            defer { opening = false }
+            do {
+                let client: ClientsClient = try await API.get("/provider-clients/\(picked.id)")
+                onPick(client)
+            } catch {
+                Toast.error(error)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(active ? AnyShapeStyle(Theme.wash(Theme.blue, 8)) : AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(active ? Theme.blue : Theme.borderSoft, lineWidth: 2))
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(active ? .isSelected : [])
     }
 }
 
@@ -1096,9 +1046,11 @@ private struct ClientsInvitationHistorySheet: View {
 
     var body: some View {
         ProviderModal(title: L("Invitation history@sheet"), subtitle: invitation.recipientEmail, systemImage: "history", accent: .aqua, cancelTitle: L("Close")) {
-            ClientsInvitationSummary(invitation: invitation)
-            ModalSection(title: L("What happened")) {
-                AuditHistoryCard(entityType: "provider_client_invitation", entityId: invitation.id, title: L("Activity"), description: L("Who sent, resent or revoked it, and when the family answered."), startsOpen: true)
+            FormFlow {
+                ClientsInvitationSummary(invitation: invitation)
+                FormBlock(question: .notes, title: L("What happened"), systemImage: "history") {
+                    AuditHistoryCard(entityType: "provider_client_invitation", entityId: invitation.id, title: L("Activity"), description: L("Who sent, resent or revoked it, and when the family answered."), startsOpen: true)
+                }
             }
         }
         .presentationDetents([.large])

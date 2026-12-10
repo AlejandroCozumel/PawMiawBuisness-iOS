@@ -115,7 +115,9 @@ struct PlacesRoomSheetView: View {
             primaryIcon: step == .kind ? nil : (editing ? "save" : "plus"),
             onPrimary: primary
         ) {
-            if step == .kind { kindStep } else { details }
+            FormFlow {
+                if step == .kind { kindStep } else { details }
+            }
         }
     }
 
@@ -123,16 +125,13 @@ struct PlacesRoomSheetView: View {
 
     /// What kind of place (web `OptionCardGrid`): a card per kind with its icon, name and line, in the web's order.
     private var kindStep: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(L("What kind of place is it?")).font(.brandHeading(16.8, relativeTo: .headline)).foregroundStyle(Theme.inkStrong)
-                Text(L("Visits are booked into consult rooms, tables and baths. Wards and cages hold hospitalized patients only.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-            }
-            .id("kind")
-            OptionCards(options: PlacesRoomKind.allCases.map { kind in
-                OptionCard(kind, title: kind.label, description: kind.hint, icon: kind.systemImage, accent: kind.hue.color)
+        FormBlock(question: .where, title: L("What kind of place is it?"),
+                  hint: L("Visits are booked into consult rooms, tables and baths. Wards and cages hold hospitalized patients only."), systemImage: "door-open") {
+            FormChoices(options: PlacesRoomKind.allCases.map { kind in
+                OptionCard(kind, title: kind.label, description: kind.hint, icon: kind.systemImage, hue: kind.hue)
             }, selection: Binding(get: { draft.kind }, set: { next in if let next { choose(next) } }), invalid: form.error("kind") != nil)
         }
+        .id("kind")
     }
 
     @ViewBuilder
@@ -151,83 +150,53 @@ struct PlacesRoomSheetView: View {
         }
 
         if editing {
-            ModalSection(title: L("What kind of place"), systemImage: "door-open", tint: Theme.borderSoft) {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
-                    ForEach(PlacesRoomKind.allCases) { kind in
-                        let on = draft.kind == kind
-                        Button { choose(kind) } label: {
-                            HStack(spacing: 8) {
-                                PlacesIconBadge(systemImage: kind.systemImage, hue: kind.hue, size: 32, washPercent: on ? 38 : 20)
-                                Text(kind.label).font(Theme.text(14, weight: .bold)).foregroundStyle(on ? Theme.inkStrong : Theme.inkSoft).lineLimit(2).multilineTextAlignment(.leading)
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 10)
-                            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(on ? Theme.inkStrong : Theme.borderSoft, lineWidth: 2))
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(saving)
-                        .accessibilityAddTraits(on ? .isSelected : [])
-                    }
+            FormBlock(question: .where, title: L("What kind of place"), systemImage: "door-open") {
+                FormChoices(options: PlacesRoomKind.allCases.map { OptionCard($0, title: $0.label, icon: $0.systemImage, hue: $0.hue) },
+                            selection: Binding(get: { draft.kind }, set: { next in if let next { choose(next) } }), minimum: 160)
+                    .disabled(saving)
+            }
+        }
+
+        FormBlock(question: .what, title: L("Details")) {
+            FormGrid {
+                PMTextField(L("Name"), text: $draft.name, key: "name", form: form, prompt: hospital ? L("e.g. Ward A, Cage 3") : L("e.g. Consult room 1, Grooming table"),
+                            capitalization: .words, required: true, icon: "tag")
+                FormField(label: hospital ? L("Patients at once") : L("Visits at once"),
+                          hint: hospital
+                            ? L("How many hospitalized patients it holds. A cage holds one; a ward holds as many as it has places.")
+                            : L("How many pets can be seen in it at the same time. A consult room holds one; a big grooming area may hold two or three."),
+                          icon: "users-round", below: true) {
+                    PlacesCountStepper(label: hospital ? L("Patients at once") : L("Visits at once"), value: $draft.capacity, range: 1...PlacesRoomRules.capacityMax)
                 }
             }
         }
 
-        PMTextField(L("Name"), text: $draft.name, key: "name", form: form, prompt: hospital ? L("e.g. Ward A, Cage 3") : L("e.g. Consult room 1, Grooming table"), capitalization: .words, required: true)
-
-        FormField(label: hospital ? L("Patients at once") : L("Visits at once"),
-                  hint: hospital
-                    ? L("How many hospitalized patients it holds. A cage holds one; a ward holds as many as it has places.")
-                    : L("How many pets can be seen in it at the same time. A consult room holds one; a big grooming area may hold two or three.")) {
-            PlacesCountStepper(label: hospital ? L("Patients at once") : L("Visits at once"), value: $draft.capacity, range: 1...PlacesRoomRules.capacityMax)
-                .frame(minHeight: 48)
-        }
-
         if !editing {
-            ModalSection(title: L("How many like this"), systemImage: "users-round", tint: Theme.butter) {
+            FormBlock(question: .stock, title: L("How many like this"), systemImage: "copy") {
                 PlacesCountStepper(label: L("How many like this"), value: $draft.count, range: 1...PlacesRoomRules.copiesMax)
                 Text(namesPreview).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
             }
         }
 
         if hospital {
-            Text(L("Wards and cages hold hospitalized patients only: they never show in the schedule or when placing a visit."))
-                .font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.wash(Theme.pink, 14), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+            FormNotice(message: L("Wards and cages hold hospitalized patients only: they never show in the schedule or when placing a visit."))
         } else if !services.isEmpty || !gone.isEmpty {
-            ModalSection(title: L("Used for"), subtitle: L("Pick the services that happen here and it is chosen first for them. Leave it empty if anything can happen here."), systemImage: "stethoscope", tint: Theme.borderSoft) {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(services + gone.map { PlacesService(id: $0, label: L("A service you no longer offer")) }) { service in
-                        let id = service.id
-                        let on = draft.serviceIds.contains(id)
-                        Button {
-                            if on { draft.serviceIds.removeAll { $0 == id } } else { draft.serviceIds.append(id) }
-                        } label: {
-                            HStack(spacing: 12) {
-                                Tick(on: on)
-                                Text(service.label).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong).multilineTextAlignment(.leading)
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.horizontal, 6)
-                            .frame(minHeight: 40)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(saving)
-                        .accessibilityAddTraits(on ? .isSelected : [])
-                    }
-                }
+            FormBlock(question: .health, title: L("Used for"), hint: L("Pick the services that happen here and it is chosen first for them. Leave it empty if anything can happen here."),
+                      systemImage: "stethoscope") {
+                FormChoices(options: (services + gone.map { PlacesService(id: $0, label: L("A service you no longer offer")) }).map { OptionCard($0.id, title: $0.label, icon: nil, hue: .teal) },
+                            selection: Binding(get: { Set(draft.serviceIds) }, set: { picked in
+                                // Keeps the order they were chosen in.
+                                draft.serviceIds = draft.serviceIds.filter { picked.contains($0) } + picked.filter { !draft.serviceIds.contains($0) }.sorted()
+                            }), stacked: true)
+                    .disabled(saving)
                 Text(draft.serviceIds.isEmpty ? L("Any service") : LP(draft.serviceIds.count, "%d service chosen", "%d services chosen"))
                     .font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft)
             }
         }
 
-        PMTextField(L("Note for the team"), text: $draft.notes, key: "notes", form: form, prompt: L("e.g. The big scale is here. Keep the door closed for cats."), multiline: true)
+        FormBlock(question: .notes, title: L("Note for the team")) {
+            PMTextField(L("Note for the team"), text: $draft.notes, key: "notes", form: form, prompt: L("e.g. The big scale is here. Keep the door closed for cats."), multiline: true, icon: "notebook-pen")
+        }
     }
 
     private var namesPreview: String {
@@ -364,18 +333,25 @@ struct PlacesRoomOutSheet: View {
             primaryIcon: "wrench",
             onPrimary: save
         ) {
-            DateTimeField(label: L("From"), date: Binding(get: { fromDate }, set: { fromDate = $0; if untilDate < $0 { untilDate = $0 }; touched = true }), min: minFrom, components: [.date])
-            if !openEnded {
-                DateTimeField(label: L("Until"), date: Binding(get: { untilDate }, set: { untilDate = $0; touched = true }), min: fromDate, components: [.date],
-                              hint: dayCount == 1 ? L("1 day") : LF("%d days", dayCount))
+            FormFlow {
+                FormBlock(question: .when, title: L("Out of service")) {
+                    FormGrid {
+                        DateTimeField(label: L("From"), date: Binding(get: { fromDate }, set: { fromDate = $0; if untilDate < $0 { untilDate = $0 }; touched = true }), min: minFrom, components: [.date],
+                                      icon: "calendar-days")
+                        if !openEnded {
+                            DateTimeField(label: L("Until"), date: Binding(get: { untilDate }, set: { untilDate = $0; touched = true }), min: fromDate, components: [.date],
+                                          hint: dayCount == 1 ? L("1 day") : LF("%d days", dayCount), icon: "calendar-days")
+                        }
+                    }
+                    ToggleRow(title: L("No return date yet"), subtitle: L("It stays out until you put it back in service."),
+                              isOn: Binding(get: { openEnded }, set: { openEnded = $0; touched = true }), icon: "calendar-off")
+                    visitsNotice
+                }
+                FormBlock(question: .notes, title: L("Why (optional)")) {
+                    PMTextField(L("Why (optional)"), text: Binding(get: { reason }, set: { reason = $0; touched = true }), prompt: L("e.g. Painting, the table is being repaired"),
+                                icon: "notebook-pen")
+                }
             }
-
-            ToggleRow(title: L("No return date yet"), subtitle: L("It stays out until you put it back in service."), isOn: Binding(get: { openEnded }, set: { openEnded = $0; touched = true }))
-
-            PMTextField(L("Why (optional)"), text: Binding(get: { reason }, set: { reason = $0; touched = true }), prompt: L("e.g. Painting, the table is being repaired"))
-
-            visitsNotice
-
         }
         .task(id: "\(fromDay)|\(untilDay ?? "open")") { await check() }
     }

@@ -125,17 +125,21 @@ struct ClientsInviteSheet: View {
         if let open {
             openNotice(open)
         }
-        ModalSection(title: L("Recipient"), subtitle: L("Email locked on accept"), systemImage: "user-round") {
-            PMTextField(L("Customer name"), text: $name, key: "recipientName", form: form, prompt: L("Customer name"), capitalization: .words, required: true)
-            PMTextField(L("Customer email"), text: $email, key: "recipientEmail", form: form, prompt: "customer@example.com", keyboard: .emailAddress, required: true)
-            MenuField(label: L("Expiration"), options: [3, 7, 14, 30].map { ($0, LF("%d days", $0)) }, selection: $days)
+        FormFlow {
+            FormBlock(question: .who, title: L("Recipient"), hint: L("Email locked on accept")) {
+                FormGrid {
+                    PMTextField(L("Customer name"), text: $name, key: "recipientName", form: form, prompt: L("Customer name"), capitalization: .words, required: true, icon: "user-round")
+                    PMTextField(L("Customer email"), text: $email, key: "recipientEmail", form: form, prompt: "customer@example.com", keyboard: .emailAddress, required: true, icon: "mail")
+                    MenuField(label: L("Expiration"), options: [3, 7, 14, 30].map { ($0, LF("%d days", $0)) }, selection: $days, icon: "hourglass")
+                }
+            }
+            petSelector
+            FormBlock(question: .notes, title: L("Message"), systemImage: "message-square-text") {
+                MenuField(label: L("Recipient email language"), options: [("", L("Automatic")), ("en", L("English")), ("es", L("Spanish"))], selection: $language, icon: "languages",
+                          hint: L("For people without an account. Existing accounts keep their saved language."))
+                PMTextField(L("Message"), text: $message, prompt: L("Optional note shown on the customer approval page."), multiline: true, icon: "message-square-text")
+            }
         }
-        petSelector
-        VStack(alignment: .leading, spacing: 8) {
-            MenuField(label: L("Recipient email language"), options: [("", L("Automatic")), ("en", L("English")), ("es", L("Spanish"))], selection: $language)
-            Text(L("For people without an account. Existing accounts keep their saved language.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-        }
-        PMTextField(L("Message"), text: $message, prompt: L("Optional note shown on the customer approval page."), multiline: true)
     }
 
     /// The open invitation (web: the blue-edged box): what to do with it instead of a second one.
@@ -168,73 +172,44 @@ struct ClientsInviteSheet: View {
         }
     }
 
-    /// "Mascotas a incluir" (web `ProviderClientPetSelector`): a card per active pet, a linked one shown but not choosable.
+    /// "Mascotas a incluir" (web `ProviderClientPetSelector`): a tile per active pet, a linked one shown but not choosable.
     private var petSelector: some View {
         let error = form.error("pets")
-        return VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                FieldLabel(L("Pets to include"), required: true)
-                Text(L("Choose which provider-side pet profiles this customer should approve.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-            }
-            if activePets.isEmpty {
-                Text(L("This client has no pets available for invitation."))
-                    .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                    .padding(.horizontal, 16).padding(.vertical, 20)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
-            } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 12)], spacing: 12) {
-                    ForEach(activePets) { pet in petCard(pet) }
+        return FormBlock(question: .who, title: L("Pets to include"), hint: L("Choose which provider-side pet profiles this customer should approve."), systemImage: "paw-print", required: true) {
+            VStack(alignment: .leading, spacing: 12) {
+                if activePets.isEmpty {
+                    Text(L("This client has no pets available for invitation."))
+                        .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                        .padding(.horizontal, 16).padding(.vertical, 20)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4])))
+                } else {
+                    LazyVGrid(columns: PetTile.grid, spacing: 12) {
+                        ForEach(activePets) { pet in petTile(pet) }
+                    }
                 }
+                if let error { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
             }
-            if let error { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
-        }
-        .padding(error == nil ? 0 : 12)
-        .overlay {
-            if error != nil {
-                RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.destructive.opacity(0.7), lineWidth: 1)
+            .padding(error == nil ? 0 : 12)
+            .overlay {
+                if error != nil {
+                    RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.destructive.opacity(0.7), lineWidth: Theme.borderWidth)
+                }
             }
         }
         .id("pets")
     }
 
-    private func petCard(_ pet: ClientsPet) -> some View {
+    private func petTile(_ pet: ClientsPet) -> some View {
         let linked = pet.isLinked
         let active = !linked && selected.contains(pet.id)
         let kind = [ClientsText.species(pet.petSpecies).nonEmpty, pet.petBreed?.nonEmpty].compactMap { $0 }.joined(separator: " · ").nonEmpty ?? L("Pet profile")
         let note = linked ? L("Already linked@pet") : pet.microchipNumber?.nonEmpty.map { LF("Microchip %@", $0) } ?? L("No microchip saved")
-        return Button {
+        return PetTile(name: pet.petName, species: pet.petSpecies, photoURL: pet.photoUrl, detail: kind, note: note, alarm: linked,
+                       selected: active, multiple: !linked, disabled: linked) {
             if active { selected.remove(pet.id) } else { selected.insert(pet.id) }
             form.clear("pets")
-        } label: {
-            HStack(spacing: 12) {
-                PetAvatar(name: pet.petName, species: pet.petSpecies, photoURL: pet.photoUrl, size: 48)
-                    .overlay(Circle().strokeBorder(Theme.blue, lineWidth: 2))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(pet.petName).font(Theme.text(16, weight: .semibold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                    Text(kind).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).lineLimit(1)
-                    Text(note).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft).lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                if linked {
-                    Glyph("link-2", size: 20).foregroundStyle(Theme.blue)
-                } else {
-                    Tick(on: active)
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .background(active ? AnyShapeStyle(Theme.wash(Theme.aqua, 18)) : AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous)
-                    .strokeBorder(active ? Theme.blue : Theme.borderSoft, style: StrokeStyle(lineWidth: 2, dash: linked ? [5, 4] : []))
-            }
-            .opacity(linked ? 0.6 : 1)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .disabled(linked)
-        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     private func loadInvitations() async {
@@ -410,7 +385,7 @@ struct ClientsBulkInviteSheet: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(invalid ? Theme.coral : Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(invalid ? Theme.coral : Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     private func row(_ client: ClientsClient, invalid: Bool) -> some View {
@@ -471,44 +446,38 @@ struct ClientsBulkInviteSheet: View {
     @ViewBuilder
     private func outcome(_ outcome: ClientsBulkResult, clients: [String: ClientsClient]) -> some View {
         let name = { (id: String) in clients[id]?.ownerName ?? L("A client") }
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Glyph("send", size: 16).foregroundStyle(Theme.blue)
-                Text(outcome.sent.count == 1 ? L("1 invitation sent") : LF("%d invitations sent", outcome.sent.count)).font(Theme.text(14, weight: .heavy)).foregroundStyle(Theme.inkStrong)
-            }
-            if outcome.sent.isEmpty {
-                Text(L("None went out.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-            } else {
-                FlowLayout(spacing: 6) { ForEach(outcome.sent, id: \.clientId) { Chip(text: name($0.clientId), tone: .custom(Theme.blue), percent: 10, ink: Theme.inkStrong, weight: .semibold, size: .wide) } }
-            }
-        }
-        if !outcome.skipped.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Glyph("circle-slash", size: 16).foregroundStyle(Theme.inkSoft)
-                    Text(outcome.skipped.count == 1 ? L("1 not sent") : LF("%d not sent", outcome.skipped.count)).font(Theme.text(14, weight: .heavy)).foregroundStyle(Theme.inkStrong)
+        FormFlow {
+            FormBlock(question: .save, title: outcome.sent.count == 1 ? L("1 invitation sent") : LF("%d invitations sent", outcome.sent.count), systemImage: "send") {
+                if outcome.sent.isEmpty {
+                    Text(L("None went out.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                } else {
+                    FlowLayout(spacing: 6) { ForEach(outcome.sent, id: \.clientId) { Chip(text: name($0.clientId), tone: .custom(Theme.blue), percent: 10, ink: Theme.inkStrong, weight: .semibold, size: .wide) } }
                 }
-                VStack(spacing: 0) {
-                    ForEach(Array(outcome.skipped.enumerated()), id: \.element.clientId) { index, entry in
-                        if index > 0 { RowDivider() }
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(name(entry.clientId)).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                                Text(skipReason(entry.reason)).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(2)
-                            }
-                            Spacer(minLength: 0)
-                            if entry.reason == "no_email", let client = clients[entry.clientId] {
-                                PMButton(L("Their link"), systemImage: "link-2", variant: .outline, size: .compact) {
-                                    dismiss()
-                                    onInviteOne(client)
+            }
+            if !outcome.skipped.isEmpty {
+                FormBlock(question: .notes, title: outcome.skipped.count == 1 ? L("1 not sent") : LF("%d not sent", outcome.skipped.count), systemImage: "circle-slash") {
+                    VStack(spacing: 0) {
+                        ForEach(Array(outcome.skipped.enumerated()), id: \.element.clientId) { index, entry in
+                            if index > 0 { RowDivider() }
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(name(entry.clientId)).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
+                                    Text(skipReason(entry.reason)).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(2)
+                                }
+                                Spacer(minLength: 0)
+                                if entry.reason == "no_email", let client = clients[entry.clientId] {
+                                    PMButton(L("Their link"), systemImage: "link-2", variant: .outline, size: .compact) {
+                                        dismiss()
+                                        onInviteOne(client)
+                                    }
                                 }
                             }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 10)
                     }
+                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                 }
-                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
             }
         }
     }

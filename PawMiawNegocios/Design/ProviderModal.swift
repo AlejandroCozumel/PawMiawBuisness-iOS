@@ -128,14 +128,14 @@ struct ModalSteps: View {
         .padding(.trailing, isCurrent ? 13.6 : 3.2)
         .frame(height: 33.6)
         .background(isCurrent ? Theme.surface : Color.clear, in: Capsule())
-        .overlay { if isCurrent { Capsule().strokeBorder(Theme.inkStrong.opacity(0.1), lineWidth: 1.5) } }
+        .overlay { if isCurrent { Capsule().strokeBorder(Theme.inkStrong.opacity(0.1), lineWidth: Theme.borderWidth) } }
     }
 
     private func dot(_ index: Int) -> some View {
         let lit = index <= current
         return ZStack {
             Circle().fill(lit ? AnyShapeStyle(Theme.blue) : AnyShapeStyle(Theme.surface))
-            if !lit { Circle().strokeBorder(Theme.inkStrong.opacity(0.14), lineWidth: 1.5) }
+            if !lit { Circle().strokeBorder(Theme.inkStrong.opacity(0.14), lineWidth: Theme.borderWidth) }
             if index < current {
                 Glyph("check", size: 16).foregroundStyle(Theme.onBlue)
             } else if let icon = icons?[safe: index] {
@@ -286,14 +286,12 @@ struct ProviderModal<Content: View>: View {
             }
             .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.22), value: steps?.current)
             .scrollDismissesKeyboard(.interactively)
-            .background(Theme.surface)
+            .background { Rectangle().fill(Theme.surface) }
             .onChange(of: steps?.current) { _, _ in scroll.scrollTo(ScrollAnchor.top, anchor: .top) }
         }
     }
 
-    /// The web's header: the accent at 26% over the surface, a grab handle,
-    /// a tilted pebble (accent 72%) with the icon, the title in Fredoka 20,
-    /// the steps on their own row, a 1.5 pt rule of the accent under it.
+    /// The sheet uses the tinted section palette, a grab handle and its own step row.
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
             // A sheet opened as a page can't be swiped away: no handle.
@@ -309,7 +307,7 @@ struct ProviderModal<Content: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
-        .background(Rectangle().fill(Theme.wash(accent.color, 26)).ignoresSafeArea(edges: asPage ? .top : []))
+        .background(Rectangle().fill(Theme.rowGround(accent.color, times: 2)).ignoresSafeArea(edges: asPage ? .top : []))
         .overlay(alignment: .bottom) {
             Rectangle().fill(Theme.mix(accent.color, 45, with: Theme.borderSoft)).frame(height: 1.5)
         }
@@ -321,15 +319,12 @@ struct ProviderModal<Content: View>: View {
                     Circle().fill(Theme.wash(accent.color, 72))
                     Glyph(systemImage, size: 20.8)
                         .foregroundStyle(accent == .coral ? Theme.destructive : Theme.inkStrong)
-                        .rotationEffect(.degrees(4))
                     if let url = APIConfig.assetURL(pebbleImageURL) {
                         AsyncImage(url: url) { phase in if let image = phase.image { image.resizable().scaledToFill() } }
                             .clipShape(Circle())
-                            .rotationEffect(.degrees(4))
                     }
                 }
                 .frame(width: 38.4, height: 38.4)
-                .rotationEffect(.degrees(-4))
                 VStack(alignment: .leading, spacing: 4.8) {
                     Text(title).font(.brandHeading(20, relativeTo: .title3)).tracking(-0.2).foregroundStyle(Theme.inkStrong).lineLimit(2)
                     if let subtitle { Text(subtitle).font(Theme.text(13.1)).foregroundStyle(Theme.inkStrong.opacity(0.72)).lineLimit(3) }
@@ -389,7 +384,7 @@ struct ProviderModal<Content: View>: View {
         .padding(.bottom, hasBody ? 24 : 16)
         .frame(maxWidth: 704)
         .frame(maxWidth: .infinity)
-        .background(Theme.surface)
+        .background { Rectangle().fill(Theme.surface) }
         .overlay(alignment: .top) { Rectangle().fill(Theme.borderSoft).frame(height: 1.5) }
     }
 
@@ -418,35 +413,47 @@ struct ProviderModal<Content: View>: View {
     }
 }
 
-/// A titled part inside a modal (web `ProviderModalSection`): the title in
-/// Fredoka 16.8 beside a 30 pt rounded icon chip, the fields, and a 2 pt
-/// dashed rule before the next part.
+/// A titled part inside a modal (web `ProviderModalSection`, now a `FormBlock`): the hue chip
+/// with its icon, the title in Fredoka 20, the answers, and a 2 pt dashed rule before the next
+/// part. `question` gives it that question's colour and icon; an older `tint` maps to the nearest
+/// hue (aqua → sky, butter → butter, pink → peach, the greys → grey), and an icon alone takes its
+/// question's colour.
 struct ModalSection<Content: View>: View {
     let title: String
     var subtitle: String? = nil
     var systemImage: String? = nil
-    var tint: Color = Theme.aqua
+    var tint: Color? = nil
     /// The red * after the title (a part the web marks required, "Why *").
     var required: Bool = false
+    var question: FormQuestion? = nil
     @ViewBuilder let content: () -> Content
 
+    init(title: String, subtitle: String? = nil, systemImage: String? = nil, tint: Color? = nil, required: Bool = false,
+         question: FormQuestion? = nil, @ViewBuilder content: @escaping () -> Content) {
+        self.title = title
+        self.subtitle = subtitle
+        self.systemImage = systemImage
+        self.tint = tint
+        self.required = required
+        self.question = question
+        self.content = content
+    }
+
+    private var hue: Hue {
+        if let question { return question.hue }
+        if let tint { return Hue.nearest(tint) }
+        return FormQuestion.guess(icon: systemImage)?.hue ?? .sky
+    }
+
+    @Environment(\.inFormFlow) private var inFormFlow
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 14.4) {
-            HStack(alignment: .center, spacing: 9.6) {
-                if let systemImage {
-                    Glyph(systemImage, size: 16)
-                        .foregroundStyle(Theme.inkStrong)
-                        .frame(width: 30.4, height: 30.4)
-                        .background(Theme.wash(tint, 45), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    (Text(title).foregroundColor(Theme.inkStrong) + Text(required ? " *" : "").foregroundColor(Theme.coral))
-                        .font(.brandHeading(16.8, relativeTo: .headline))
-                    if let subtitle { Text(subtitle).font(Theme.text(14)).foregroundStyle(Theme.inkSoft) }
-                }
+        VStack(alignment: .leading, spacing: 24) {
+            FormBlock(question: question, hue: hue, title: title, hint: subtitle, systemImage: systemImage, required: required) {
+                content()
             }
-            content()
-            StitchedDivider().padding(.top, 8)
+            // In a `FormFlow` the flow draws the rule between blocks; a second one would show.
+            if !inFormFlow { StitchedDivider() }
         }
     }
 }
@@ -522,6 +529,41 @@ struct ConfirmSheet: View {
             }
         }
         .modifier(ConfirmDetents(hasBody: askReason || confirmWord != nil))
+    }
+}
+
+/// An immediate action, run only after the user confirms and the sheet closes.
+struct QuickConfirmation: Identifiable {
+    let id = UUID()
+    let title: String
+    var message: String? = nil
+    var icon = "check"
+    let action: @MainActor () -> Void
+}
+
+private struct QuickConfirmationSheet: ViewModifier {
+    @Binding var pending: QuickConfirmation?
+    @State private var confirmed: QuickConfirmation?
+
+    func body(content: Content) -> some View {
+        content.sheet(item: $pending, onDismiss: performConfirmed) { request in
+            ConfirmSheet(title: request.title, message: request.message, confirmTitle: L("Confirm"),
+                         accent: .aqua, icon: request.icon, confirmIcon: "check") { _ in
+                confirmed = request
+            }
+        }
+    }
+
+    private func performConfirmed() {
+        let action = confirmed?.action
+        confirmed = nil
+        action?()
+    }
+}
+
+extension View {
+    func quickConfirmation(_ pending: Binding<QuickConfirmation?>) -> some View {
+        modifier(QuickConfirmationSheet(pending: pending))
     }
 }
 

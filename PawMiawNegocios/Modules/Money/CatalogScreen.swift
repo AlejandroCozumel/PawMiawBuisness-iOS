@@ -141,12 +141,14 @@ struct CatalogScreen: View {
     @State private var openedItem = false
     /// The one item a link opened, for someone who cannot edit it: listed alone.
     @State private var focusId: String?
+    @State private var tableWidth: CGFloat = 0
 
     private var canEdit: Bool { workspace.can(.catalogEdit) }
     private var canCreate: Bool { workspace.can(.catalogCreate) }
     private var canViewInventory: Bool { workspace.can(.inventoryView) }
     private var canReceive: Bool { canViewInventory && workspace.can(.inventoryReceive) }
     private var wide: Bool { sizeClass == .regular }
+    private var showsTableColumns: Bool { wide && tableWidth >= CashCatalogRow.minimumTableWidth }
     private var ticks: Bool { canEdit && (wide || selecting) }
 
     private static func fold(_ text: String) -> String { text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).trimmingCharacters(in: .whitespaces) }
@@ -281,6 +283,7 @@ struct CatalogScreen: View {
             VStack(alignment: .leading, spacing: 12) {
                 if !canEdit && !canCreate { readOnlyNote }
                 listCard
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { tableWidth = $0 }
                 if !loading && !listed.isEmpty {
                     let rows = listed.count
                     Text(rows > shown ? LF("Showing %d of %d", min(shown, rows), rows) : LP(rows, "%d item", "%d items"))
@@ -369,7 +372,7 @@ struct CatalogScreen: View {
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     // MARK: The list card
@@ -425,6 +428,7 @@ struct CatalogScreen: View {
 
     private var filterRow: some View {
         let s = summary
+        let usesCatalogCounts = needle.isEmpty && category == nil
         return VStack(spacing: 0) {
             HStack(spacing: 12) {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -434,13 +438,13 @@ struct CatalogScreen: View {
                         }
                         .accessibilityLabel(category == nil ? L("Category") : "\(L("Category")): \(categoryLabel)")
                         if view != "services" {
-                            ToneChip(L("Needs restocking"), icon: "triangle-alert", tone: .state(.waiting), count: s.restock, isOn: lowOnly) { toggleRestock() }
+                            ToneChip(L("Needs restocking"), icon: "triangle-alert", tone: .state(.waiting), count: usesCatalogCounts ? s.restock : nil, isOn: lowOnly) { toggleRestock() }
                         }
                         if s.noPrice > 0 || noPrice {
-                            ToneChip(L("No price"), icon: "tag", tone: .state(.waiting), count: s.noPrice, isOn: noPrice) { toggleNoPrice() }
+                            ToneChip(L("No price"), icon: "tag", tone: .state(.waiting), count: usesCatalogCounts && viewType == nil ? s.noPrice : nil, isOn: noPrice) { toggleNoPrice() }
                         }
                         if s.archived > 0 || archived {
-                            ToneChip(L("Archived@filter"), icon: "archive", tone: .state(.closed), count: s.archived, isOn: archived) { toggleArchived() }
+                            ToneChip(L("Archived@filter"), icon: "archive", tone: .state(.closed), count: usesCatalogCounts && viewType == nil ? s.archived : nil, isOn: archived) { toggleArchived() }
                         }
                         Rectangle().fill(Theme.borderSoft).frame(width: 1, height: 24).padding(.horizontal, 2)
                         Menu {
@@ -553,7 +557,7 @@ struct CatalogScreen: View {
         let byId = Dictionary(items.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         let visits = visitsByItem
         let packs = packsByItem
-        if wide {
+        if showsTableColumns {
             wideHead(allTicked: ticked == all ? true : ticked > 0 ? nil : false, rows: rows)
         } else if ticks {
             Button { picked = ticked == all ? [] : Set(rows.map(\.id)) } label: {
@@ -573,7 +577,7 @@ struct CatalogScreen: View {
             ForEach(Array(rows.prefix(shown).enumerated()), id: \.element.id) { index, item in
                 if index > 0 { RowDivider() }
                 CashCatalogRow(
-                    item: item, settings: settings, needle: needle, showKind: view == "all", wide: wide,
+                    item: item, settings: settings, needle: needle, showKind: view == "all", wide: showsTableColumns,
                     packSourceName: item.stockCatalogItemId.flatMap { byId[$0] },
                     visits: visits[item.id] ?? [], packs: packs[item.id] ?? 0,
                     selected: ticks ? picked.contains(item.id) : nil,
@@ -647,7 +651,7 @@ struct CatalogScreen: View {
 
     @ViewBuilder private var emptyState: some View {
         if let error {
-            EmptyState(systemImage: "triangle-alert", title: L("The catalog did not load"), message: error, actionTitle: L("Try again"), action: { Task { await load() } }, accent: Theme.destructive)
+            ErrorState(message: error, title: L("The catalog did not load")) { await load() }
         } else if items.isEmpty {
             VStack(spacing: 0) {
                 EmptyState(systemImage: "package", title: L("Your catalog is empty"),
@@ -779,8 +783,8 @@ struct CatalogScreen: View {
         if lowOnly {
             lowOnly = false
         } else {
+            changeView("products")
             lowOnly = true
-            view = "products"
             archived = false
             noPrice = false
         }
@@ -935,6 +939,8 @@ struct CashCatalogRow: View {
     static let categoryWidth: CGFloat = 170
     static let priceWidth: CGFloat = 152
     static let detailWidth: CGFloat = 220
+    // Keep 180 points for the product thumbnail and name alongside the fixed table columns.
+    static let minimumTableWidth: CGFloat = 180 + categoryWidth + priceWidth + detailWidth + 40 + 20 + 5 * 16 + 32
 
     let item: CashCatalogItem
     let settings: CashStoreSettings?
@@ -1014,7 +1020,7 @@ struct CashCatalogRow: View {
     }
 
     private func tick(_ on: Bool) -> some View {
-        Button { onSelect?() } label: { Tick(on: on == true, mixed: on == nil).frame(width: 20, height: 20).padding(6).contentShape(Rectangle()) }
+        Button { onSelect?() } label: { Tick(on: on, mixed: false).frame(width: 20, height: 20).padding(6).contentShape(Rectangle()) }
             .buttonStyle(.plain)
             .padding(-6)
             .accessibilityLabel(LF("Select %@", item.name))
@@ -1074,7 +1080,7 @@ struct CashCatalogRow: View {
                     .padding(.horizontal, 12)
                     .frame(height: wide ? 32 : 36)
                     .background(Theme.wash(Theme.mango, 14), in: Capsule())
-                    .overlay(Capsule().strokeBorder(Theme.mix(Theme.mango, 55, with: Theme.borderSoft), lineWidth: 1))
+                    .overlay(Capsule().strokeBorder(Theme.mix(Theme.mango, 55, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
                     .fixedSize()
                 }
                 .buttonStyle(.plain)
@@ -1216,7 +1222,7 @@ struct CashCatalogFlag: View {
             .padding(.horizontal, 8)
             .frame(height: 20)
             .background(Theme.wash(tone, 10), in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.mix(tone, 45, with: Theme.borderSoft), lineWidth: 1))
+            .overlay(Capsule().strokeBorder(Theme.mix(tone, 45, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
     }
 }
 
@@ -1378,7 +1384,7 @@ private struct CashCatalogCategoriesPanel: View {
                 if archived {
                     Text(L("Inactive")).font(.brandText(10.6, weight: .heavy)).foregroundStyle(Theme.inkSoft)
                         .padding(.horizontal, 8)
-                        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1))
+                        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                 }
                 Text("\(count)")
                     .font(Theme.text(12, weight: .heavy)).monospacedDigit()
@@ -1390,7 +1396,7 @@ private struct CashCatalogCategoriesPanel: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background(active ? AnyShapeStyle(Theme.wash(Theme.blue, 10)) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(active ? Theme.blue : Color.clear, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(active ? Theme.blue : Color.clear, lineWidth: Theme.borderWidth))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1425,7 +1431,7 @@ struct CashArchiveSheet: View {
                 VStack(alignment: .leading, spacing: 8) {
                     if !lines.isEmpty { Text(L("Before you archive it")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong) }
                     ForEach(lines, id: \.text) { line in
-                        NoticeCard(tone: .custom(Theme.lime), message: line.text, icon: line.icon)
+                        FormNotice(tone: .warn, message: line.text, icon: line.icon)
                     }
                     if !loaded {
                         HStack(spacing: 8) {

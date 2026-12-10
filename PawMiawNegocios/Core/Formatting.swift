@@ -255,12 +255,12 @@ enum NameText {
 
 extension String {
     /// nil for an empty or blank string.
-    var nonEmpty: String? {
+    nonisolated var nonEmpty: String? {
         let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
     }
 }
 
 extension Optional where Wrapped == String {
-    var nonEmpty: String? { self?.nonEmpty }
+    nonisolated var nonEmpty: String? { self?.nonEmpty }
 }

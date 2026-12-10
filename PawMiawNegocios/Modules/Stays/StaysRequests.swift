@@ -164,7 +164,7 @@ struct StaysRequestsView: View {
             if let notes = request.notes?.nonEmpty { Text("“\(notes)”").font(Theme.text(14)).foregroundStyle(Theme.inkSoft).lineLimit(2) }
         }
         .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-            .strokeBorder(Theme.mix(ProviderState.waiting.color, 70, with: Theme.borderSoft), style: StrokeStyle(lineWidth: 2, dash: [6, 4])))
+            .strokeBorder(Theme.mix(ProviderState.waiting.color, 70, with: Theme.borderSoft), style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [6, 4])))
     }
 
     // MARK: Families' requests
@@ -300,32 +300,33 @@ private struct StaysRequestSheet: View {
                       systemImage: StaysWords.requestKindIcon(request.kind), accent: .aqua, isDirty: !message.isEmpty || !reason.isEmpty, form: form,
                       primaryTitle: answerTitle, primaryVariant: mode == .decline ? .destructive : .primary,
                       isWorking: working, cancelTitle: canAnswer ? L("Cancel") : L("Close"), primaryIcon: answerIcon, onPrimary: answerAction) {
-            HStack(spacing: 8) {
-                StatusChip(text: status.0, state: status.1)
-                if let created = request.createdAt { Text(LF("Asked %@", StaysDay.short(String(created.prefix(10))))).font(Theme.text(12)).foregroundStyle(Theme.inkSoft) }
-            }
-            facts
-            if request.isStayKind && (request.pets ?? []).contains(where: { !($0.vaccines ?? []).isEmpty }) { vaccines }
-            outcome
-            if canAnswer {
-                // The answer in its own bordered box (web: a card under the facts), the three answers as one
-                // switch (web AnswerModeSwitch): icons on a phone, words beside them on the chosen one.
-                Card(padding: 16, spacing: 20, flat: true) {
-                    Segmented(options: (expired ? [] : [Segmented<StaysAnswerMode>.Option(.confirm, mode == .confirm ? L("Confirm") : "", icon: "check")])
-                              + [Segmented<StaysAnswerMode>.Option(.propose, mode == .propose ? L("Other dates") : "", icon: "calendar-clock"),
-                                 Segmented<StaysAnswerMode>.Option(.decline, mode == .decline ? L("Decline") : "", icon: "circle-x")],
-                              selection: $mode, label: L("Answer"))
-                    switch mode {
-                    case .confirm:
-                        if request.isStayKind { confirmStayForm }
-                        else if request.kind == "homestay" { confirmHomeForm }
-                        else { confirmProgramForm }
-                    case .propose: proposeForm
-                    case .decline: declineForm
-                    }
+            FormFlow {
+                HStack(spacing: 8) {
+                    StatusChip(text: status.0, state: status.1)
+                    if let created = request.createdAt { Text(LF("Asked %@", StaysDay.short(String(created.prefix(10))))).font(Theme.text(12)).foregroundStyle(Theme.inkSoft) }
                 }
-            } else if request.status == "pending" {
-                Text(L("Someone with access to book this can answer it.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                facts
+                if request.isStayKind && (request.pets ?? []).contains(where: { !($0.vaccines ?? []).isEmpty }) { vaccines }
+                outcome
+                if canAnswer {
+                    // The three answers as one switch (web AnswerModeSwitch): icons on a phone, words beside them on the chosen one.
+                    FormBlock(question: .save, title: L("Answer")) {
+                        Segmented(options: (expired ? [] : [Segmented<StaysAnswerMode>.Option(.confirm, mode == .confirm ? L("Confirm") : "", icon: "check")])
+                                  + [Segmented<StaysAnswerMode>.Option(.propose, mode == .propose ? L("Other dates") : "", icon: "calendar-clock"),
+                                     Segmented<StaysAnswerMode>.Option(.decline, mode == .decline ? L("Decline") : "", icon: "circle-x")],
+                                  selection: $mode, label: L("Answer"))
+                        switch mode {
+                        case .confirm:
+                            if request.isStayKind { confirmStayForm }
+                            else if request.kind == "homestay" { confirmHomeForm }
+                            else { confirmProgramForm }
+                        case .propose: proposeForm
+                        case .decline: declineForm
+                        }
+                    }
+                } else if request.status == "pending" {
+                    Text(L("Someone with access to book this can answer it.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                }
             }
         }
         .task { await start() }
@@ -356,26 +357,29 @@ private struct StaysRequestSheet: View {
     // MARK: What was asked
 
     private var facts: some View {
-        ModalSection(title: L("What they asked for")) {
-            FactRow(label: request.kind == "program" ? L("Start") : L("Dates"),
-                    value: StaysWords.requestRange(request.kind, request.startDay, request.endDay) + (StaysWords.requestLength(request.kind, request.startDay, request.endDay).map { " · \($0)" } ?? ""))
+        FormBlock(question: .what, title: L("What they asked for"), systemImage: "paw-print") {
+            FormFacts([
+                FormFact(request.kind == "program" ? L("Start") : L("Dates"),
+                         value: StaysWords.requestRange(request.kind, request.startDay, request.endDay) + (StaysWords.requestLength(request.kind, request.startDay, request.endDay).map { " · \($0)" } ?? ""),
+                         icon: "calendar-range", hue: .butter),
+                FormFact(L("Family"), value: request.clientName ?? L("A family"), icon: "phone", hue: .sky),
+                FormFact(L("Where"), value: request.address, icon: "map-pin", hue: .mint),
+                FormFact(L("What they are looking for"), value: request.program, icon: "graduation-cap"),
+                (request.depositPercent ?? 0) > 0
+                    ? FormFact(L("Deposit"), value: LF("%d%% of the stay, as your store settings ask. Take it from the stay once it is confirmed.", request.depositPercent ?? 0), icon: "wallet", hue: .peach)
+                    : nil,
+                FormFact(L("Location"), value: request.location?.name, icon: "map-pin", hue: .mint),
+            ])
             if request.familyAcceptedAt != nil {
                 Text(L("The family accepted these dates you proposed.")).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.blueText)
             }
-            FactRow(label: L("Family"), value: request.clientName ?? L("A family"))
             if let phone = request.clientPhone?.nonEmpty { PhoneLink(phone: phone) }
-            if let address = request.address?.nonEmpty { FactRow(label: L("Where"), value: address) }
-            if let program = request.program?.nonEmpty { FactRow(label: L("What they are looking for"), value: program) }
-            if let deposit = request.depositPercent, deposit > 0 {
-                FactRow(label: L("Deposit"), value: LF("%d%% of the stay, as your store settings ask. Take it from the stay once it is confirmed.", deposit))
-            }
-            if let place = request.location?.name { FactRow(label: L("Location"), value: place) }
-            if let notes = request.notes?.nonEmpty { StaysNoteBlock(label: L("Notes"), text: "“\(notes)”") }
+            if let notes = request.notes?.nonEmpty { FormNotice(message: "“\(notes)”", icon: "notebook-pen") }
         }
     }
 
     private var vaccines: some View {
-        ModalSection(title: L("Vaccines"), subtitle: L("Against your stay rules, from what the family and your records show. You can confirm a paper certificate at check-in.")) {
+        FormBlock(question: .health, title: L("Vaccines"), hint: L("Against your stay rules, from what the family and your records show. You can confirm a paper certificate at check-in."), systemImage: "syringe") {
             ForEach(Array((request.pets ?? []).enumerated()), id: \.offset) { _, pet in
                 VStack(alignment: .leading, spacing: 8) {
                     Text(pet.name ?? "").font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
@@ -392,7 +396,7 @@ private struct StaysRequestSheet: View {
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
-                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                     }
                 }
             }
@@ -457,16 +461,19 @@ private struct StaysRequestSheet: View {
     @ViewBuilder
     private var confirmStayForm: some View {
         FormField(label: L("Room")) {
-            // A room that doesn't fit says why and stays unchosen.
-            ChoiceCards(options: [(value: Optional<String>.none, title: L("Decide later"), subtitle: Optional(L("Assign a room before arrival")))]
-                        + roomChoices.map { (value: Optional($0.unit.id), title: $0.unit.name, subtitle: Optional($0.detail)) },
-                        selection: Binding(get: { unitId }, set: { id in
-                            if let id, let choice = roomChoices.first(where: { $0.unit.id == id }), !choice.available { Toast.error(choice.detail) } else { unitId = id }
-                        }))
+            // A room that doesn't fit says why and can't be chosen.
+            FormChoices(options: [OptionCard<String?>(nil, title: L("Decide later"), description: L("Assign a room before arrival"), icon: "clock-3", hue: .grey)]
+                            + roomChoices.map { choice in
+                                OptionCard<String?>(choice.unit.id, title: choice.unit.name, description: choice.available ? choice.detail : StaysWords.unitKind(choice.unit.kind),
+                                                    icon: "door-open", unavailableReason: choice.available ? nil : choice.detail, hue: .mint)
+                            },
+                        selection: $unitId)
         }
-        MoneyField(label: request.kind == "daycare" ? L("Price per pet per day") : L("Price per pet per night"), cents: $rate,
-                   hint: L("The room’s rate"))
-        PMTextField(L("A line for the family (optional)"), text: $message, prompt: L("e.g. See you on Friday!"))
+        FormGrid {
+            MoneyField(label: request.kind == "daycare" ? L("Price per pet per day") : L("Price per pet per night"), cents: $rate,
+                       hint: L("The room’s rate"))
+            PMTextField(L("A line for the family (optional)"), text: $message, prompt: L("e.g. See you on Friday!"), icon: "message-circle")
+        }
         if request.kind == "daycare" && request.startDay != request.endDay {
             Text(L("Daycare is booked as one day stay per day.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
         }
@@ -474,14 +481,15 @@ private struct StaysRequestSheet: View {
 
     @ViewBuilder
     private var confirmHomeForm: some View {
-        MenuField(label: L("Sitter"), options: [(value: "", title: L("Decide later"))] + sitters.map { (value: $0.id, title: $0.label) }, selection: $sitterId, key: "sitter", form: form)
+        MenuField(label: L("Sitter"), options: [(value: "", title: L("Decide later"))] + sitters.map { (value: $0.id, title: $0.label) }, selection: $sitterId, key: "sitter", form: form,
+                  icon: "user-round", hue: .teal)
         if request.address?.nonEmpty == nil {
-            NoticeCard(tone: .warning, title: L("The family didn’t say where. The home stay uses the family’s default address; add one on the client if they have none."))
+            FormNotice(tone: .warn, message: L("The family didn’t say where. The home stay uses the family’s default address; add one on the client if they have none."))
         }
         StaysHomePlanForm(plan: $plan, lockDays: true, form: form)
-        PMTextField(L("A line for the family (optional)"), text: $message)
+        PMTextField(L("A line for the family (optional)"), text: $message, icon: "message-circle")
         if conflict { StaysHomeTeam.conflictNotice(confirmed: $bookAnyway) }
-        ToggleRow(title: L("Send as a quote"), subtitle: L("The family accepts it in the app"), isOn: $sendQuote)
+        ToggleRow(title: L("Send as a quote"), subtitle: L("The family accepts it in the app"), isOn: $sendQuote, icon: "send")
     }
 
     /// A program's sessions: the first, then one a week (family-requests.ts programVisits).
@@ -493,17 +501,23 @@ private struct StaysRequestSheet: View {
 
     @ViewBuilder
     private var confirmProgramForm: some View {
-        MenuField(label: L("Service"), options: services.isEmpty ? [(value: "", title: StaysWords.requestKind(request.kind))] : services.map { (value: $0.id, title: $0.label ?? "") },
-                  selection: Binding(get: { serviceId }, set: { id in
-                      serviceId = id
-                      if let minutes = services.first(where: { $0.id == id })?.defaultDurationMinutes?.int, minutes > 0 { duration = minutes }
-                  }))
-        MenuField(label: L("Who goes"), options: [(value: "", title: L("Decide later"))] + members.map { (value: $0.id, title: $0.label) }, selection: $memberId)
-        DayField(label: L("First session"), day: $firstDay, min: StaysDay.today(), key: "firstSession", form: form)
-        TimeField(label: L("Time"), value: $sessionTime, from: "06:00", to: "22:00")
-        MenuField(label: L("Weekly sessions"), options: (1...12).map { (value: $0, title: "\($0)") }, selection: $sessions)
-        MenuField(label: L("Length of each visit"), options: Array(Set([30, 45, 60, 90, 120, 180, 240, 480, 720, duration])).sorted().map { (value: $0, title: StaysHomePlanForm.minutesText($0)) }, selection: $duration)
-        PMTextField(L("A line for the family (optional)"), text: $message)
+        FormGrid {
+            MenuField(label: L("Service"), options: services.isEmpty ? [(value: "", title: StaysWords.requestKind(request.kind))] : services.map { (value: $0.id, title: $0.label ?? "") },
+                      selection: Binding(get: { serviceId }, set: { id in
+                          serviceId = id
+                          if let minutes = services.first(where: { $0.id == id })?.defaultDurationMinutes?.int, minutes > 0 { duration = minutes }
+                      }), icon: "paw-print")
+            MenuField(label: L("Who goes"), options: [(value: "", title: L("Decide later"))] + members.map { (value: $0.id, title: $0.label) }, selection: $memberId,
+                      icon: "user-round", hue: .teal)
+        }
+        FormGrid {
+            DayField(label: L("First session"), day: $firstDay, min: StaysDay.today(), key: "firstSession", form: form, icon: "calendar-days")
+            TimeField(label: L("Time"), value: $sessionTime, from: "06:00", to: "22:00", icon: "clock-3")
+            MenuField(label: L("Weekly sessions"), options: (1...12).map { (value: $0, title: "\($0)") }, selection: $sessions)
+        }
+        MenuField(label: L("Length of each visit"), options: Array(Set([30, 45, 60, 90, 120, 180, 240, 480, 720, duration])).sorted().map { (value: $0, title: StaysHomePlanForm.minutesText($0)) },
+                  selection: $duration, icon: "hourglass")
+        PMTextField(L("A line for the family (optional)"), text: $message, icon: "message-circle")
         let total = programVisits.count * max(1, (request.pets ?? []).count)
         (Text(total == 1 ? L("1 visit will be booked.") : LF("%d visits will be booked.", total))
          + Text((request.pets ?? []).count > 1 ? " " + L("One per pet, at the same time.") : "").foregroundColor(Theme.inkSoft))
@@ -513,27 +527,29 @@ private struct StaysRequestSheet: View {
     @ViewBuilder
     private var proposeForm: some View {
         let single = request.kind == "program"
-        DayField(label: single ? L("Start") : request.kind == "boarding" ? L("Check-in") : L("From"), day: Binding(get: { startDay }, set: { value in
-            startDay = value
-            let gap = request.kind == "boarding" ? 1 : 0
-            if endDay < value || (request.kind == "boarding" && endDay <= value) { endDay = StaysDay.add(value, gap) }
-            form.clear("dates")
-        }), min: StaysDay.today(), key: "dates", form: form)
-        if !single {
-            DayField(label: request.kind == "boarding" ? L("Check-out") : L("Last day"), day: $endDay, min: startDay)
+        FormGrid {
+            DayField(label: single ? L("Start") : request.kind == "boarding" ? L("Check-in") : L("From"), day: Binding(get: { startDay }, set: { value in
+                startDay = value
+                let gap = request.kind == "boarding" ? 1 : 0
+                if endDay < value || (request.kind == "boarding" && endDay <= value) { endDay = StaysDay.add(value, gap) }
+                form.clear("dates")
+            }), min: StaysDay.today(), key: "dates", form: form, icon: "calendar-days")
+            if !single {
+                DayField(label: request.kind == "boarding" ? L("Check-out") : L("Last day"), day: $endDay, min: startDay, icon: "calendar-days")
+            }
         }
-        PMTextField(L("A line for the family (optional)"), text: $message, prompt: L("e.g. We are full that weekend, the next one is free."), multiline: true)
+        PMTextField(L("A line for the family (optional)"), text: $message, prompt: L("e.g. We are full that weekend, the next one is free."), multiline: true, icon: "message-circle")
     }
 
     @ViewBuilder
     private var declineForm: some View {
-        FlowLayout(spacing: 6) {
-            ForEach(["We are full on those dates.", "We can’t take this pet.", "We don’t offer that at the moment."], id: \.self) { quick in
-                FilterChip(title: L(quick), isSelected: reason == L(quick)) { reason = L(quick); form.clear("reason") }
-            }
-        }
-        PMTextField(L("Why (the family reads this)"), text: $reason, key: "reason", form: form, multiline: true)
+        // A quick reason fills the words; they can still be changed.
+        FormChoices(options: Self.quickReasons.map { OptionCard(L($0), title: L($0), icon: nil, hue: .grey) },
+                    selection: Binding(get: { reason.nonEmpty }, set: { reason = $0 ?? reason; form.clear("reason") }), stacked: true)
+        PMTextField(L("Why (the family reads this)"), text: $reason, key: "reason", form: form, multiline: true, icon: "notebook-pen")
     }
+
+    private static let quickReasons = ["We are full on those dates.", "We can’t take this pet.", "We don’t offer that at the moment."]
 
     // MARK: Work
 

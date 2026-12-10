@@ -23,7 +23,7 @@ struct Glyph: View {
 
     var body: some View {
         if let lucide = Self.lucide(for: name) {
-            Image("lucide-\(lucide)")
+            Image(GlyphNames.asset(lucide))
                 .renderingMode(.template)
                 .resizable()
                 .scaledToFit()

@@ -194,7 +194,7 @@ struct StaysHomeVisitSheet: View {
         if let rules = extras?.houseRules?.nonEmpty { StaysNoteBlock(label: L("House rules"), text: rules, tint: Theme.mango) }
         let reports = extras?.reports ?? []
         if !reports.isEmpty {
-            ModalSection(title: L("Report cards from this visit")) {
+            ModalSection(title: L("Report cards from this visit"), systemImage: "message-square-heart", question: .notes) {
                 ForEach(reports) { report in
                     VStack(alignment: .leading, spacing: 0) {
                         if let url = APIConfig.assetURL(report.photoUrl) {
@@ -213,7 +213,7 @@ struct StaysHomeVisitSheet: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                 }
             }
         }
@@ -261,7 +261,8 @@ struct StaysHomeVisitSheet: View {
         let done = all.filter { $0.status != "pending" && $0.status != nil }.count
         let enabled = canAct(visit) && status == "in_progress"
         ModalSection(title: L("Checklist"),
-                     subtitle: status == "planned" || status == "missed" ? L("Tick it once you arrive.") : (all.isEmpty ? nil : LF("%d of %d done", done, all.count))) {
+                     subtitle: status == "planned" || status == "missed" ? L("Tick it once you arrive.") : (all.isEmpty ? nil : LF("%d of %d done", done, all.count)),
+                     systemImage: "list-checks", question: .what) {
             if extras == nil {
                 ProgressView().frame(maxWidth: .infinity)
             } else if all.isEmpty {
@@ -297,7 +298,7 @@ struct StaysHomeVisitSheet: View {
             Button { mark(task, scope: scope, status: done ? "pending" : "done") } label: {
                 ZStack {
                     Circle().fill(done ? Theme.blue : Color.clear)
-                    Circle().strokeBorder(done ? Theme.blue : Theme.borderStrong, lineWidth: 2)
+                    Circle().strokeBorder(done ? Theme.blue : Theme.borderStrong, lineWidth: Theme.borderWidth)
                     if done { Glyph("check", size: 16).foregroundStyle(Theme.onBlue) }
                 }
                 .frame(width: 32, height: 32)
@@ -489,30 +490,32 @@ struct StaysVisitMoveSheet: View {
             primaryIcon: move == "leave" ? "log-out" : nil,
             onPrimary: submit
         ) {
-            // Web ReasonFrame: the sentence, what it needs, then the words with no label of their own.
-            switch move {
-            case "no-access":
-                Text(L("The family and the owners are told at once, as an incident.")).font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
-                VStack(alignment: .leading, spacing: 8) {
-                    ChoiceCards(options: reasons, selection: Binding(get: { reason }, set: { reason = $0; form.clear("reason") }))
-                    if let error = form.error("reason") { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+            // Web ReasonFrame: the sentence, what it needs, then the words.
+            FormFlow {
+                switch move {
+                case "no-access":
+                    FormNotice(message: L("The family and the owners are told at once, as an incident."))
+                    VStack(alignment: .leading, spacing: 8) {
+                        ChoiceCards(options: reasons, selection: Binding(get: { reason }, set: { reason = $0; form.clear("reason") }))
+                        if let error = form.error("reason") { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+                    }
+                    .id("reason")
+                    PMTextField(L("Anything else (optional)"), text: $note, key: "note", form: form, multiline: true, icon: "notebook-pen")
+                case "cancel":
+                    FormNotice(message: L("It won’t be charged. Its checklist moves to another visit that day."))
+                    PMTextField(L("Reason (optional)"), text: $note, key: "note", form: form, multiline: true, icon: "notebook-pen")
+                case "missed":
+                    FormNotice(message: L("Nobody went. It isn’t charged, and only someone who manages stays can reopen it."))
+                    PMTextField(L("What happened (optional)"), text: $note, key: "note", form: form, multiline: true, icon: "notebook-pen")
+                default:
+                    FormNotice(message: L("The visit is done. A line on how it went stays with the visit."))
+                    if !undone.isEmpty {
+                        FormNotice(tone: .warn, message: LF("Not done yet: %@", undone.joined(separator: ", ")))
+                    } else if let checklist, checklist.done < checklist.total {
+                        FormNotice(tone: .warn, message: LF("Checklist · %d of %d", checklist.done, checklist.total))
+                    }
+                    PMTextField(L("How it went (optional)"), text: $note, key: "note", form: form, multiline: true, icon: "notebook-pen")
                 }
-                .id("reason")
-                StaysPlainField(prompt: L("Anything else (optional)"), text: $note, key: "note", form: form, multiline: true)
-            case "cancel":
-                Text(L("It won’t be charged. Its checklist moves to another visit that day.")).font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
-                StaysPlainField(prompt: L("Reason (optional)"), text: $note, key: "note", form: form, multiline: true)
-            case "missed":
-                Text(L("Nobody went. It isn’t charged, and only someone who manages stays can reopen it.")).font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
-                StaysPlainField(prompt: L("What happened (optional)"), text: $note, key: "note", form: form, multiline: true)
-            default:
-                Text(L("The visit is done. A line on how it went stays with the visit.")).font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
-                if !undone.isEmpty {
-                    NoticeCard(tone: .warning, title: LF("Not done yet: %@", undone.joined(separator: ", ")))
-                } else if let checklist, checklist.done < checklist.total {
-                    NoticeCard(tone: .warning, title: LF("Checklist · %d of %d", checklist.done, checklist.total))
-                }
-                StaysPlainField(prompt: L("How it went (optional)"), text: $note, key: "note", form: form, multiline: true)
             }
         }
         .presentationDetents([.medium, .large])
@@ -593,18 +596,22 @@ private struct StaysVisitChangeSheet: View {
             primaryIcon: "check",
             onPrimary: submit
         ) {
-            DayField(label: L("Day"), day: Binding(get: { date }, set: { date = $0; reset() }), key: "date", form: form)
-            TimeField(label: L("Time"), value: Binding(get: { startTime }, set: { startTime = $0; reset() }), from: "05:00", to: "23:45")
-            if !overnight {
-                MenuField(label: L("Length"), options: Array(Set([15, 20, 30, 45, 60, 90, 120, 180, 240, minutes])).sorted().map { (value: $0, title: StaysHomePlanForm.minutesText($0)) },
-                          selection: Binding(get: { minutes }, set: { minutes = $0; reset() }))
+            FormFlow {
+                FormGrid {
+                    DayField(label: L("Day"), day: Binding(get: { date }, set: { date = $0; reset() }), key: "date", form: form, icon: "calendar-days")
+                    TimeField(label: L("Time"), value: Binding(get: { startTime }, set: { startTime = $0; reset() }), from: "05:00", to: "23:45", icon: "clock-3")
+                    if !overnight {
+                        MenuField(label: L("Length"), options: Array(Set([15, 20, 30, 45, 60, 90, 120, 180, 240, minutes])).sorted().map { (value: $0, title: StaysHomePlanForm.minutesText($0)) },
+                                  selection: Binding(get: { minutes }, set: { minutes = $0; reset() }), icon: "hourglass")
+                    }
+                    MenuField(label: L("Sitter"), options: [(value: "", title: L("Nobody yet"))] + members.filter { $0.canCare || $0.id == visit.sitter?.memberId }.map { (value: $0.id, title: $0.label) },
+                              selection: Binding(get: { memberId }, set: { memberId = $0; reset() }), icon: "user-round")
+                }
+                if reassigned {
+                    PMTextField(L("Why (the family reads it)"), text: $reason, prompt: L("e.g. Laura is sick"), icon: "notebook-pen")
+                }
+                if conflict { StaysHomeTeam.conflictNotice(confirmed: $overlapOk) }
             }
-            MenuField(label: L("Sitter"), options: [(value: "", title: L("Nobody yet"))] + members.filter { $0.canCare || $0.id == visit.sitter?.memberId }.map { (value: $0.id, title: $0.label) },
-                      selection: Binding(get: { memberId }, set: { memberId = $0; reset() }))
-            if reassigned {
-                PMTextField(L("Why (the family reads it)"), text: $reason, prompt: L("e.g. Laura is sick"))
-            }
-            if conflict { StaysHomeTeam.conflictNotice(confirmed: $overlapOk) }
         }
         .onAppear {
             guard date.isEmpty else { return }

@@ -47,22 +47,32 @@ struct HospPlacementSheet: View {
         ) {
             Task { try? await save(allowOverCapacity: false) }
         } content: {
-            MenuField(label: L("Ward or cage"), options: [("", L("Not placed yet"))] + wards.map { ward in
-                (ward.id, LF("%@ · %d of %d", ward.name ?? "", occupied[ward.id] ?? 0, ward.capacity ?? 0))
-            }, selection: $roomId)
-            PMTextField(L("Cage or bed"), text: $cageLabel)
-            MenuField(label: L("Attending vet"), options: [("", "—")] + members.filter { $0.can(.hospitalManage) }.map { ($0.id, $0.label) }, selection: $attendingId)
-            // The web's "Why" part between stitched rules: the reason, then the triage.
-            StitchedDivider().padding(.vertical, 4)
-            PMTextField(L("Why"), text: $reason, key: "reason", form: form, multiline: true)
-            FormField(label: L("Triage")) {
-                PillPicker(options: HospWords.priorities.map { ($0, HospWords.triage($0)) }, choice: $priority, allowsNone: true)
+            FormFlow {
+                FormGrid {
+                    MenuField(label: L("Ward or cage"), options: [("", L("Not placed yet"))] + wards.map { ward in
+                        (ward.id, LF("%@ · %d of %d", ward.name ?? "", occupied[ward.id] ?? 0, ward.capacity ?? 0))
+                    }, selection: $roomId, icon: "door-open")
+                    PMTextField(L("Cage or bed"), text: $cageLabel, icon: "bed-double")
+                    MenuField(label: L("Attending vet"), options: [("", "—")] + members.filter { $0.can(.hospitalManage) }.map { ($0.id, $0.label) },
+                              selection: $attendingId, icon: "user-round")
+                }
+                // The web's "Why" part: the reason, then the triage (a second tap clears it).
+                FormBlock(question: .health, title: L("Why")) {
+                    PMTextField(L("Why"), text: $reason, key: "reason", form: form, multiline: true, icon: "stethoscope")
+                    FormChoices(options: HospWords.priorities.map { OptionCard($0, title: HospWords.triage($0), icon: nil, accent: HospTone.triage($0)) },
+                                selection: hospClearing($priority), minimum: 140)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel(L("Triage"))
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    FormGrid {
+                        MoneyField(label: L("Estimate"), cents: $estimate, key: "estimate", form: form, optional: true)
+                        MoneyField(label: L("Deposit"), cents: $deposit, key: "deposit", form: form, optional: true)
+                    }
+                    HospHint(text: L("Raising the estimate after it was signed asks the family to sign the new amount."))
+                }
+                PMTextField(L("Internal note"), text: $note, prompt: L("Only the team sees it."), multiline: true, icon: "notebook-pen")
             }
-            StitchedDivider().padding(.vertical, 4)
-            MoneyField(label: L("Estimate"), cents: $estimate, key: "estimate", form: form, optional: true)
-            MoneyField(label: L("Deposit"), cents: $deposit, key: "deposit", form: form, optional: true)
-            HospHint(text: L("Raising the estimate after it was signed asks the family to sign the new amount."))
-            PMTextField(L("Internal note"), text: $note, prompt: L("Only the team sees it."), multiline: true)
         }
         .task { await prepare() }
         .sheet(isPresented: Binding(get: { roomFull != nil }, set: { if !$0 { roomFull = nil } })) {

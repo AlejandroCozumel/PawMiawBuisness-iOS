@@ -277,7 +277,7 @@ struct SignatureCapture: View {
                 }
             ZStack {
                 RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white)
-                RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.borderSoft, style: StrokeStyle(lineWidth: 2, dash: [6, 5]))
+                RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [6, 5]))
                 if let text = draft.typed.nonEmpty?.trimmingCharacters(in: .whitespaces).nonEmpty {
                     TypedSignature(text: text, size: 44)
                 } else {
@@ -299,7 +299,7 @@ struct SignatureCapture: View {
             PhotosPicker(selection: $pickerItem, matching: .images) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white)
-                    RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(invalid ? Theme.coral : Theme.borderSoft, style: StrokeStyle(lineWidth: 2, dash: [6, 5]))
+                    RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(invalid ? Theme.coral : Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [6, 5]))
                     if let scan = draft.scan, let image = UIImage(data: scan) {
                         Image(uiImage: image).resizable().scaledToFit().padding(8).accessibilityLabel(L("The scan you chose"))
                     } else {
@@ -382,7 +382,7 @@ struct SignatureMarkView: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white)
-            RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(highlighted ? Theme.blue : Theme.borderSoft, lineWidth: highlighted ? 2 : 1)
+            RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(highlighted ? Theme.blue : Theme.borderSoft, lineWidth: Theme.borderWidth)
             content.padding(8)
         }
         .frame(height: height)
@@ -462,14 +462,14 @@ enum ProfessionalSignature {
         return mine.professional
     }
 
-    static func terms(language: String = LocalizationManager.shared.currentLanguage.rawValue) async throws -> EsignTerms {
+    static func terms(language: String = LocalizationManager.language.rawValue) async throws -> EsignTerms {
         try await API.get("/esign/terms", query: ["lang": language, "purpose": "professional"])
     }
 
     /// Saves it (`kind` with the `signature` file or the `text`); with `terms`, also adopts it under
     /// them, so later signing is one tap (the terms accepted once).
     @discardableResult
-    static func save(_ signature: CapturedSignature, terms: EsignTerms? = nil, language: String = LocalizationManager.shared.currentLanguage.rawValue) async throws -> SignatureMark {
+    static func save(_ signature: CapturedSignature, terms: EsignTerms? = nil, language: String = LocalizationManager.language.rawValue) async throws -> SignatureMark {
         var fields: [(String, String)] = []
         var files: [API.UploadFile] = []
         switch signature {
@@ -491,7 +491,7 @@ enum ProfessionalSignature {
     }
 
     /// Adopts the signature already saved, accepting the terms at the version shown.
-    static func adopt(terms: EsignTerms, language: String = LocalizationManager.shared.currentLanguage.rawValue) async throws {
+    static func adopt(terms: EsignTerms, language: String = LocalizationManager.language.rawValue) async throws {
         let _: EmptyResponse = try await API.post("\(path)/adopt", body: ["termsAccepted": true, "termsVersion": terms.version, "language": language])
     }
 
@@ -545,7 +545,7 @@ struct MySignatureCard: View {
                 Text(L("No signature yet. Draw it, type it or upload a scan."))
                     .font(Theme.smallFont).foregroundStyle(Theme.inkSoft)
                     .frame(maxWidth: .infinity, minHeight: 72)
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.borderSoft, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4])))
             }
             FlowLayout(spacing: 8) {
                 PMButton(saved?.isVisible == true ? L("Replace") : L("Add my signature"), systemImage: "pencil.line", size: .compact) { editing = true }

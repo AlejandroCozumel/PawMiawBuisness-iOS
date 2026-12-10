@@ -81,9 +81,129 @@ struct CashChargeDone: Identifiable {
     var clientEmail: String? = nil
 }
 
+/// Shared state for the phone's sticky bottom cart bar (`StoreScreen` and `StoreCheckoutScreen`).
+@MainActor
+final class CashCartBarState: ObservableObject {
+    @Published var countLabel: String = ""
+    @Published var itemsPreview: String = ""
+    @Published var totalText: String = ""
+    @Published var itemCount: Int = 0
+    @Published var isVisible: Bool = false
+    var openDrawer: () -> Void = {}
+}
+
+/// Header chip showing whether today's register is open, closed, or still open from an earlier day.
+struct CashRegisterStatusChip: View {
+    let register: CashRegister
+    let stale: Bool
+
+    var body: some View {
+        if register.openSessionId != nil && stale {
+            Chip(
+                text: LF("%@ · close previous day", register.name),
+                tone: .warn,
+                icon: "triangle-alert",
+                size: .header
+            )
+        } else if register.openSessionId != nil {
+            Chip(
+                text: LF("%@ open", register.name),
+                tone: .custom(ProviderState.done.color),
+                icon: "lock-open",
+                percent: 16,
+                ink: Theme.inkStrong,
+                border: 60,
+                size: .header
+            )
+        } else {
+            Chip(
+                text: LF("%@ closed", register.name),
+                tone: .muted,
+                icon: "lock",
+                percent: 16,
+                ink: Theme.inkSoft,
+                border: 60,
+                size: .header
+            )
+        }
+    }
+}
+
+/// Sticky bottom checkout bar on iPhone: shows item count, summary, total, and opens the checkout drawer.
+struct CashStickyCartBar: View {
+    @ObservedObject var state: CashCartBarState
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Button(action: state.openDrawer) {
+                    HStack(spacing: 12) {
+                        ZStack(alignment: .topTrailing) {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(Theme.wash(Theme.blue, 14))
+                                .frame(width: 42, height: 42)
+                                .overlay {
+                                    Glyph("shopping-cart", size: 18).foregroundStyle(Theme.blue)
+                                }
+                            CountBadge(count: state.itemCount, color: Theme.blue)
+                                .offset(x: 6, y: -6)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text([state.countLabel, state.itemsPreview].filter { !$0.isEmpty }.joined(separator: " · "))
+                                .font(Theme.text(12.5, weight: .bold))
+                                .foregroundStyle(Theme.inkSoft)
+                                .lineLimit(1)
+                            Text(state.totalText)
+                                .font(.brandHeading(20, relativeTo: .title3))
+                                .monospacedDigit()
+                                .foregroundStyle(Theme.inkStrong)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(state.countLabel), \(state.totalText)")
+
+                PMButton(L("Checkout"), systemImage: "arrow-right", size: .compact) {
+                    state.openDrawer()
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                    .strokeBorder(Theme.blue, lineWidth: Theme.borderWidth)
+            )
+            .shadow(color: Theme.navy.opacity(0.14), radius: 16, y: 4)
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 8)
+        }
+        .background(
+            LinearGradient(
+                colors: [Theme.canvas.opacity(0), Theme.canvas.opacity(0.92), Theme.canvas],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
+        )
+    }
+}
+
+private enum CashDrawerStep: Equatable {
+    case sale
+    case registerPrompt
+    case payment
+}
+
 struct CashCounter: View {
     let settings: CashStoreSettings
     @ObservedObject var device: CashDeviceRegister
+    var cartBar: CashCartBarState? = nil
     let openRegister: () -> Void
     /// A sale another screen sends here already filled in; applied once.
     var prefill: StorePrefill? = nil
@@ -113,10 +233,14 @@ struct CashCounter: View {
     @State private var paying = false
     @State private var clearing = false
     @State private var pricing: CashCartLine?
+    @State private var drawerOpen = false
+    @State private var drawerStep: CashDrawerStep = .sale
+    @State private var openingTodayRegister: CashRegister?
+    @State private var closingStaleSession: CashSession?
+    @State private var offerOpenAfterClose = false
     @State private var done: CashChargeDone?
     /// The receipt waits for the payment sheet to leave before it shows.
     @State private var pendingDone: CashChargeDone?
-    @State private var scrollToSale = 0
     @State private var resets = 0
     @State private var prefillApplied = false
     /// Bills sent here to charge: said so when one was paid meanwhile.
@@ -150,24 +274,21 @@ struct CashCounter: View {
     private var needsPrice: CashCartLine? { cart.first { $0.unit <= 0 } }
     private var blocked: Bool { (cart.isEmpty && selectedBills.isEmpty) || needsPatient != nil || needsPrescription != nil || needsVet != nil || needsPrice != nil }
 
+    private var needsRegisterGuidance: Bool {
+        cashCanRunShift(workspace) && device.register != nil && (device.sessionId == nil || device.stale)
+    }
+
     var body: some View {
-        ScrollViewReader { proxy in
-            Group {
-                if sizeClass == .regular {
-                    HStack(alignment: .top, spacing: 20) {
-                        productsColumn.frame(maxWidth: .infinity)
-                        saleColumn.frame(width: 400)
-                    }
-                } else {
-                    VStack(alignment: .leading, spacing: 20) {
-                        // On a phone the sale is under the list: once it has something, the way down to it is at the top.
-                        if !cart.isEmpty || !selectedBills.isEmpty { jumpBar(proxy) }
-                        productsColumn
-                        saleColumn
-                    }
+        VStack(alignment: .leading, spacing: 16) {
+            dailyRegisterBanner
+            if sizeClass == .regular {
+                HStack(alignment: .top, spacing: 20) {
+                    productsColumn.frame(maxWidth: .infinity)
+                    saleColumn.frame(width: 400)
                 }
+            } else {
+                productsColumn
             }
-            .onChange(of: scrollToSale) { _, _ in withAnimation { proxy.scrollTo("cash-sale", anchor: .top) } }
         }
         .task(id: productsQuery) {
             try? await Task.sleep(for: .milliseconds(180))
@@ -176,7 +297,27 @@ struct CashCounter: View {
         }
         .task(id: client?.id) { await loadAccount() }
         .task { await applyPrefill() }
-        .onAppear { type = UserDefaults.standard.string(forKey: typeKey) ?? "product" }
+        .onAppear {
+            type = UserDefaults.standard.string(forKey: typeKey) ?? "product"
+            syncCartBar()
+        }
+        .onDisappear {
+            cartBar?.isVisible = false
+        }
+        .onChange(of: cart) { _, _ in
+            syncCartBar()
+            if cart.isEmpty && selectedBills.isEmpty && drawerOpen && drawerStep == .sale {
+                drawerOpen = false
+            }
+        }
+        .onChange(of: billIds) { _, _ in
+            syncCartBar()
+            if cart.isEmpty && selectedBills.isEmpty && drawerOpen && drawerStep == .sale {
+                drawerOpen = false
+            }
+        }
+        .onChange(of: ticketDiscount) { _, _ in syncCartBar() }
+        .onChange(of: account?.open.count) { _, _ in syncCartBar() }
         .sheet(item: $ambiguous) { found in
             CashAmbiguousCodeSheet(found: found) { product in
                 add(product)
@@ -197,34 +338,147 @@ struct CashCounter: View {
             }, onOpenCatalog: { catalogItemId = product.catalogItemId })
         }
         .navigationDestination(isPresented: Binding(get: { showCatalog }, set: { showCatalog = $0; if !$0 { catalogItemId = nil } })) { CatalogScreen(openItemId: catalogItemId) }
-        .sheet(isPresented: $picking) {
-            CashWhoIsBuyingSheet(client: client, petId: petId) { chosen, pet in
-                if chosen.id != client?.id { billIds = [] }
-                client = chosen
-                petId = pet
+        .sheet(item: $openingTodayRegister) { register in
+            CashOpenShiftSheet(register: register) {
+                Task { await device.load() }
             }
+        }
+        .sheet(item: $closingStaleSession, onDismiss: {
+            if offerOpenAfterClose, let register = device.register {
+                offerOpenAfterClose = false
+                openingTodayRegister = register
+            } else {
+                offerOpenAfterClose = false
+            }
+        }) { session in
+            CashCloseShiftSheet(session: session) {
+                offerOpenAfterClose = true
+                Task { await device.load() }
+            }
+        }
+        .sheet(isPresented: $drawerOpen, onDismiss: {
+            drawerStep = .sale
+            syncCartBar()
+            if let pending = pendingDone { pendingDone = nil; done = pending }
+        }) {
+            phoneSaleDrawer
+        }
+        .sheet(isPresented: Binding(get: { !drawerOpen && picking }, set: { if !$0 { picking = false } })) {
+            whoIsBuyingSheet
         }
         .sheet(isPresented: $paying, onDismiss: {
             if let pending = pendingDone { pendingDone = nil; done = pending }
         }) {
-            CashCounterPaySheet(total: grandTotal, credit: credit, client: client, petId: petId, device: device, automaticReceipts: settings.emailReceipts != false) { payments, delivery in
+            CashCounterPaySheet(
+                total: grandTotal,
+                credit: credit,
+                client: client,
+                petId: petId,
+                device: device,
+                currency: settings.currency,
+                automaticReceipts: settings.emailReceipts != false,
+                startsWithRegisterPrompt: needsRegisterGuidance
+            ) { payments, delivery in
                 try await charge(payments: payments, delivery: delivery)
             }
         }
-        .sheet(item: $pricing) { line in
-            CashLinePriceSheet(line: line) { price in
-                if let index = cart.firstIndex(where: { $0.id == line.id }) {
-                    cart[index].unitAmount = price == cart[index].product.unitAmount ? nil : price
-                }
-            }
+        .sheet(item: Binding(get: { drawerOpen ? nil : pricing }, set: { pricing = $0 })) { line in
+            linePriceSheet(line)
         }
         .sheet(item: $done, onDismiss: {
             // A sale another screen sent here: once charged and its receipt closed, back to that screen.
             if chargedPrefill { chargedPrefill = false; onCharged?() }
         }) { result in CashChargeDoneSheet(done: result, settings: settings) }
-        .sheet(isPresented: $clearing) {
-            ConfirmSheet(title: L("Clear this sale?"), message: L("Everything in it comes off, and it goes back to a walk-in customer. Nothing has been charged."), confirmTitle: L("Clear the sale"), destructive: true, cancelTitle: L("Keep it")) { _ in reset() }
+        .sheet(isPresented: Binding(get: { !drawerOpen && clearing }, set: { if !$0 { clearing = false } })) {
+            clearConfirmSheet
         }
+    }
+
+    // MARK: Daily register banner & sub-sheets
+
+    @ViewBuilder
+    private var dailyRegisterBanner: some View {
+        if device.loaded, cashCanRunShift(workspace), let register = device.register {
+            if device.stale, let session = device.session {
+                NoticeCard(
+                    tone: .warning,
+                    title: LF("%@ is still open from an earlier day", register.name),
+                    message: LF("Opened %@ by %@. Close it before charging today so yesterday’s count and today’s sales stay separate.", CashDay.when(session.openedAt, zone: session.zone), session.openedByName ?? "—"),
+                    icon: "triangle-alert",
+                    look: .banner,
+                    actionTitle: L("Close previous register"),
+                    action: { closingStaleSession = session }
+                )
+            } else if device.sessionId == nil {
+                NoticeCard(
+                    tone: .info,
+                    title: LF("Start the day: open %@", register.name),
+                    message: L("Open today’s register before charging so cash, card and transfer sales all land in today’s close."),
+                    icon: "lock-open",
+                    look: .banner,
+                    actionTitle: L("Open today’s register"),
+                    action: { openingTodayRegister = register }
+                )
+            }
+        }
+    }
+
+    private var whoIsBuyingSheet: some View {
+        CashWhoIsBuyingSheet(client: client, petId: petId) { chosen, pet in
+            if chosen.id != client?.id { billIds = [] }
+            client = chosen
+            petId = pet
+        }
+    }
+
+    private func linePriceSheet(_ line: CashCartLine) -> some View {
+        CashLinePriceSheet(line: line) { price in
+            if let index = cart.firstIndex(where: { $0.id == line.id }) {
+                cart[index].unitAmount = price == cart[index].product.unitAmount ? nil : price
+            }
+        }
+    }
+
+    private var clearConfirmSheet: some View {
+        ConfirmSheet(
+            title: L("Clear this sale?"),
+            message: L("Everything in it comes off, and it goes back to a walk-in customer. Nothing has been charged."),
+            confirmTitle: L("Clear the sale"),
+            destructive: true,
+            cancelTitle: L("Keep it")
+        ) { _ in
+            reset()
+            drawerOpen = false
+        }
+    }
+
+    private func syncCartBar() {
+        guard let cartBar else { return }
+        let units = cart.reduce(0) { $0 + $1.quantity }
+        let bills = selectedBills.count
+        let visible = (units > 0 || bills > 0) && !drawerOpen
+        cartBar.itemCount = units > 0 ? units : bills
+        if units > 0 && bills > 0 {
+            cartBar.countLabel = LP(units, "%d item", "%d items") + " + " + LP(bills, "%d bill", "%d bills")
+        } else if units > 0 {
+            cartBar.countLabel = LP(units, "%d item", "%d items")
+        } else if bills > 0 {
+            cartBar.countLabel = LP(bills, "%d bill", "%d bills")
+        } else {
+            cartBar.countLabel = ""
+        }
+        let names = cart.map(\.product.name)
+        if !names.isEmpty {
+            cartBar.itemsPreview = names.prefix(2).joined(separator: ", ") + (names.count > 2 ? "…" : "")
+        } else {
+            cartBar.itemsPreview = client?.ownerName ?? ""
+        }
+        cartBar.totalText = cashMoney(grandTotal, settings.currency)
+        cartBar.openDrawer = {
+            drawerStep = .sale
+            drawerOpen = true
+        }
+        cartBar.isVisible = visible
     }
 
     // MARK: Products
@@ -290,27 +544,6 @@ struct CashCounter: View {
         }
     }
 
-    /// The way down to the sale on a phone (web: the sticky "N items · total ↓" bar).
-    private func jumpBar(_ proxy: ScrollViewProxy) -> some View {
-        Button { scrollToSale += 1 } label: {
-            HStack(spacing: 12) {
-                Glyph("shopping-cart", size: 16).foregroundStyle(Theme.blue)
-                Text(LP(cart.reduce(0) { $0 + $1.quantity }, "%d item", "%d items")).font(Theme.text(14, weight: .bold)).lineLimit(1)
-                Spacer(minLength: 8)
-                Text(cashMoney(grandTotal, settings.currency)).font(.brandHeading(16)).monospacedDigit()
-                Glyph("arrow-down", size: 16)
-            }
-            .foregroundStyle(Theme.inkStrong)
-            .padding(.horizontal, 16)
-            .frame(minHeight: 48)
-            .background(Theme.surface, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.blue, lineWidth: 2))
-            .cardShadow()
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(L("See the sale"))
-    }
-
     // MARK: The sale
 
     /// The sale (web: the counter's aside): who buys, what they already owe,
@@ -329,26 +562,25 @@ struct CashCounter: View {
                     .padding(16)
                 }
                 RowDivider()
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 0) {
                     if cart.isEmpty {
                         EmptyState(systemImage: "shopping-cart", title: selectedBills.isEmpty ? L("Tap a product to add it.") : L("Anything else from the counter? Tap a product."), accent: Theme.mango)
+                            .padding(16)
                     } else {
                         ForEach(Array(cart.enumerated()), id: \.element.id) { index, line in
+                            if index > 0 { RowDivider() }
                             cartRow(index: index, line: line)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 12)
                         }
                     }
                 }
-                .padding(16)
                 RowDivider()
                 VStack(alignment: .leading, spacing: 8) { totalsSection }
                     .padding(16)
-                    .background(Theme.wash(Theme.aqua, 10))
+                    .background(Theme.wash(Theme.aqua, 10), in: Rectangle())
             }
-            .background(Theme.surface)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 2))
-            .cardShadow()
-            .id("cash-sale")
+            .cardSurface()
         }
     }
 
@@ -401,12 +633,7 @@ struct CashCounter: View {
                     }
                 }
             } else {
-                TextField(L("Name on the receipt (optional)"), text: $walkInName)
-                    .font(Theme.bodyFont)
-                    .padding(.horizontal, 16)
-                    .frame(height: 48)
-                    .background(Theme.inputFill, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1))
+                PMTextField(L("Name on the receipt"), text: $walkInName, optional: true, icon: "user-round")
             }
         }
     }
@@ -424,7 +651,7 @@ struct CashCounter: View {
             .padding(.vertical, 4)
             .frame(minHeight: 44)
             .background(on ? AnyShapeStyle(Theme.wash(Theme.aqua, 22)) : AnyShapeStyle(Color.clear), in: Capsule())
-            .overlay(Capsule().strokeBorder(on ? Theme.blue : Theme.borderSoft, lineWidth: 2))
+            .overlay(Capsule().strokeBorder(on ? Theme.blue : Theme.borderSoft, lineWidth: Theme.borderWidth))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -451,7 +678,7 @@ struct CashCounter: View {
             .padding(.vertical, 8)
             .frame(minHeight: 44)
             .background(on ? AnyShapeStyle(Theme.wash(Theme.blue, 8)) : AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(on ? Theme.blue : Theme.borderSoft, lineWidth: 2))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(on ? Theme.blue : Theme.borderSoft, lineWidth: Theme.borderWidth))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -502,9 +729,106 @@ struct CashCounter: View {
                 CashReasonField(kind: .priceLowered, text: Binding(get: { cart[safe: index]?.reason ?? "" }, set: { value in if cart.indices.contains(index) { cart[index].reason = value } }), key: "line-\(line.id)", form: form)
             }
         }
-        .padding(12)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: Phone checkout drawer (Sale -> Daily register check -> Payment)
+
+    private var phoneSaleDrawer: some View {
+        CashPhoneSaleDrawer(
+            step: $drawerStep,
+            settings: settings,
+            device: device,
+            form: form,
+            cartCount: cart.reduce(0) { $0 + $1.quantity },
+            billCount: selectedBills.count,
+            grandTotal: grandTotal,
+            credit: credit,
+            client: client,
+            petId: petId,
+            blocked: blocked,
+            needsRegisterGuidance: needsRegisterGuidance,
+            onClear: {
+                if cart.count > 1 || !selectedBills.isEmpty { clearing = true }
+                else { reset(); drawerOpen = false }
+            },
+            onValidateSale: {
+                if discountUnreadable {
+                    return form.check([("discount-amount", Money.unreadableMessage)])
+                }
+                return checkReasons()
+            },
+            onSubmitPayment: { payments, delivery in
+                try await charge(payments: payments, delivery: delivery)
+                drawerOpen = false
+            }
+        ) {
+            VStack(alignment: .leading, spacing: 16) {
+                customerSection
+                if !openBills.isEmpty {
+                    RowDivider()
+                    VStack(alignment: .leading, spacing: 8) {
+                        eyebrow(L("Also owes"))
+                        ForEach(openBills) { bill in billRow(bill) }
+                    }
+                }
+                if !cart.isEmpty {
+                    RowDivider()
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(cart.enumerated()), id: \.element.id) { index, line in
+                            if index > 0 { RowDivider().padding(.vertical, 8) }
+                            cartRow(index: index, line: line)
+                        }
+                    }
+                }
+                RowDivider()
+                VStack(alignment: .leading, spacing: 8) {
+                    drawerTotalsFields
+                }
+            }
+        }
+        .sheet(isPresented: $picking) { whoIsBuyingSheet }
+        .sheet(item: $pricing) { line in linePriceSheet(line) }
+        .sheet(isPresented: $clearing) { clearConfirmSheet }
+    }
+
+    @ViewBuilder
+    private var drawerTotalsFields: some View {
+        let currency = settings.currency
+        if canDiscount && !cart.isEmpty {
+            MoneyField(label: L("Discount"), cents: $ticketDiscount, key: "discount-amount", form: form, optional: true)
+                .onPreferenceChange(UnreadableAmounts.self) { discountUnreadable = $0 }
+                .id("drawer-discount-\(resets)")
+        }
+        if ticketNeedsReason {
+            CashReasonField(kind: .discount, text: $discountReason, key: "discount", form: form)
+        }
+        if !selectedBills.isEmpty && !cart.isEmpty {
+            totalRow(L("Bills"), cashMoney(billsTotal, currency))
+            totalRow(L("Counter"), cashMoney(totals.total, currency))
+        }
+        if totals.discount > 0 { totalRow(L("Discounts"), "−\(cashMoney(totals.discount, currency))") }
+        if totals.tax > 0 {
+            let rates = Array(Set(cart.map(\.product.rate).filter { $0 > 0 })).sorted().map(cashRate).joined(separator: ", ")
+            totalRow(settings.pricesIncludeTax ? LF("Tax included (%@)", rates) : LF("Tax (%@)", rates), cashMoney(totals.tax, currency))
+        }
+        HStack(alignment: .lastTextBaseline) {
+            Text(L("Total").uppercased()).font(Theme.text(14, weight: .bold)).tracking(1.7).foregroundStyle(Theme.inkSoft)
+            Spacer(minLength: 8)
+            Text(cashMoney(grandTotal, currency)).font(.brandHeading(30, relativeTo: .title)).monospacedDigit().foregroundStyle(Theme.inkStrong).lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .padding(.top, 4)
+        if credit > 0 {
+            HStack(spacing: 8) {
+                Glyph("piggy-bank", size: 16).foregroundStyle(Theme.blue)
+                Text(LF("%@ of credit on account.", cashMoney(credit, currency)))
+            }
+            .font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft)
+        }
+        if let line = needsPatient { NoticeCard(tone: .warning, title: LF("%@ needs a prescription — choose the client and the pet.", line.product.name)) }
+        if let line = needsPrescription { NoticeCard(tone: .warning, title: LF("Choose the prescription for %@.", line.product.name)) }
+        if let line = needsVet { NoticeCard(tone: .warning, title: LF("%@ is a controlled medicine: ask a vet to hand it over.", line.product.name)) }
+        if let line = needsPrice { NoticeCard(tone: .warning, title: LF("%@ has no price: type one before charging.", line.product.name)) }
     }
 
     @ViewBuilder private var totalsSection: some View {
@@ -544,19 +868,15 @@ struct CashCounter: View {
         if let line = needsPrescription { NoticeCard(tone: .warning, title: LF("Choose the prescription for %@.", line.product.name)) }
         if let line = needsVet { NoticeCard(tone: .warning, title: LF("%@ is a controlled medicine: ask a vet to hand it over.", line.product.name)) }
         if let line = needsPrice { NoticeCard(tone: .warning, title: LF("%@ has no price: type one before charging.", line.product.name)) }
-        if device.sessionId == nil {
+        if device.sessionId == nil && !cashCanRunShift(workspace) {
             HStack(spacing: 8) {
                 Glyph("lock", size: 16)
                 Text(L("The register is closed: you can take card or transfer, not cash.")).frame(maxWidth: .infinity, alignment: .leading)
-                if cashCanRunShift(workspace) {
-                    PMButton(L("Open register"), systemImage: "lock-open", variant: .outline, size: .compact, action: openRegister)
-                }
             }
             .font(Theme.text(12, weight: .semibold))
             .foregroundStyle(Theme.inkSoft)
-            .padding(.leading, 12)
-            .padding(.trailing, 6)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
             .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
         }
         HStack(spacing: 8) {
@@ -602,6 +922,18 @@ struct CashCounter: View {
             loadedProductsFor = lookup
             products = listed.map { kind in found.filter { $0.itemType == kind } } ?? found
             productsError = nil
+            #if DEBUG
+            if cart.isEmpty, let previewState = ProcessInfo.processInfo.environment["PAWMIAW_DEBUG_STORE_STATE"], let first = products.first(where: { $0.unitAmount > 0 && ($0.stock?.available ?? 1) > 0 }) {
+                add(first)
+                if previewState == "drawer" {
+                    drawerStep = .sale
+                    drawerOpen = true
+                } else if previewState == "register" {
+                    drawerStep = .registerPrompt
+                    drawerOpen = true
+                }
+            }
+            #endif
             // Fresh catalog figures for what is already in the sale (a price typed stays as typed).
             for (index, line) in cart.enumerated() {
                 if let latest = found.first(where: { $0.catalogItemId == line.id }) { cart[index].product = latest }
@@ -700,6 +1032,11 @@ struct CashCounter: View {
                 pendingBills = bills
                 if account != nil { await loadAccount() }
             }
+        }
+        syncCartBar()
+        if sizeClass != .regular && (!cart.isEmpty || !billIds.isEmpty) {
+            drawerStep = .sale
+            drawerOpen = true
         }
     }
 
@@ -862,6 +1199,7 @@ struct CashCounter: View {
             if error is APIError { lastCharge = nil }
             if cashAsksReason(error) {
                 paying = false
+                drawerStep = .sale
                 let message = errorText(error)
                 let key = ticketNeedsReason ? "discount" : (cart.first { $0.lowered }.map { "line-\($0.id)" } ?? "discount")
                 _ = form.check([(key, message)])
@@ -920,7 +1258,7 @@ struct CashQuantityStepper: View {
                 .accessibilityLabel(L("One more"))
         }
         .foregroundStyle(Theme.inkStrong)
-        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 2))
+        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L("Quantity"))
     }
@@ -1011,7 +1349,7 @@ struct CashProductCard: View {
             .padding(10)
             .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(inCart > 0 ? Theme.blue : Theme.borderSoft, lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(inCart > 0 ? Theme.blue : Theme.borderSoft, lineWidth: Theme.borderWidth))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1102,43 +1440,403 @@ struct CashLinePriceSheet: View {
     }
 }
 
-/// The payment step of the counter (web `PaymentSheet`): who pays, the tenders,
-/// the register, the receipt.
+/// Guided daily register prompt shared by the iPhone checkout drawer and iPad payment sheet.
+private struct CashDailyRegisterStepBody: View {
+    @ObservedObject var device: CashDeviceRegister
+    let currency: String?
+    @Binding var openingCash: Int?
+    @Binding var openingNote: String
+    @Binding var unreadable: Bool
+    let seed: Int
+
+    var body: some View {
+        if let register = device.register {
+            if device.stale, let session = device.session {
+                FormNotice(
+                    tone: .warn,
+                    title: LF("%@ was opened on an earlier day", register.name),
+                    message: LF("Opened %@ by %@. Closing it before starting today’s sales is recommended so yesterday’s cash and card totals stay separate from today’s.", CashDay.when(session.openedAt, zone: session.zone), session.openedByName ?? "—")
+                )
+                CashShiftFigures(session: session)
+            } else {
+                let suggested = register.lastCashLeft
+                FormNotice(
+                    tone: .info,
+                    title: L("Recommended at the start of the day"),
+                    message: L("When today’s register is open, every cash, card and transfer sale goes into today’s close. Count it at the end of the day to wrap up."),
+                    icon: "lock-open"
+                )
+                MoneyField(
+                    label: L("Starting cash"),
+                    cents: $openingCash,
+                    key: "opening-cash",
+                    hint: suggested.map { LF("The last close left %@ in the drawer. Count it and change it if needed.", cashMoney($0, currency)) }
+                        ?? L("Count the cash in the drawer now ($0 if empty); tonight’s close checks against it.")
+                )
+                .id(seed)
+                .onPreferenceChange(UnreadableAmounts.self) { unreadable = $0 }
+
+                if let suggested, let amount = openingCash, amount != suggested {
+                    FormNotice(tone: .warn, message: amount < suggested
+                               ? LF("%@ less than the last close left.", cashMoney(suggested - amount, currency))
+                               : LF("%@ more than the last close left.", cashMoney(amount - suggested, currency)))
+                    PMTextField(L("Note"), text: $openingNote, prompt: L("Why (optional): taken to the bank, change brought in…"), optional: true, icon: "notebook-pen")
+                }
+            }
+        }
+    }
+}
+
+/// Phone's unified checkout drawer: 1. Sale -> (Daily register check if needed) -> 2. Payment.
+private struct CashPhoneSaleDrawer<SaleContent: View>: View {
+    @Binding var step: CashDrawerStep
+    let settings: CashStoreSettings
+    @ObservedObject var device: CashDeviceRegister
+    @ObservedObject var form: FormState
+    let cartCount: Int
+    let billCount: Int
+    let grandTotal: Int
+    let credit: Int
+    let client: PickedClient?
+    let petId: String?
+    let blocked: Bool
+    let needsRegisterGuidance: Bool
+    let onClear: () -> Void
+    let onValidateSale: () -> Bool
+    let onSubmitPayment: ([[String: Any?]], [String: Any?]) async throws -> Void
+    @ViewBuilder let saleContent: () -> SaleContent
+
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var tenders = CashTenders()
+    @StateObject private var payForm = FormState()
+    @State private var working = false
+    @State private var email = ""
+    @State private var sendReceipt = false
+    @State private var openingCash: Int?
+    @State private var openingNote = ""
+    @State private var openingUnreadable = false
+    @State private var openingSeed = 0
+    @State private var closingSession: CashSession?
+
+    private var registerOpenToday: Bool { device.sessionId != nil && !device.stale }
+
+    private var saleSubtitle: String {
+        var parts: [String] = []
+        if cartCount > 0 { parts.append(LP(cartCount, "%d item", "%d items")) }
+        if billCount > 0 { parts.append(LP(billCount, "%d bill", "%d bills")) }
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        Group {
+            switch step {
+            case .sale:
+                ProviderModal(
+                    title: L("Current sale"),
+                    subtitle: saleSubtitle,
+                    systemImage: "shopping-cart",
+                    accent: .aqua,
+                    isDirty: false,
+                    form: form,
+                    primaryTitle: LF("Charge %@", cashMoney(grandTotal, settings.currency)),
+                    cancelTitle: L("Add more"),
+                    steps: ModalSteps(steps: [(L("Sale"), "shopping-cart"), (L("Payment"), "credit-card")], current: 0),
+                    secondaryActions: [ModalAction(L("Clear@sale"), icon: "trash-2", tint: Theme.destructive, action: onClear)],
+                    primaryIcon: "banknote",
+                    primaryDisabled: blocked,
+                    onPrimary: proceedFromSale
+                ) {
+                    saleContent()
+                }
+            case .registerPrompt:
+                let isStale = device.stale && device.session != nil
+                ProviderModal(
+                    title: isStale ? L("Close previous register first?") : LF("Open %@ for today?", device.register?.name ?? L("Register")),
+                    subtitle: isStale
+                        ? L("We recommend closing the earlier day’s register before starting today’s charges.")
+                        : L("Open today’s register before charging so cash, card and transfer sales land in today’s close."),
+                    systemImage: isStale ? "triangle-alert" : "lock-open",
+                    accent: isStale ? .mango : .aqua,
+                    isDirty: false,
+                    form: payForm,
+                    primaryTitle: isStale
+                        ? L("Close previous register")
+                        : LF("Open with %@ & charge", cashMoney(openingCash ?? 0, settings.currency)),
+                    isWorking: working,
+                    onBack: { withAnimation(.easeOut(duration: 0.2)) { step = .sale } },
+                    secondaryActions: [
+                        ModalAction(L("Skip (card/transfer)"), icon: "credit-card") { startPayment() }
+                    ],
+                    primaryIcon: isStale ? "lock" : "lock-open",
+                    onPrimary: {
+                        if isStale, let session = device.session {
+                            closingSession = session
+                        } else if let register = device.register {
+                            openRegisterAndContinue(register)
+                        } else {
+                            startPayment()
+                        }
+                    }
+                ) {
+                    CashDailyRegisterStepBody(
+                        device: device,
+                        currency: settings.currency,
+                        openingCash: $openingCash,
+                        openingNote: $openingNote,
+                        unreadable: $openingUnreadable,
+                        seed: openingSeed
+                    )
+                }
+            case .payment:
+                ProviderModal(
+                    title: LF("Charge %@", cashMoney(grandTotal, settings.currency)),
+                    subtitle: L("Split it across methods if the customer pays part in cash and part by card."),
+                    systemImage: "credit-card",
+                    accent: .aqua,
+                    isDirty: false,
+                    form: payForm,
+                    primaryTitle: tenders.remaining > 0 && client != nil
+                        ? LF("Charge %@ · %@ on account", cashMoney(tenders.paid, settings.currency), cashMoney(tenders.remaining, settings.currency))
+                        : L("Complete sale"),
+                    isWorking: working,
+                    cancelTitle: L("Close"),
+                    steps: ModalSteps(steps: [(L("Sale"), "shopping-cart"), (L("Payment"), "credit-card")], current: 1),
+                    onBack: { withAnimation(.easeOut(duration: 0.2)) { step = .sale } },
+                    primaryIcon: "banknote",
+                    onPrimary: submitPayment
+                ) {
+                    if let client {
+                        CashContextPills(client: client.name, linked: client.householdId != nil, pets: client.activePets.filter { $0.id == petId }.map(\.name))
+                    }
+                    CashTendersView(state: tenders, registerOpen: registerOpenToday)
+                    CashRegisterGate(device: device, wantsCash: tenders.wantsCash)
+                    CashReceiptEmailField(clientEmail: client?.ownerEmail, automatic: settings.emailReceipts != false, email: $email, send: $sendReceipt)
+                }
+            }
+        }
+        .presentationDetents([.large])
+        .sheet(item: $closingSession) { session in
+            CashCloseShiftSheet(session: session) {
+                Task {
+                    await device.load()
+                    prepareOpeningDefault()
+                }
+            }
+        }
+    }
+
+    private func prepareOpeningDefault() {
+        if let register = device.register {
+            openingCash = register.lastCashLeft ?? register.defaultOpeningCash ?? 0
+            openingNote = ""
+            openingSeed += 1
+        }
+    }
+
+    private func proceedFromSale() {
+        guard onValidateSale() else { return }
+        if needsRegisterGuidance {
+            prepareOpeningDefault()
+            withAnimation(.easeOut(duration: 0.2)) { step = .registerPrompt }
+        } else {
+            startPayment()
+        }
+    }
+
+    private func startPayment() {
+        tenders.start(total: grandTotal, credit: credit, registerOpen: registerOpenToday, allowBalance: client != nil, currency: settings.currency)
+        withAnimation(.easeOut(duration: 0.2)) { step = .payment }
+    }
+
+    private func openRegisterAndContinue(_ register: CashRegister) {
+        if openingUnreadable {
+            Toast.error(Money.unreadableMessage)
+            return
+        }
+        working = true
+        Task {
+            defer { working = false }
+            do {
+                let _: EmptyResponse = try await API.post(
+                    "/provider-store/registers/\(register.id)/open",
+                    body: ["openingCash": openingCash ?? 0, "note": openingNote.nonEmpty]
+                )
+                Toast.show(LF("%@ is open.", register.name))
+                NotificationCenter.default.post(name: CashDeviceRegister.changed, object: nil)
+                await device.load()
+                announceDataChanged()
+                startPayment()
+            } catch {
+                payForm.apply(error, known: ["openingCash": "opening-cash"])
+            }
+        }
+    }
+
+    private func submitPayment() {
+        if let problem = tenders.problem(registerOpen: registerOpenToday) {
+            Toast.error(problem)
+            if tenders.wantsCash && !registerOpenToday {
+                payForm.scrollTarget = nil
+                payForm.scrollTarget = CashRegisterGate.scrollKey
+            }
+            return
+        }
+        working = true
+        Task {
+            defer { working = false }
+            do {
+                try await onSubmitPayment(
+                    tenders.payments(),
+                    CashReceiptEmailField.delivery(clientEmail: client?.ownerEmail, typed: email, send: sendReceipt, canSave: client != nil)
+                )
+            } catch is CashHandled {
+                // Stepped back to sale with field validation marked.
+            } catch {
+                Toast.error(error, fallback: L("Could not complete the sale."))
+            }
+        }
+    }
+}
+
+/// The payment step of the counter on iPad (web `PaymentSheet`), with the same guided daily register check.
 struct CashCounterPaySheet: View {
     let total: Int
     let credit: Int
     let client: PickedClient?
     let petId: String?
     @ObservedObject var device: CashDeviceRegister
+    var currency: String? = nil
     let automaticReceipts: Bool
+    var startsWithRegisterPrompt: Bool = false
     let onSubmit: ([[String: Any?]], [String: Any?]) async throws -> Void
     @Environment(\.dismiss) private var dismiss
     @StateObject private var tenders = CashTenders()
     @StateObject private var form = FormState()
+    @State private var checkingRegister = false
     @State private var working = false
     @State private var email = ""
     @State private var sendReceipt = false
+    @State private var openingCash: Int?
+    @State private var openingNote = ""
+    @State private var openingUnreadable = false
+    @State private var openingSeed = 0
+    @State private var closingSession: CashSession?
 
     private var registerOpen: Bool { device.sessionId != nil && !device.stale }
 
     var body: some View {
-        ProviderModal(
-            title: LF("Charge %@", cashMoney(total)),
-            subtitle: L("Split it across methods if the customer pays part in cash and part by card."),
-            systemImage: "credit-card", accent: .aqua, isDirty: false, form: form,
-            primaryTitle: tenders.remaining > 0 && client != nil ? LF("Charge %@ · %@ on account", cashMoney(tenders.paid), cashMoney(tenders.remaining)) : L("Complete sale"),
-            isWorking: working, cancelTitle: L("Back"), primaryIcon: "banknote"
-        ) {
-            submit()
-        } content: {
-            if let client {
-                CashContextPills(client: client.name, linked: client.householdId != nil, pets: client.activePets.filter { $0.id == petId }.map(\.name))
+        Group {
+            if checkingRegister {
+                let isStale = device.stale && device.session != nil
+                ProviderModal(
+                    title: isStale ? L("Close previous register first?") : LF("Open %@ for today?", device.register?.name ?? L("Register")),
+                    subtitle: isStale
+                        ? L("We recommend closing the earlier day’s register before starting today’s charges.")
+                        : L("Open today’s register before charging so cash, card and transfer sales land in today’s close."),
+                    systemImage: isStale ? "triangle-alert" : "lock-open",
+                    accent: isStale ? .mango : .aqua,
+                    isDirty: false,
+                    form: form,
+                    primaryTitle: isStale
+                        ? L("Close previous register")
+                        : LF("Open with %@ & charge", cashMoney(openingCash ?? 0, currency)),
+                    isWorking: working,
+                    cancelTitle: L("Back"),
+                    secondaryActions: [
+                        ModalAction(L("Skip (card/transfer)"), icon: "credit-card") { startPayment() }
+                    ],
+                    primaryIcon: isStale ? "lock" : "lock-open",
+                    onPrimary: {
+                        if isStale, let session = device.session {
+                            closingSession = session
+                        } else if let register = device.register {
+                            openRegisterAndContinue(register)
+                        } else {
+                            startPayment()
+                        }
+                    }
+                ) {
+                    CashDailyRegisterStepBody(
+                        device: device,
+                        currency: currency,
+                        openingCash: $openingCash,
+                        openingNote: $openingNote,
+                        unreadable: $openingUnreadable,
+                        seed: openingSeed
+                    )
+                }
+            } else {
+                ProviderModal(
+                    title: LF("Charge %@", cashMoney(total, currency)),
+                    subtitle: L("Split it across methods if the customer pays part in cash and part by card."),
+                    systemImage: "credit-card", accent: .aqua, isDirty: false, form: form,
+                    primaryTitle: tenders.remaining > 0 && client != nil ? LF("Charge %@ · %@ on account", cashMoney(tenders.paid, currency), cashMoney(tenders.remaining, currency)) : L("Complete sale"),
+                    isWorking: working, cancelTitle: L("Back"), primaryIcon: "banknote"
+                ) {
+                    submit()
+                } content: {
+                    if let client {
+                        CashContextPills(client: client.name, linked: client.householdId != nil, pets: client.activePets.filter { $0.id == petId }.map(\.name))
+                    }
+                    CashTendersView(state: tenders, registerOpen: registerOpen)
+                    CashRegisterGate(device: device, wantsCash: tenders.wantsCash)
+                    CashReceiptEmailField(clientEmail: client?.ownerEmail, automatic: automaticReceipts, email: $email, send: $sendReceipt)
+                }
             }
-            CashTendersView(state: tenders, registerOpen: registerOpen)
-            CashRegisterGate(device: device, wantsCash: tenders.wantsCash)
-            CashReceiptEmailField(clientEmail: client?.ownerEmail, automatic: automaticReceipts, email: $email, send: $sendReceipt)
         }
-        .onAppear { tenders.start(total: total, credit: credit, registerOpen: device.sessionId != nil, allowBalance: client != nil, currency: nil) }
+        .sheet(item: $closingSession) { session in
+            CashCloseShiftSheet(session: session) {
+                Task {
+                    await device.load()
+                    prepareOpeningDefault()
+                }
+            }
+        }
+        .onAppear {
+            if startsWithRegisterPrompt && !registerOpen {
+                prepareOpeningDefault()
+                checkingRegister = true
+            } else {
+                tenders.start(total: total, credit: credit, registerOpen: registerOpen, allowBalance: client != nil, currency: currency)
+            }
+        }
+    }
+
+    private func prepareOpeningDefault() {
+        if let register = device.register {
+            openingCash = register.lastCashLeft ?? register.defaultOpeningCash ?? 0
+            openingNote = ""
+            openingSeed += 1
+        }
+    }
+
+    private func startPayment() {
+        tenders.start(total: total, credit: credit, registerOpen: registerOpen, allowBalance: client != nil, currency: currency)
+        withAnimation(.easeOut(duration: 0.2)) { checkingRegister = false }
+    }
+
+    private func openRegisterAndContinue(_ register: CashRegister) {
+        if openingUnreadable {
+            Toast.error(Money.unreadableMessage)
+            return
+        }
+        working = true
+        Task {
+            defer { working = false }
+            do {
+                let _: EmptyResponse = try await API.post(
+                    "/provider-store/registers/\(register.id)/open",
+                    body: ["openingCash": openingCash ?? 0, "note": openingNote.nonEmpty]
+                )
+                Toast.show(LF("%@ is open.", register.name))
+                NotificationCenter.default.post(name: CashDeviceRegister.changed, object: nil)
+                await device.load()
+                announceDataChanged()
+                startPayment()
+            } catch {
+                form.apply(error, known: ["openingCash": "opening-cash"])
+            }
+        }
     }
 
     private func submit() {
@@ -1279,14 +1977,7 @@ struct CashReceiptReady: View {
                 }
                 if composing {
                     HStack(alignment: .center, spacing: 8) {
-                        TextField(L("name@example.com"), text: $address)
-                            .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
-                            .font(Theme.bodyFont)
-                            .padding(.horizontal, 16)
-                            .frame(height: 48)
-                            .background(Theme.inputFill, in: Capsule())
-                            .overlay(Capsule().strokeBorder(!address.isEmpty && !valid ? Theme.coral : Theme.borderSoft, lineWidth: 1))
-                            .accessibilityLabel(L("Email for the receipt"))
+                        PMTextField(L("Email for the receipt"), text: $address, prompt: L("name@example.com"), keyboard: .emailAddress, icon: "mail")
                         PMButton(L("Send"), systemImage: "send", size: .compact, isWorking: sending) { send() }
                             .disabled(!valid)
                         IconCircleButton(systemImage: "x", label: L("Cancel")) { composing = false }
@@ -1299,7 +1990,7 @@ struct CashReceiptReady: View {
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
             .onAppear {
                 guard !started else { return }
                 started = true

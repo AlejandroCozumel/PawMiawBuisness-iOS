@@ -77,8 +77,11 @@ private struct SvcHomeVisitsContent: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @ObservedObject private var connectivity = SvcConnectivity.shared
     @StateObject private var tracker = SvcWalkTracker()
+    @StateObject private var marks = DayMarks()
     @State private var tab: SvcHomeTab = .today
     @State private var dayKey: String?
+    @State private var weekOpen = false
+    @State private var shownWeek: String?
     @State private var member: String?
     @State private var day: SvcHomeVisitsDay?
     /// Whose visits `day` has, and where (as they were asked for).
@@ -90,6 +93,7 @@ private struct SvcHomeVisitsContent: View {
     @State private var members: [SvcMember] = []
     @State private var lastPosition: [String: VisitPosition] = [:]
     @State private var sheet: SvcHomeSheet?
+    @State private var quickAction: QuickConfirmation?
     @State private var pushed: ProviderRoute?
     @State private var sessionPushed: SvcSessionRoute?
     @AppStorage("pawmiaw_negocios_home_location_notice") private var noticeSeen = false
@@ -103,7 +107,7 @@ private struct SvcHomeVisitsContent: View {
     private var walkRoutes: Bool { day?.settings?.walkRoutes ?? false }
     private var online: Bool { connectivity.online }
     /// The day chosen, which is the one on screen once it is read.
-    private var askedDay: String? { dayKey ?? day.map(SvcHomeRules.todayKey) }
+    private var askedDay: String? { dayKey ?? day.map { SvcHomeRules.todayKey($0) } }
     private var waiting: Bool { day != nil && day?.date != askedDay }
     /// The plain day (today, everyone): the one kept on the phone.
     private var plain: Bool { dayKey == nil && member == nil }
@@ -161,7 +165,9 @@ private struct SvcHomeVisitsContent: View {
             case .provider(let provider): RouteView(route: provider)
             }
         }
+        .quickConfirmation($quickAction)
         .sheet(item: $sheet) { current in sheetView(current) }
+        .onChange(of: weekOpen) { _, open in if open { shownWeek = nil } }
         .onReceive(NotificationCenter.default.publisher(for: .pawMiawDataChanged)) { _ in Task { await load() } }
         // The signal is back: the day is read again at once (what was pressed meanwhile goes on its own).
         .onChange(of: online) { _, now in if now { Task { await load() } } }
@@ -196,7 +202,7 @@ private struct SvcHomeVisitsContent: View {
                         .foregroundStyle(Theme.inkStrong)
                         .frame(width: 48, height: 48)
                         .background(Theme.surface, in: Circle())
-                        .overlay(Circle().strokeBorder(Theme.borderSoft, lineWidth: 2))
+                        .overlay(Circle().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                 }
                 .accessibilityLabel(L("More options"))
             }
@@ -205,17 +211,37 @@ private struct SvcHomeVisitsContent: View {
 
     // MARK: Header
 
+    private var headerWeek: HeaderWeek? {
+        guard tab == .today, let day else { return nil }
+        let today = SvcHomeRules.todayKey(day)
+        let asked = dayKey ?? today
+        return HeaderWeek(
+            day: asked,
+            today: today,
+            marks: marks,
+            open: $weekOpen,
+            shownWeek: $shownWeek,
+            first: SvcTime.shift(today, by: -7),
+            last: SvcTime.shift(today, by: 30)
+        ) { next in
+            dayKey = next == today ? nil : next
+        }
+    }
+
     private func header(now: Date) -> some View {
         let shown = items
         let done = shown.filter { $0.phase == "done" }.count
         let inProgress = shown.filter { $0.phase == "in_progress" }.count
         let late = shown.filter { SvcHomeRules.late($0, now: now, lateAfter: lateAfter, isToday: isToday).late }.count
         let next = shown.filter { ["upcoming", "on_my_way"].contains($0.phase) }.sorted { $0.startsAt < $1.startsAt }.first
+        let week = headerWeek
         return ModuleHeader(
             icon: "house",
             title: L("Home visits"),
             subtitle: day.map { svcCapitalized(SvcTime.dayLong($0.date)) } ?? L("The day’s visits to families’ homes, in order"),
             accent: Theme.aqua,
+            tool: week?.button,
+            drawer: week?.strip,
             stats: [
                 ModuleStat("visits", label: L("Visits"), value: day == nil ? "—" : "\(done)/\(shown.count)", hint: inProgress > 0 ? LF("%d in progress", inProgress) : nil, icon: "list-checks", accent: Theme.aqua),
                 ModuleStat("next", label: L("Next"), value: next.map { SvcTime.clock($0.startsAt, day?.timeZone) } ?? "—", hint: next?.petNames, icon: "clock-3", accent: Theme.blue),
@@ -239,21 +265,24 @@ private struct SvcHomeVisitsContent: View {
                 let today = SvcHomeRules.todayKey(day)
                 let shown = items
                 let asked = dayKey ?? today
-                // The server lists a week back and 30 days ahead. No dots: they count every visit, not only these.
-                WeekCard(day: asked, today: today, first: SvcTime.shift(today, by: -7), last: SvcTime.shift(today, by: 30)) { next in
-                    dayKey = next == today ? nil : next
-                }
                 let people = seesAll ? (day.people ?? []) : []
-                if !people.isEmpty || member != nil {
-                    personChips(day, people)
+                if (!weekOpen && asked != today) || !people.isEmpty || member != nil {
+                    HStack(spacing: 8) {
+                        if !weekOpen && asked != today {
+                            PMButton(L("Today"), systemImage: "calendar-days", variant: .outline, size: .compact) { dayKey = nil }
+                        }
+                        if !people.isEmpty || member != nil {
+                            personChips(day, people)
+                        }
+                    }
                 }
                 if (day.settings?.locationStamps == true || day.settings?.walkRoutes == true) && day.viewer?.canAct == true && !noticeSeen {
-                    NoticeCard(tone: .info, title: L("Location is recorded on home visits"), message: L("Your location is saved when you arrive and finish. Only owners and admins see it."), actionTitle: L("Got it")) { noticeSeen = true }
+                    NoticeCard(tone: .info, title: L("Location is recorded on home visits"), message: L("Your location is saved when you arrive and finish. Only owners and admins see it."), actionTitle: L("Got it"), action: { noticeSeen = true })
                 }
                 visitsOfTheDay(day, shown: shown, now: now)
                     .glidesBetweenDays(shown: day.date, asked: asked)
-            } else if failed != nil {
-                SvcLoadError(message: online ? L("The home visits couldn’t be loaded.") : L("The home visits couldn’t be loaded.") + " " + L("Open this page with a connection before you head out."), compact: false) { await load() }
+            } else if let failed {
+                ErrorState(message: failed, title: L("The home visits couldn’t be loaded.")) { await load() }
             } else {
                 LoadingState()
             }
@@ -442,6 +471,10 @@ private struct SvcHomeVisitsContent: View {
 
     /// "I've arrived": the visit's start, from the door, with the time it was pressed — saved on the phone first, sent in order.
     private func arrive(_ item: SvcHomeVisitItem) {
+        quickAction = QuickConfirmation(title: L("I’ve arrived"), message: item.petNames, icon: "door-open") { recordArrival(item) }
+    }
+
+    private func recordArrival(_ item: SvcHomeVisitItem) {
         if item.isStay {
             guard let stay = item.stayId, let visit = item.stayVisitId else { return }
             outbox.add(kind: "stay_arrive", itemId: item.id, path: "/provider-homestays/\(stay)/visits/\(visit)/arrive", position: stampPosition(item.id))
@@ -833,9 +866,7 @@ private struct SvcNextVisitBar: View {
             }
             .padding(10)
             .padding(.leading, 2)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(over ? Theme.mango : Theme.blue, lineWidth: 2))
-            .shadow(color: Theme.navy.opacity(0.14), radius: 24, y: 24)
+            .cardSurface(accent: over ? Theme.mango : nil)
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
             .frame(maxWidth: 820)

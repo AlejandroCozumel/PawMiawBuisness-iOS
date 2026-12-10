@@ -42,11 +42,12 @@ final class Pager<Item: Decodable & Identifiable>: ObservableObject {
         generation += 1
         let mine = generation
         isLoading = true
+        isLoadingMore = false
         error = nil
         defer { if mine == generation { isLoading = false } }
         do {
             let page = try await fetch(0, pageSize)
-            guard mine == generation else { return }
+            guard mine == generation, !Task.isCancelled else { return }
             items = page.items
             total = page.total
             reachedEnd = page.hasMore == false || page.items.count < pageSize || (page.total.map { page.items.count >= $0 } ?? false)
@@ -67,18 +68,20 @@ final class Pager<Item: Decodable & Identifiable>: ObservableObject {
     }
 
     func loadMore() async {
-        guard !reachedEnd, !isLoadingMore else { return }
+        guard !reachedEnd, !isLoadingMore, !isLoading else { return }
         let mine = generation
         isLoadingMore = true
-        defer { isLoadingMore = false }
+        defer { if mine == generation { isLoadingMore = false } }
         do {
             let page = try await fetch(items.count, pageSize)
-            guard mine == generation else { return }
+            guard mine == generation, !Task.isCancelled else { return }
             let known = Set(items.map { "\($0.id)" })
             items += page.items.filter { !known.contains("\($0.id)") }
             if let t = page.total { total = t }
             reachedEnd = page.hasMore == false || page.items.count < pageSize || (total.map { items.count >= $0 } ?? false)
+        } catch is CancellationError {
         } catch {
+            guard mine == generation, !Task.isCancelled else { return }
             self.error = errorText(error)
         }
     }

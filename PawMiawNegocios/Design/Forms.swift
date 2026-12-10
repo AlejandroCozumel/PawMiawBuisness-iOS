@@ -133,9 +133,50 @@ struct FieldLabel: View {
     }
 }
 
-/// A field's label, its control and (when invalid) its sentence. `caps`: the uppercase label
-/// of the Store/Inventory/Pharmacy modals (6 to the control); `strongHint`: a hint that says a
-/// result (14 semibold navy) rather than a help line.
+/// What the chromed control inside a `FormField` tells its tile: that it is there (once), and
+/// whether it is focused, invalid or several lines.
+struct FormTileReport: Equatable {
+    var controls = 0
+    var focused = false
+    var invalid = false
+    var multiline = false
+}
+
+struct FormTileReportKey: PreferenceKey {
+    static let defaultValue = FormTileReport()
+    static func reduce(value: inout FormTileReport, nextValue: () -> FormTileReport) {
+        let next = nextValue()
+        value.controls += next.controls
+        value.focused = value.focused || next.focused
+        value.invalid = value.invalid || next.invalid
+        value.multiline = value.multiline || next.multiline
+    }
+}
+
+private struct FormTileActiveKey: EnvironmentKey { static let defaultValue = false }
+private struct FormTileFocusKey: EnvironmentKey { static let defaultValue = 0 }
+
+extension EnvironmentValues {
+    /// The control is drawn inside a `FormField` tile: the tile has the border, the control none.
+    var formTileActive: Bool {
+        get { self[FormTileActiveKey.self] }
+        set { self[FormTileActiveKey.self] = newValue }
+    }
+    /// Counts taps on the tile around the control: a text box takes the focus on each.
+    var formTileFocusRequest: Int {
+        get { self[FormTileFocusKey.self] }
+        set { self[FormTileFocusKey.self] = newValue }
+    }
+}
+
+/// A field (web `FormField`, form-kit.css `.form-tile`). Around ONE input (anything drawn with
+/// `.fieldChrome()`: a text box, a menu, a date) it is a tile: a 2 pt grey border, 16 corners, at
+/// least 64 tall; the name inside it (12 semibold, grey) above the value (15 bold); an optional
+/// mark in a hue chip at the left (`icon`, `hue`); a `suffix` after the value ("MXN", "kg"); the
+/// arrow of a field that opens a list (`picks`). A tap anywhere in it types in the box. Focused:
+/// a mango edge and ring; invalid: coral. Around anything else (chips, cards, several boxes) the
+/// name stays above it, as before; `below: true` puts those inside the tile too, under the name.
+/// The error and the hint both show under it.
 struct FormField<Control: View>: View {
     let label: String
     var key: String? = nil
@@ -147,18 +188,59 @@ struct FormField<Control: View>: View {
     var strongHint: Bool = false
     /// What the control itself can't accept (an amount that can't be read): said before the form's error.
     var problem: String? = nil
+    /// The mark at the tile's left (a Lucide name) and its hue (the block's when not given).
+    var icon: String? = nil
+    var hue: Hue? = nil
+    /// After the value: "MXN", "kg".
+    var suffix: String? = nil
+    /// It opens a list or a calendar: the tile shows the arrow.
+    var picks: Bool = false
+    /// Several controls (chips, a stepper) inside the tile, under its name.
+    var below: Bool = false
     @ViewBuilder let control: () -> Control
 
+    @State private var report = FormTileReport()
+    @State private var focusRequest = 0
+    @Environment(\.formHue) private var blockHue
+
+    init(label: String, key: String? = nil, hint: String? = nil, form: FormState? = nil, optional: Bool = false, caps: Bool = false,
+         required: Bool = false, strongHint: Bool = false, problem: String? = nil, icon: String? = nil, hue: Hue? = nil,
+         suffix: String? = nil, picks: Bool = false, below: Bool = false, @ViewBuilder control: @escaping () -> Control) {
+        self.label = label
+        self.key = key
+        self.hint = hint
+        self.form = form
+        self.optional = optional
+        self.caps = caps
+        self.required = required
+        self.strongHint = strongHint
+        self.problem = problem
+        self.icon = icon
+        self.hue = hue
+        self.suffix = suffix
+        self.picks = picks
+        self.below = below
+        self.control = control
+    }
+
     private var error: String? { problem ?? key.flatMap { form?.error($0) } }
+    /// One input inside: it is the tile's value.
+    private var tiled: Bool { !below && report.controls == 1 }
+    private var framed: Bool { tiled || below }
+    private var invalid: Bool { error != nil || report.invalid }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous) }
 
     var body: some View {
-        // The web's Label: 14 medium, sentence case; 8 to the control; errors 12 medium coral.
-        VStack(alignment: .leading, spacing: caps ? 6 : 8) {
-            FieldLabel(label, caps: caps, required: required, optional: optional)
-            control()
+        VStack(alignment: .leading, spacing: 6) {
+            if !framed, !label.isEmpty {
+                FieldLabel(label, caps: caps, required: required, optional: optional).padding(.bottom, caps ? 0 : 2)
+            }
+            tile
             if let error {
                 Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral)
-            } else if let hint = hint?.nonEmpty {
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let hint = hint?.nonEmpty {
                 Text(hint)
                     .font(Theme.text(strongHint ? 14 : 12, weight: strongHint ? .semibold : .regular))
                     .foregroundStyle(strongHint ? Theme.inkStrong : Theme.inkSoft)
@@ -167,34 +249,101 @@ struct FormField<Control: View>: View {
         }
         .id(key ?? label)
     }
+
+    private var tile: some View {
+        let mark = framed ? icon?.nonEmpty : nil
+        return HStack(alignment: tiled && !report.multiline ? .center : .top, spacing: 12) {
+            if let mark, tiled { FormMark(mark, hue: hue ?? blockHue ?? .sky) }
+            VStack(alignment: .leading, spacing: below ? 12 : 3) {
+                if framed {
+                    HStack(spacing: 12) {
+                        if let mark, below { FormMark(mark, hue: hue ?? blockHue ?? .sky) }
+                        tileLabel
+                    }
+                }
+                control()
+                    .environment(\.formTileActive, tiled)
+                    .environment(\.formTileFocusRequest, focusRequest)
+                    .onPreferenceChange(FormTileReportKey.self) { report = $0 }
+                    .transformPreference(FormTileReportKey.self) { $0 = FormTileReport() }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if tiled, let suffix = suffix?.nonEmpty {
+                Text(suffix).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft).padding(.top, 14)
+            }
+            if tiled && picks {
+                Glyph("chevron-down", size: 16).foregroundStyle(Theme.inkSoft).padding(.top, 14)
+            }
+        }
+        .padding(.leading, framed ? (tiled && mark != nil ? 12 : (below ? 12 : 16)) : 0)
+        .padding(.trailing, framed ? (below ? 12 : 14) : 0)
+        .padding(.vertical, framed ? (below ? 12 : 10) : 0)
+        .frame(maxWidth: .infinity, minHeight: tiled ? (report.multiline ? 112 : 64) : nil, alignment: .leading)
+        .background(framed ? AnyShapeStyle(Theme.inputFill) : AnyShapeStyle(Color.clear), in: shape)
+        .overlay {
+            if framed {
+                shape.strokeBorder(invalid ? Theme.coral : (report.focused ? Theme.mango : Theme.borderSoft), lineWidth: Theme.borderWidth)
+            }
+        }
+        .overlay {
+            if framed && (report.focused || invalid) {
+                shape.inset(by: -3).strokeBorder(invalid ? Theme.coral.opacity(0.2) : Theme.mango.opacity(0.5), lineWidth: Theme.borderWidth)
+            }
+        }
+        .contentShape(shape)
+        // A tap anywhere on a tile reaches its box (types in it, opens its calendar); elsewhere only the controls answer.
+        .gesture(TapGesture().onEnded { focusRequest += 1 }, including: tiled ? .all : .subviews)
+        .animation(.easeOut(duration: 0.16), value: report.focused)
+    }
+
+    private var tileLabel: some View {
+        let name = caps
+            ? Text(label.uppercased()).font(.brandText(11, weight: .bold)).tracking(11 * 0.12)
+            : Text(label).font(Theme.text(12, weight: .semibold))
+        return (name.foregroundColor(Theme.inkSoft)
+            + Text(required ? " *" : "").font(Theme.text(12, weight: .bold)).foregroundColor(Theme.coral)
+            + Text(optional ? " · \(L("optional"))" : "").font(Theme.text(12)).foregroundColor(Theme.inkSoft))
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
 }
 
-/// The field chrome (web `Input`): 48 pt, 16 corners, a 1 pt grey border; on
-/// focus the border turns mango with a 3 pt mango ring; invalid is coral with a
-/// coral ring. Text 16, multiline from 112 tall.
+/// The field chrome (web `Input`). Alone: 48 pt, 16 corners, a 2 pt grey border; on focus the
+/// border turns mango with a 3 pt mango ring; invalid is coral with a coral ring; text 16,
+/// multiline from 112 tall. Inside a `FormField` it is that tile's value: no border of its own,
+/// 15 bold, and it tells the tile when it is focused or invalid.
 struct FieldChrome: ViewModifier {
     var invalid: Bool
     var multiline: Bool = false
     @FocusState private var focused: Bool
+    @Environment(\.formTileActive) private var inTile
+    @Environment(\.formTileFocusRequest) private var focusRequest
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous) }
 
     func body(content: Content) -> some View {
         content
             .focused($focused)
-            .font(Theme.bodyFont)
+            .font(inTile ? Theme.text(15, weight: .bold) : Theme.bodyFont)
             .foregroundStyle(Theme.inkStrong)
-            .padding(.horizontal, 16)
-            .padding(.vertical, multiline ? 12 : 0)
-            .frame(minHeight: multiline ? 112 : 48, alignment: multiline ? .topLeading : .leading)
-            .background(Theme.inputFill, in: shape)
-            .overlay(shape.strokeBorder(invalid ? Theme.coral : (focused ? Theme.mango : Theme.borderSoft), lineWidth: 1))
+            .padding(.horizontal, inTile ? 0 : 16)
+            .padding(.vertical, multiline && !inTile ? 12 : 0)
+            .frame(minHeight: inTile ? (multiline ? 72 : 24) : (multiline ? 112 : 48), alignment: multiline ? .topLeading : .leading)
+            .background(inTile ? Color.clear : Theme.inputFill, in: shape)
             .overlay {
-                if focused || invalid {
-                    shape.inset(by: -3).strokeBorder(invalid ? Theme.coral.opacity(0.2) : Theme.mango.opacity(0.5), lineWidth: 3)
+                if !inTile {
+                    shape.strokeBorder(invalid ? Theme.coral : (focused ? Theme.mango : Theme.borderSoft), lineWidth: Theme.borderWidth)
+                }
+            }
+            .overlay {
+                if !inTile && (focused || invalid) {
+                    shape.inset(by: -3).strokeBorder(invalid ? Theme.coral.opacity(0.2) : Theme.mango.opacity(0.5), lineWidth: Theme.borderWidth)
                 }
             }
             .animation(.easeOut(duration: 0.18), value: focused)
+            .onChange(of: focusRequest) { _, _ in if inTile { focused = true } }
+            .preference(key: FormTileReportKey.self, value: FormTileReport(controls: 1, focused: focused, invalid: invalid, multiline: multiline))
     }
 }
 
@@ -228,8 +377,11 @@ struct PMTextField: View {
     var suffix: String? = nil
     /// Lines a multiline box shows before it scrolls (3…8 unless told).
     var lines: ClosedRange<Int> = 3...8
+    /// The tile's mark (a Lucide name) and its hue.
+    var icon: String? = nil
+    var hue: Hue? = nil
 
-    init(_ label: String, text: Binding<String>, key: String? = nil, form: FormState? = nil, prompt: String? = nil, hint: String? = nil, keyboard: UIKeyboardType = .default, capitalization: TextInputAutocapitalization = .sentences, optional: Bool = false, multiline: Bool = false, secure: Bool = false, caps: Bool = false, required: Bool = false, strongHint: Bool = false, number: Number = .none, suffix: String? = nil, lines: ClosedRange<Int> = 3...8) {
+    init(_ label: String, text: Binding<String>, key: String? = nil, form: FormState? = nil, prompt: String? = nil, hint: String? = nil, keyboard: UIKeyboardType = .default, capitalization: TextInputAutocapitalization = .sentences, optional: Bool = false, multiline: Bool = false, secure: Bool = false, caps: Bool = false, required: Bool = false, strongHint: Bool = false, number: Number = .none, suffix: String? = nil, lines: ClosedRange<Int> = 3...8, icon: String? = nil, hue: Hue? = nil) {
         self.label = label
         self._text = text
         self.key = key
@@ -247,12 +399,15 @@ struct PMTextField: View {
         self.number = number
         self.suffix = suffix
         self.lines = lines
+        self.icon = icon
+        self.hue = hue
     }
 
     private var invalid: Bool { key.flatMap { form?.error($0) } != nil }
 
     var body: some View {
-        FormField(label: label, key: key, hint: hint, form: form, optional: optional, caps: caps, required: required, strongHint: strongHint) {
+        FormField(label: label, key: key, hint: hint, form: form, optional: optional, caps: caps, required: required, strongHint: strongHint,
+                  icon: icon, hue: hue, suffix: number == .none ? suffix : nil) {
             Group {
                 if number != .none {
                     HStack(spacing: 6) {
@@ -295,16 +450,18 @@ struct MoneyField: View {
     @FocusState private var typing: Bool
     /// The currency after the amount, when it isn't the business's saved one (setup's choice).
     var currency: String? = nil
+    /// The tile's mark; the price question's banknote unless told.
+    var icon: String? = nil
     @State private var text = ""
 
     private var unreadable: Bool { Money.read(text) == .unreadable }
 
     var body: some View {
-        FormField(label: label, key: key, hint: hint, form: form, optional: optional, caps: caps, required: required, problem: unreadable ? Money.unreadableMessage : nil) {
+        FormField(label: label, key: key, hint: hint, form: form, optional: optional, caps: caps, required: required, problem: unreadable ? Money.unreadableMessage : nil,
+                  icon: icon, suffix: currency ?? Workspace.shared.currency) {
             HStack(spacing: 6) {
-                Text("$").font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkSoft)
+                Text("$").foregroundStyle(Theme.inkSoft)
                 TextField("0.00", text: $text).keyboardType(.decimalPad).focused($typing).accessibilityLabel(label)
-                Text(currency ?? Workspace.shared.currency).font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
                 if typing && sizeClass == .regular {
                     PMButton(L("Done"), variant: .outline, size: .small) { typing = false }
                 }
@@ -352,31 +509,23 @@ extension View {
     }
 }
 
-/// A row with a label and a switch (the web's SwitchCard).
+/// A row with a label and a switch: the web's `FormToggle` (FormKit.swift) — the whole tile is the
+/// switch, washed in its hue once on, with an optional mark.
 struct ToggleRow: View {
     let title: String
     var subtitle: String? = nil
     @Binding var isOn: Bool
+    var icon: String? = nil
+    var hue: Hue? = nil
 
     var body: some View {
-        // The web's SwitchCard: a bordered row, the switch at the right.
-        Toggle(isOn: $isOn) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Theme.text(16, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                if let subtitle { Text(subtitle).font(Theme.text(14)).foregroundStyle(Theme.inkSoft) }
-            }
-        }
-        .toggleStyle(PMSwitchStyle())
-        .padding(12)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        FormToggle(title, detail: subtitle, icon: icon, hue: hue, isOn: $isOn)
     }
 }
 
-/// A choice among a few values drawn as cards. `.stack` (the modal's yes/no rows,
-/// `.provider-modal-toggle`): radio cards one under another, the chosen one on an aqua wash.
-/// `.tiles` (web `PetSexButton`, the kg/lb buttons): bordered tiles side by side, 48 tall,
-/// an optional icon, the chosen one PAW Blue-edged on MIAW yellow at 24%.
+/// A choice among a few values drawn as `FormChoice` cards (web `FormChoices`). `.stack` (the
+/// modal's yes/no rows): the cards on the form's grid. `.tiles` (web `PetSexButton`, the kg/lb
+/// buttons): the cards side by side, each with its mark.
 struct ChoiceCards<Value: Hashable>: View {
     enum Layout { case stack, tiles }
     let options: [(value: Value, title: String, subtitle: String?)]
@@ -403,53 +552,28 @@ struct ChoiceCards<Value: Hashable>: View {
     }
 
     private var tileRow: some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .top, spacing: 12) {
             ForEach(Array(options.enumerated()), id: \.offset) { index, option in
-                let chosen = option.value == selection
-                let shape = RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous)
-                Button { selection = option.value } label: {
-                    HStack(spacing: 8) {
-                        if let icon = icons.indices.contains(index) ? icons[index] : nil { Glyph(icon, size: 16) }
-                        Text(option.title).lineLimit(1).minimumScaleFactor(0.8)
-                    }
-                    .font(Theme.text(14, weight: .semibold))
-                    .foregroundStyle(Theme.inkStrong)
-                    .padding(.horizontal, 12)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(chosen ? AnyShapeStyle(Theme.wash(Theme.lime, 24)) : AnyShapeStyle(Theme.surface), in: shape)
-                    .overlay(shape.strokeBorder(chosen ? Theme.blue : Theme.borderSoft, lineWidth: 2))
-                    .contentShape(shape)
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(chosen ? .isSelected : [])
+                FormChoice(title: option.title, icon: icons.indices.contains(index) ? icons[index] : nil,
+                           selected: option.value == selection) { selection = option.value }
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var stack: some View {
-        VStack(spacing: 8) {
-            ForEach(options, id: \.value) { option in
-                Button { selection = option.value } label: {
-                    HStack(alignment: .top, spacing: 12) {
-                        Glyph(selection == option.value ? "circle-dot" : "circle", size: 20)
-                            .foregroundStyle(selection == option.value ? Theme.blue : Theme.inkSoft)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(option.title).font(Theme.text(15, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                            if let subtitle = option.subtitle { Text(subtitle).font(Theme.text(13)).foregroundStyle(Theme.inkSoft) }
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(12)
-                    .background(selection == option.value ? AnyShapeStyle(Theme.wash(Theme.aqua, 18)) : AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(selection == option.value ? Theme.aqua.opacity(0.7) : Theme.borderSoft, lineWidth: 1.5))
-                }
-                .buttonStyle(.plain)
-            }
-        }
+        OptionCards(
+            options: options.map { OptionCard($0.value, title: $0.title, description: $0.subtitle, icon: nil, accent: Theme.aqua) },
+            selection: $selection
+        )
     }
 }
 
-/// A picker drawn as a field (menu of options).
+/// A picker drawn as a field (menu of options): the tile with the arrow (`picks`).
+/// `none`: the "nothing chosen" entry, first in the menu and shown soft in the tile, like the web's
+/// empty `<option value="">` ("Choose the prescription"). `unavailable`: options shown but not
+/// choosable, each with why under its title (the one chosen stays choosable). `problem`: what is
+/// wrong with the choice, in coral under the tile.
 struct MenuField<Value: Hashable>: View {
     let label: String
     let options: [(value: Value, title: String)]
@@ -459,19 +583,42 @@ struct MenuField<Value: Hashable>: View {
     var optional: Bool = false
 
     var required: Bool = false
+    /// The tile's mark (a Lucide name) and its hue.
+    var icon: String? = nil
+    var hue: Hue? = nil
+    var hint: String? = nil
+    var none: (value: Value, title: String)? = nil
+    var unavailable: [Value: String] = [:]
+    var problem: String? = nil
+
+    private func pick(_ value: Value) {
+        selection = value
+        if let key { form?.clear(key) }
+    }
+
     var body: some View {
-        FormField(label: label, key: key, form: form, optional: optional, required: required) {
+        FormField(label: label, key: key, hint: hint, form: form, optional: optional, required: required, problem: problem, icon: icon, hue: hue, picks: true) {
             Menu {
+                if let none {
+                    Button(none.title) { pick(none.value) }
+                    Divider()
+                }
                 ForEach(options, id: \.value) { option in
-                    Button(option.title) { selection = option.value; if let key { form?.clear(key) } }
+                    if let reason = unavailable[option.value]?.nonEmpty, option.value != selection {
+                        Button {} label: { Text(option.title); Text(reason) }
+                            .disabled(true)
+                    } else {
+                        Button(option.title) { pick(option.value) }
+                    }
                 }
             } label: {
-                HStack {
-                    Text(options.first(where: { $0.value == selection })?.title ?? L("Choose")).font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
-                    Spacer()
-                    Glyph("chevron-down", size: 16).foregroundStyle(Theme.inkSoft)
-                }
-                .fieldChrome(invalid: key.flatMap { form?.error($0) } != nil)
+                let chosen = options.first(where: { $0.value == selection })?.title
+                Text(chosen ?? none?.title ?? L("Choose"))
+                    .foregroundStyle(chosen == nil ? Theme.inkSoft : Theme.inkStrong)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .fieldChrome(invalid: problem != nil || key.flatMap { form?.error($0) } != nil)
             }
         }
     }

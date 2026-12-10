@@ -162,7 +162,7 @@ struct ClientsRevealedVaultView: View {
             }
             .padding(12)
             .background(Theme.wash(Theme.blue, 6), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.blue, 45, with: Theme.borderSoft), lineWidth: 2))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.blue, 45, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
             .onChange(of: now >= hideAt) { _, over in if over { onHide() } }
         }
     }
@@ -234,11 +234,13 @@ struct ClientsVaultRevealSheet: View {
         ) {
             open()
         } content: {
-            if emergency {
-                NoticeCard(tone: .problem, title: L("There is no visit now. Open them only if something is wrong, and say why: the family is told right away, with your words."), message: L("They stay on screen for 5 minutes at most, then hide again."))
-                PMTextField(L("What happened?"), text: $reason, key: "reason", form: form, prompt: L("Luna isn’t answering and we are on our way"), multiline: true)
-            } else {
-                NoticeCard(tone: .info, title: L("Opening these is recorded."), message: L("They stay on screen for 5 minutes at most, then hide again."), icon: "shield-check")
+            FormFlow {
+                if emergency {
+                    FormNotice(tone: .danger, title: L("There is no visit now. Open them only if something is wrong, and say why: the family is told right away, with your words."), message: L("They stay on screen for 5 minutes at most, then hide again."))
+                    PMTextField(L("What happened?"), text: $reason, key: "reason", form: form, prompt: L("Luna isn’t answering and we are on our way"), multiline: true, icon: "notebook-pen")
+                } else {
+                    FormNotice(title: L("Opening these is recorded."), message: L("They stay on screen for 5 minutes at most, then hide again."), icon: "shield-check")
+                }
             }
         }
         .presentationDetents(emergency ? [.medium, .large] : [.medium])
@@ -301,22 +303,28 @@ struct ClientsVaultEditorSheet: View {
         ) {
             if needsOpening { openFirst() } else { save() }
         } content: {
-            NoticeCard(tone: .info, title: L("Only the person doing a home visit sees these, from 30 minutes before until it ends. Owners and admins can open them too."), message: L("They are stored encrypted, and every opening is recorded."), icon: "shield-check")
-            if needsOpening {
-                if let openProblem {
-                    NoticeCard(tone: .problem, title: openProblem, actionTitle: L("Try again")) { openFirst() }
+            FormFlow {
+                FormNotice(title: L("Only the person doing a home visit sees these, from 30 minutes before until it ends. Owners and admins can open them too."), message: L("They are stored encrypted, and every opening is recorded."), icon: "shield-check")
+                if needsOpening {
+                    if let openProblem {
+                        FormNotice(tone: .danger, message: openProblem) {
+                            PMButton(L("Try again"), variant: .outline, size: .compact) { openFirst() }
+                        }
+                    } else {
+                        FormNotice(title: L("To change them, open them first."), message: L("Opening these is recorded."), icon: "eye")
+                    }
                 } else {
-                    NoticeCard(tone: .info, title: L("To change them, open them first."), message: L("Opening these is recorded."))
-                }
-            } else {
-                ForEach(ClientsVaultWords.fields, id: \.self) { field in
-                    PMTextField(
-                        ClientsAddressWords.vaultField(field),
-                        text: Binding(get: { values[field] ?? "" }, set: { values[field] = $0; form.clear(field) }),
-                        key: field, form: form, prompt: ClientsVaultWords.placeholder(field),
-                        capitalization: ClientsVaultWords.codes.contains(field) ? .never : .sentences,
-                        multiline: !ClientsVaultWords.codes.contains(field)
-                    )
+                    FormGrid {
+                        ForEach(ClientsVaultWords.fields, id: \.self) { field in
+                            PMTextField(
+                                ClientsAddressWords.vaultField(field),
+                                text: Binding(get: { values[field] ?? "" }, set: { values[field] = $0; form.clear(field) }),
+                                key: field, form: form, prompt: ClientsVaultWords.placeholder(field),
+                                capitalization: ClientsVaultWords.codes.contains(field) ? .never : .sentences,
+                                multiline: !ClientsVaultWords.codes.contains(field)
+                            )
+                        }
+                    }
                 }
             }
         }

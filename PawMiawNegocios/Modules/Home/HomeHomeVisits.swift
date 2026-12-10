@@ -36,6 +36,7 @@ struct HomeHomeVisitsSection: View {
                     .padding(.bottom, 24)
                 }
                 .frame(maxWidth: .infinity)
+                .listCard()
             } else {
                 let open = items.filter { !$0.closed }
                 let done = items.filter { $0.phase == "done" }.count
@@ -45,7 +46,7 @@ struct HomeHomeVisitsSection: View {
                     if open.isEmpty {
                         HStack(spacing: 6) {
                             Glyph("check-check", size: 16).foregroundStyle(Theme.blue)
-                            Text(L("Every home visit today is done.")).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkSoft)
+                            Text(L("Every home visit today is done.")).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkMuted)
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
@@ -62,7 +63,7 @@ struct HomeHomeVisitsSection: View {
                         if done > 0 {
                             RowDivider()
                             Text(LF("%d of %d done", done, items.count))
-                                .font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft)
+                                .font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkMuted)
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 8)
                         }
@@ -135,10 +136,10 @@ private struct HomeHomeVisitRow: View {
     @ViewBuilder
     private var words: some View {
             (Text(item.petNames).font(Theme.text(16, weight: .bold)).foregroundColor(Theme.inkStrong)
-             + Text(" · " + item.serviceText).font(Theme.text(16)).foregroundColor(Theme.inkSoft))
+             + Text(" · " + item.serviceText).font(Theme.text(16)).foregroundColor(Theme.inkMuted))
                 .lineLimit(1)
             let details = [item.client.name, item.address?.line, item.assigned?.name.map { LF("with %@", $0) }].compactMap { $0?.nonEmpty }.joined(separator: " · ")
-            if !details.isEmpty { Text(details).font(Theme.text(12.8)).foregroundStyle(Theme.inkSoft).lineLimit(1) }
+            if !details.isEmpty { Text(details).font(Theme.text(12.8)).foregroundStyle(Theme.inkMuted).lineLimit(1) }
     }
 
     @ViewBuilder

@@ -167,7 +167,7 @@ struct TeamConsentTemplatesSection: View {
             }
         } content: {
             VStack(alignment: .leading, spacing: 16) {
-                NoticeCard(tone: .warning, title: L("Wording must be reviewed by a professional before you rely on it."), message: L("The starting texts follow public guidance (NOM-064-ZOO-2000, AVMA) but aren’t legal advice for your business."), icon: "scale", look: .banner)
+                FormNotice(tone: .warn, title: L("Wording must be reviewed by a professional before you rely on it."), message: L("The starting texts follow public guidance (NOM-064-ZOO-2000, AVMA) but aren’t legal advice for your business."), icon: "scale")
                 Segmented(options: [
                     .init("active", L("Active@consents"), icon: "list-checks"),
                     .init("archived", L("Archived@consents"), icon: "archive"),
@@ -180,7 +180,7 @@ struct TeamConsentTemplatesSection: View {
                         }
                         .padding(.horizontal, 16).padding(.vertical, 32)
                         .frame(maxWidth: .infinity)
-                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4])))
                     } else { ProgressView().frame(maxWidth: .infinity, minHeight: 80) }
                 } else if shown.isEmpty {
                     EmptyState(systemImage: tab == "active" ? "file-pen-line" : "archive",
@@ -237,7 +237,7 @@ struct TeamConsentTemplatesSection: View {
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
         }
         .buttonStyle(.plain)
     }
@@ -343,12 +343,10 @@ private struct TeamConsentTemplateEditor: View {
             primaryIcon: isNew ? "file-plus-2" : "save",
             onPrimary: canEdit && !readOnly && !choosingStart ? { save() } : nil
         ) {
-            NoticeCard(tone: .warning, title: L("Wording must be reviewed by a professional before you rely on it."), message: L("The starting texts follow public guidance (NOM-064-ZOO-2000, AVMA) but aren’t legal advice for your business."), icon: "scale", look: .banner)
+            FormNotice(tone: .warn, title: L("Wording must be reviewed by a professional before you rely on it."), message: L("The starting texts follow public guidance (NOM-064-ZOO-2000, AVMA) but aren’t legal advice for your business."), icon: "scale")
             if !isNew && detail == nil {
                 if let detailFailed {
-                    Text(detailFailed).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).multilineTextAlignment(.center)
-                        .padding(.horizontal, 16).padding(.vertical, 24).frame(maxWidth: .infinity)
-                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                    FormNotice(tone: .danger, message: detailFailed)
                 } else {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 120)
                 }
@@ -409,7 +407,7 @@ private struct TeamConsentTemplateEditor: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
                 .contentShape(Rectangle())
-                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 2, dash: [6, 5])))
+                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [6, 5])))
             }
             .buttonStyle(.plain)
             HStack {
@@ -425,10 +423,7 @@ private struct TeamConsentTemplateEditor: View {
             if library == nil && !libraryFailed {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 80)
             } else if libraryFailed {
-                Text(L("The starting texts could not be loaded. Start from a blank one, or try again later."))
-                    .font(Theme.text(14)).foregroundStyle(Theme.inkSoft).multilineTextAlignment(.center)
-                    .padding(.horizontal, 16).padding(.vertical, 24).frame(maxWidth: .infinity)
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+                FormNotice(tone: .warn, message: L("The starting texts could not be loaded. Start from a blank one, or try again later."))
             } else {
                 ForEach(library ?? [], id: \.self) { entry in
                     Button { start(entry) } label: {
@@ -447,7 +442,7 @@ private struct TeamConsentTemplateEditor: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
                         .contentShape(Rectangle())
-                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                     }
                     .buttonStyle(.plain)
                 }
@@ -475,10 +470,7 @@ private struct TeamConsentTemplateEditor: View {
     @ViewBuilder
     private func editor(_ draft: TeamConsentDraft) -> some View {
         if detail?.status == "archived" {
-            Text(L("Archived: it isn’t asked for any more. Restore it to change it."))
-                .font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkSoft)
-                .padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+            FormNotice(message: L("Archived: it isn’t asked for any more. Restore it to change it."), icon: "archive")
         }
         if isNew {
             Button { self.draft = nil; defaultKey = nil } label: {
@@ -490,7 +482,7 @@ private struct TeamConsentTemplateEditor: View {
             }
             .buttonStyle(.plain)
         }
-        PMTextField(L("Title"), text: binding(\.title, in: draft, clear: "title"), key: "title", form: form, prompt: L("e.g. Consent for surgery and anesthesia"))
+        PMTextField(L("Title"), text: binding(\.title, in: draft, clear: "title"), key: "title", form: form, prompt: L("e.g. Consent for surgery and anesthesia"), icon: "file-text")
             .disabled(readOnly)
         FormField(label: L("Language")) {
             Segmented(options: [.init("es", "Español"), .init("en", "English")], selection: binding(\.language, in: draft), look: .solid, label: L("Language"))
@@ -514,7 +506,7 @@ private struct TeamConsentTemplateEditor: View {
                                     }
                                     .padding(.horizontal, 10).frame(height: 32)
                                     .background(Theme.wash(Theme.blue, 8), in: Capsule())
-                                    .overlay(Capsule().strokeBorder(Theme.mix(Theme.blue, 40, with: Theme.borderSoft), lineWidth: 1))
+                                    .overlay(Capsule().strokeBorder(Theme.mix(Theme.blue, 40, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel(LF("Put in %@", TeamConsentRules.placeholderLabel(key)))
@@ -544,58 +536,57 @@ private struct TeamConsentTemplateEditor: View {
 
         PMButton(preview ? L("Back to the text") : L("See the preview"), variant: .outline, size: .compact) { preview.toggle() }
 
-        ModalSection(title: L("How long a signature lasts")) {
-            ChoiceCards(options: [
-                ("per_act", L("Each visit or stay"), L("Signed again every time, e.g. a surgery or a sedation.")),
-                ("standing", L("Once per pet"), L("Signed once and valid for the days you set, e.g. daycare rules.")),
-            ], selection: binding(\.validity, in: draft))
-            .disabled(readOnly)
-            if draft.validity == "standing" {
-                PMTextField(L("Valid for (days)"), text: Binding(get: { draft.validDays }, set: { value in self.draft?.validDays = String(value.filter(\.isNumber).prefix(4)); form.clear("validDays") }), key: "validDays", form: form, prompt: "365", hint: L("Leave it empty to keep it until it is revoked."), keyboard: .numberPad)
-                    .disabled(readOnly)
+        FormFlow {
+            FormBlock(question: .when, title: L("How long a signature lasts"), systemImage: "hourglass") {
+                FormChoices(options: [
+                    OptionCard("per_act", title: L("Each visit or stay"), description: L("Signed again every time, e.g. a surgery or a sedation."), icon: "repeat"),
+                    OptionCard("standing", title: L("Once per pet"), description: L("Signed once and valid for the days you set, e.g. daycare rules."), icon: "check"),
+                ], selection: binding(\.validity, in: draft))
+                .disabled(readOnly)
+                if draft.validity == "standing" {
+                    PMTextField(L("Valid for (days)"), text: Binding(get: { draft.validDays }, set: { value in self.draft?.validDays = String(value.filter(\.isNumber).prefix(4)); form.clear("validDays") }), key: "validDays", form: form, prompt: "365", hint: L("Leave it empty to keep it until it is revoked."), keyboard: .numberPad, icon: "calendar-days")
+                        .disabled(readOnly)
+                }
             }
-        }
 
-        ModalSection(title: L("Required before it starts"), subtitle: L("A visit with one of these services, or a stay of these kinds, can’t start until it is signed. Owners and admins can still start with a reason.")) {
-            Text(L("Stays")).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft)
-            FlowLayout(spacing: 6) {
-                ForEach(TeamConsentRules.stayKinds, id: \.self) { kind in
-                    FilterChip(title: TeamConsentRules.stayKindLabel(kind), isSelected: draft.stayKinds.contains(kind)) {
-                        guard !readOnly else { return }
-                        self.draft?.stayKinds = draft.stayKinds.contains(kind) ? draft.stayKinds.filter { $0 != kind } : draft.stayKinds + [kind]
+            FormBlock(question: .settings, title: L("Required before it starts"), hint: L("A visit with one of these services, or a stay of these kinds, can’t start until it is signed. Owners and admins can still start with a reason."), systemImage: "shield-check") {
+                FormField(label: L("Stays")) {
+                    FormChoices(options: TeamConsentRules.stayKinds.map { OptionCard($0, title: TeamConsentRules.stayKindLabel($0), icon: nil) },
+                                selection: Binding(get: { Set(draft.stayKinds) }, set: { picked in self.draft?.stayKinds = TeamConsentRules.stayKinds.filter(picked.contains) }),
+                                minimum: 150)
+                        .disabled(readOnly)
+                }
+                if catalog == nil { ProgressView().frame(maxWidth: .infinity) }
+                ForEach(serviceGroups(draft), id: \.id) { group in
+                    FormField(label: group.label) {
+                        FormChoices(options: group.services.map { OptionCard($0.id, title: $0.label, icon: nil) },
+                                    selection: Binding(get: { Set(draft.serviceIds) }, set: { picked in
+                                        // Ticked in the order they are ticked, as before; one taken off leaves the rest.
+                                        let current = self.draft?.serviceIds ?? []
+                                        self.draft?.serviceIds = current.filter(picked.contains) + picked.subtracting(current).sorted()
+                                    }),
+                                    minimum: 150)
+                            .disabled(readOnly)
+                    }
+                }
+                let known = Set((catalog?.services ?? []).map(\.id))
+                let unknown = draft.serviceIds.filter { !known.contains($0) }
+                if catalog != nil && !unknown.isEmpty {
+                    FormField(label: L("Other services")) {
+                        FormChoices(options: unknown.map { OptionCard($0, title: $0, icon: nil) },
+                                    selection: Binding(get: { Set(unknown) }, set: { picked in self.draft?.serviceIds = (self.draft?.serviceIds ?? []).filter { known.contains($0) || picked.contains($0) } }),
+                                    minimum: 150)
+                            .disabled(readOnly)
                     }
                 }
             }
-            if catalog == nil { ProgressView().frame(maxWidth: .infinity) }
-            ForEach(serviceGroups(draft), id: \.id) { group in
-                Text(group.label).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft)
-                FlowLayout(spacing: 6) {
-                    ForEach(group.services, id: \.id) { service in
-                        FilterChip(title: service.label, isSelected: draft.serviceIds.contains(service.id)) {
-                            guard !readOnly else { return }
-                            self.draft?.serviceIds = draft.serviceIds.contains(service.id) ? draft.serviceIds.filter { $0 != service.id } : draft.serviceIds + [service.id]
-                        }
-                    }
-                }
-            }
-            let known = Set((catalog?.services ?? []).map(\.id))
-            let unknown = draft.serviceIds.filter { !known.contains($0) }
-            if catalog != nil && !unknown.isEmpty {
-                Text(L("Other services")).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft)
-                FlowLayout(spacing: 6) {
-                    ForEach(unknown, id: \.self) { id in
-                        FilterChip(title: id, isSelected: true) { if !readOnly { self.draft?.serviceIds = draft.serviceIds.filter { $0 != id } } }
-                    }
+
+            if let versions = detail?.versions, !versions.isEmpty {
+                FormBlock(question: .notes, title: L("Versions"), hint: L("Each saved wording is a version. Consents already signed keep the exact words they were signed with."), systemImage: "history") {
+                    ForEach(versions) { version in versionRow(version) }
                 }
             }
         }
-
-        if let versions = detail?.versions, !versions.isEmpty {
-            ModalSection(title: L("Versions"), subtitle: L("Each saved wording is a version. Consents already signed keep the exact words they were signed with.")) {
-                ForEach(versions) { version in versionRow(version) }
-            }
-        }
-
     }
 
     private func previewCard(_ draft: TeamConsentDraft) -> some View {
@@ -615,7 +606,7 @@ private struct TeamConsentTemplateEditor: View {
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.wash(Theme.aqua, 6), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     private func versionRow(_ version: TeamConsentVersion) -> some View {
@@ -654,7 +645,7 @@ private struct TeamConsentTemplateEditor: View {
                 .overlay(alignment: .top) { RowDivider() }
             }
         }
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     /// Services grouped by kind: the ones this business offers, plus any already chosen.

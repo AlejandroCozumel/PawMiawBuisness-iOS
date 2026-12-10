@@ -56,8 +56,8 @@ struct SchedConflictWarning: View {
 
     var body: some View {
         if !conflicts.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                NoticeCard(tone: .problem, title: onlyOut ? L("Room out of service") : L("Double booking"), message: conflicts.map { SchedConflicts.line($0) }.joined(separator: "\n"))
+            VStack(alignment: .leading, spacing: 12) {
+                FormNotice(tone: .danger, title: onlyOut ? L("Room out of service") : L("Double booking"), message: conflicts.map { SchedConflicts.line($0) }.joined(separator: "\n"))
                 ToggleRow(title: onlyOut ? L("Book it anyway — I know it is out of service") : L("Book it anyway — I know they overlap"), isOn: $confirmed)
             }
         }
@@ -71,8 +71,8 @@ struct SchedHoursWarning: View {
     @Binding var confirmed: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            NoticeCard(tone: .warning, title: SchedHours.problemTitle(problem, personName: personName), message: SchedHours.problemBody(problem))
+        VStack(alignment: .leading, spacing: 12) {
+            FormNotice(tone: .warn, title: SchedHours.problemTitle(problem, personName: personName), message: SchedHours.problemBody(problem))
             ToggleRow(title: L("Book it anyway"), isOn: $confirmed)
         }
     }
@@ -483,22 +483,14 @@ struct SchedGateSheet: View {
     @ViewBuilder private var consentContent: some View {
         if let context = consentContext(workspace.current?.name) {
             if satisfied {
-                NoticeCard(tone: .success, title: checkIn ? L("Everything is signed. You can check in now.") : L("Everything is signed. You can start now."))
+                FormNotice(tone: .good, title: checkIn ? L("Everything is signed. You can check in now.") : L("Everything is signed. You can start now."))
             } else {
                 Text(L("Sign them here with the client, or send them to the family and start once they sign.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
             }
             ConsentsCard(context: context, bare: true) { list in satisfied = list.requirement?.satisfied ?? (list.requirement == nil) }
         } else {
             if !prompt.missing.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(Array(prompt.missing.enumerated()), id: \.offset) { _, line in
-                        HStack(spacing: 8) { Glyph("circle-alert", size: 16); Text(line.title ?? "") }
-                            .font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                    }
-                }
-                .padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.wash(Theme.mango, 10), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.mango, 60, with: Theme.borderSoft), lineWidth: 1))
+                FormNotice(tone: .warn, message: prompt.missing.compactMap(\.title).joined(separator: "\n"), icon: "circle-alert")
             } else {
                 Text(prompt.message).font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
             }
@@ -507,17 +499,10 @@ struct SchedGateSheet: View {
     }
 
     @ViewBuilder private var depositContent: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(Money.format(due?.owed ?? 0, currency: due?.currency)).font(.brandHeading(24, relativeTo: .title)).foregroundStyle(Theme.inkStrong)
-            if let due, (due.paid ?? 0) > 0 {
-                Text(LF("%@ paid of %@.", Money.format(due.paid, currency: due.currency), Money.format(due.amount, currency: due.currency))).font(Theme.smallFont).foregroundStyle(Theme.inkSoft)
-            } else {
-                Text(L("The store’s emergency deposit (Store → Settings).")).font(Theme.smallFont).foregroundStyle(Theme.inkSoft)
-            }
-        }
-        .padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.wash(Theme.mango, 10), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.mango, 60, with: Theme.borderSoft), lineWidth: 1))
+        FormNotice(tone: .warn, title: Money.format(due?.owed ?? 0, currency: due?.currency),
+                   message: due.flatMap { ($0.paid ?? 0) > 0 ? LF("%@ paid of %@.", Money.format($0.paid, currency: $0.currency), Money.format($0.amount, currency: $0.currency)) : nil }
+                       ?? L("The store’s emergency deposit (Store → Settings)."),
+                   icon: "hand-coins")
         Text(canTake
              ? L("Take it now: it stays as credit on their account, is used when they pay, and treatment starts right after.")
              : L("Check the pet in first: the deposit is taken on the visit, then treatment starts."))
@@ -568,63 +553,5 @@ enum SchedVisitOps {
                 schedToast(error)
             }
         }
-    }
-}
-
-// MARK: - A sheet's bare text box
-
-/// A text box with no label of its own: the `ModalSection` above it names it (web: a
-/// `ProviderSheetSection` over a bare `Textarea`, the check-in's arrival notes). Marked,
-/// said and scrolled to like any field of the form.
-struct SchedBareField: View {
-    let prompt: String
-    @Binding var text: String
-    var key: String? = nil
-    @ObservedObject var form: FormState
-    var multiline = true
-
-    private var error: String? { key.flatMap { form.error($0) } }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Group {
-                if multiline {
-                    TextField(prompt, text: $text, axis: .vertical).lineLimit(3...8)
-                } else {
-                    TextField(prompt, text: $text)
-                }
-            }
-            .fieldChrome(invalid: error != nil, multiline: multiline)
-            .accessibilityLabel(prompt)
-            .onChange(of: text) { _, _ in if let key { form.clear(key) } }
-            if let error {
-                Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral)
-            }
-        }
-        .id(key ?? prompt)
-    }
-}
-
-/// One of a sheet's other ways out, as a bordered row: what it is, a line, and its button
-/// (web visit-sheets: "Here for something else?", "It did happen?", "They never came?").
-struct SchedWayRow: View {
-    let title: String
-    let hint: String
-    let actionTitle: String
-    let icon: String
-    let action: () -> Void
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous)
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                Text(hint).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-            }
-            PMButton(actionTitle, systemImage: icon, variant: .outline, size: .small, action: action)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(shape.strokeBorder(Theme.borderSoft, lineWidth: 1))
     }
 }

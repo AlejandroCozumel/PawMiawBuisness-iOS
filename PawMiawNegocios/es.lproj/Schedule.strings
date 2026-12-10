@@ -111,6 +111,7 @@
 "Online" = "En línea";
 "Updating…" = "Actualizando…";
 "No visits match" = "Ninguna visita coincide";
+"Clear filters" = "Quitar filtros";
 "Try another search, or clear the filters." = "Prueba otra búsqueda o quita los filtros.";
 "Any status" = "Cualquier estado";
 "Everyone" = "Todo el equipo";
@@ -1150,3 +1151,10 @@
 "Not saved. Your text is kept on this phone." = "No se guardó. Tu texto está en este teléfono.";
 "The note isn’t saved yet, so it can’t be signed. Try again in a moment." = "La nota aún no se guarda, así que no se puede firmar. Inténtalo en un momento.";
 "The free times could not be loaded." = "No se pudieron cargar los horarios libres.";
+
+/* Form kit sections */
+"What" = "Qué";
+"With whom" = "Con quién";
+"The visit or service." = "La cita o el servicio.";
+"The day, how long and the time." = "El día, cuánto dura y la hora.";
+"Style details" = "Detalles del corte";

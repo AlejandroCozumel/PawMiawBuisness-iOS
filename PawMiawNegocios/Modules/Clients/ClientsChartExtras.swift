@@ -38,19 +38,22 @@ struct ClientsPrescriptionsCard: View {
                     if let items {
                         if items.isEmpty {
                             EmptyState(systemImage: "pill", title: L("No prescriptions yet."), actionTitle: canWrite ? L("Prescribe") : nil, action: { writing = true }, accent: Theme.mango)
+                                .padding(8)
                         } else {
-                            ForEach(items) { prescription in
+                            ForEach(Array(items.enumerated()), id: \.element.id) { index, prescription in
+                                if index > 0 { RowDivider() }
                                 NavigationLink { StockPrescriptionScreen(prescriptionId: prescription.id) } label: { row(prescription) }
                                     .buttonStyle(.plain)
                             }
                         }
                     } else if failed {
                         ErrorState(message: L("Something went wrong. Try again.")) { await load() }
+                            .padding(8)
                     } else {
                         LoadingState()
+                            .padding(8)
                     }
                 }
-                .padding(8)
             }
             .reloadsOnScope { await load() }
             .sheet(isPresented: $writing) {
@@ -78,8 +81,8 @@ struct ClientsPrescriptionsCard: View {
             StatusChip(text: StockRxWords.state(p.state), state: StockRxWords.stateState(p.state))
             Glyph("chevron-right", size: 16).foregroundStyle(Theme.inkSoft)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
         .frame(minHeight: 56)
         .contentShape(Rectangle())
     }
@@ -115,13 +118,13 @@ struct ClientsHospitalCard: View {
 
     var body: some View {
         if !items.isEmpty {
-            Card(padding: 16, spacing: 8) {
-                HStack(spacing: 8) {
-                    Glyph("bed-double", size: 16).foregroundStyle(Theme.blue)
-                    Text(L("Hospitalizations")).font(.brandHeading(18, relativeTo: .headline)).foregroundStyle(Theme.inkStrong)
-                }
-                VStack(spacing: 6) {
-                    ForEach(items.prefix(8)) { stay in row(stay) }
+            SectionCard(L("Hospitalizations"), icon: "bed-double", accent: Theme.pink) {
+                VStack(spacing: 0) {
+                    let shown = Array(items.prefix(8))
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { index, stay in
+                        if index > 0 { RowDivider() }
+                        row(stay)
+                    }
                 }
             }
         }
@@ -143,15 +146,12 @@ struct ClientsHospitalCard: View {
                 Spacer(minLength: 0)
                 Glyph("chevron-right", size: 16).foregroundStyle(Theme.inkSoft)
             }
-            .padding(.leading, 14)
-            .padding(.trailing, 12)
-            .padding(.vertical, 8)
-            .background(active ? AnyShapeStyle(Theme.wash(Theme.pink, 8)) : AnyShapeStyle(Theme.surface))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(active ? AnyShapeStyle(Theme.wash(Theme.pink, 8)) : AnyShapeStyle(Color.clear))
             .overlay(alignment: .leading) {
                 Rectangle().fill(ProviderState.hospital(stay.status).color).frame(width: 4)
             }
-            .clipShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1.5))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

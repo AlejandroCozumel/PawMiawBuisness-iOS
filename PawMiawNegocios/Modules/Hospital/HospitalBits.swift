@@ -134,7 +134,7 @@ struct HospSlotCell: View {
             .background(background, in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous)
-                    .stroke(border, style: StrokeStyle(lineWidth: state == "given_late" ? 3 : 2, dash: dashed ? [4, 3] : []))
+                    .stroke(border, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: dashed ? [4, 3] : []))
             )
         }
         .buttonStyle(.plain)
@@ -152,7 +152,7 @@ struct HospSlotLegend: View {
                     let tone = ProviderState.slot(state)
                     RoundedRectangle(cornerRadius: Theme.tickRadius, style: .continuous)
                         .fill(state == "upcoming" ? AnyShapeStyle(Theme.surface) : (state == "given" || state == "given_late" ? AnyShapeStyle(tone.color) : AnyShapeStyle(Theme.wash(tone.color, 30))))
-                        .overlay(RoundedRectangle(cornerRadius: Theme.tickRadius, style: .continuous).strokeBorder(state == "upcoming" ? Theme.borderSoft : (state == "given_late" ? ProviderState.waiting.color : tone.color), lineWidth: 2))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.tickRadius, style: .continuous).strokeBorder(state == "upcoming" ? Theme.borderSoft : (state == "given_late" ? ProviderState.waiting.color : tone.color), lineWidth: Theme.borderWidth))
                         .frame(width: 14, height: 14)
                     Text(HospWords.slot(state)).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
                 }
@@ -170,26 +170,27 @@ struct HospVitalsFields: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], alignment: .leading, spacing: 12) {
-                field(.temperatureC, $draft.temperatureC, "38.5", .decimalPad)
-                field(.heartRate, $draft.heartRate, "110", .numberPad)
-                field(.respiratoryRate, $draft.respiratoryRate, "24", .numberPad)
-                field(.painScore, $draft.painScore, "0–10", .numberPad)
-                field(.weightKg, $draft.weightKg, "12.4", .decimalPad)
-                field(.crtSeconds, $draft.crtSeconds, "< 2", .decimalPad)
+            FormGrid(minimum: 140) {
+                field(.temperatureC, $draft.temperatureC, "38.5", .decimalPad, "thermometer")
+                field(.heartRate, $draft.heartRate, "110", .numberPad, "heart-pulse")
+                field(.respiratoryRate, $draft.respiratoryRate, "24", .numberPad, "wind")
+                field(.painScore, $draft.painScore, "0–10", .numberPad, "activity")
+                field(.weightKg, $draft.weightKg, "12.4", .decimalPad, "scale")
+                field(.crtSeconds, $draft.crtSeconds, "< 2", .decimalPad, "timer")
             }
-            FormField(label: L("Gums")) {
-                PillPicker(
-                    options: HospWords.mucousOptions.map { ($0, HospWords.mucous($0)) },
-                    choice: Binding(get: { draft.mucousMembranes.nonEmpty }, set: { draft.mucousMembranes = $0 ?? "" }),
-                    allowsNone: true
+            FormField(label: L("Gums"), icon: "droplet", below: true) {
+                // A second tap on the chosen one clears it.
+                FormChoices(
+                    options: HospWords.mucousOptions.map { OptionCard($0, title: HospWords.mucous($0), icon: nil, hue: .sky) },
+                    selection: hospClearing(Binding(get: { draft.mucousMembranes.nonEmpty }, set: { draft.mucousMembranes = $0 ?? "" })),
+                    minimum: 120
                 )
             }
         }
     }
 
-    private func field(_ key: HospVitalsDraft.Field, _ text: Binding<String>, _ prompt: String, _ keyboard: UIKeyboardType) -> some View {
-        FormField(label: HospVitalsDraft.label(key)) {
+    private func field(_ key: HospVitalsDraft.Field, _ text: Binding<String>, _ prompt: String, _ keyboard: UIKeyboardType, _ icon: String) -> some View {
+        FormField(label: HospVitalsDraft.label(key), icon: icon) {
             TextField(prompt, text: text)
                 .keyboardType(keyboard)
                 .fieldChrome(invalid: invalid == key)
@@ -198,6 +199,11 @@ struct HospVitalsFields: View {
 }
 
 // MARK: - Small helpers
+
+/// A choice that a second tap on the chosen card clears (the web's optional segmented choices).
+func hospClearing<Value: Equatable>(_ choice: Binding<Value?>) -> Binding<Value?> {
+    Binding(get: { choice.wrappedValue }, set: { choice.wrappedValue = $0 == choice.wrappedValue ? nil : $0 })
+}
 
 /// A line of quiet text (a hint under a group).
 struct HospHint: View {
@@ -344,7 +350,7 @@ struct HospCatalogSearch: View {
             .padding(.horizontal, 16).padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
             .contentShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
         }
         .buttonStyle(.plain)

@@ -57,7 +57,7 @@ enum CashFinanceCSV {
         for item in data.items {
             for (bucket, amount) in aging(item) { totals[bucket, default: 0] += amount }
         }
-        let header = [L("Client"), L("Phone"), L("Email"), L("Pets"), L("Open bills"), L("Owes")] + CashText.agingBuckets.map(CashText.aging) + [L("Oldest due"), L("Days late"), L("Credit on account"), L("Credit limit"), L("Last contact")]
+        let header = [L("Client"), L("Phone"), L("Email"), L("Pets"), L("Open bills"), L("Owes")] + CashText.agingBuckets.map { CashText.aging($0) } + [L("Oldest due"), L("Days late"), L("Credit on account"), L("Credit limit"), L("Last contact")]
         var rows: [[String?]] = data.items.map { item in
             let buckets = aging(item)
             return [item.name, item.phone, item.email, (item.petNames ?? []).joined(separator: " / "), "\(item.documents)", CashCSV.money(item.owed)]

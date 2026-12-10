@@ -223,6 +223,7 @@ struct HomeHubEntry: Decodable, Identifiable {
     let clientName: String?
     let startsAt: String?
     let endsAt: String?
+    let sinceAt: String?
     let room: String?
     let assignedId: String?
     let attention: Int?
@@ -482,6 +483,7 @@ struct HomeGroomItem: Decodable, Identifiable {
     let appointmentId: String
     let groomStage: String?
     let startsAt: String?
+    let carriedOver: Bool?
     let serviceLabel: String?
     let pet: HomePetRef?
     let client: HomeClientRef?
@@ -489,6 +491,7 @@ struct HomeGroomItem: Decodable, Identifiable {
     let requestSummary: String?
     let readyNotifiedAt: String?
     let attention: String?
+    let billing: String?
     var id: String { appointmentId }
 }
 

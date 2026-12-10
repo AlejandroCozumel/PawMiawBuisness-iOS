@@ -57,38 +57,38 @@ struct SchedCheckInSheet: View {
                       pebbleImageURL: appointment.petPhotoUrl) {
             submit()
         } content: {
-            ModalSection(title: L("At the desk"), systemImage: "scale") {
-                Text(vetCare ? L("What the vet should know before walking in.") : groomVisit ? L("What the groomer should know before starting.") : L("What whoever takes the visit should know before starting."))
-                    .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                PMTextField(L("Weight today (kg)"), text: $weight, key: "weight", form: form, prompt: lastKg ?? "12.4", keyboard: .decimalPad)
-                if let lastKg {
-                    HStack(spacing: 8) {
-                        Text(LF("Last on file: %@ kg", lastKg)).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                        if weight.isEmpty {
-                            PMButton(L("Same"), variant: .outline, size: .small) { weight = lastKg }
-                        } else if let change = weightChange {
-                            Chip(text: "\(change.kg > 0 ? "+" : "")\(String(format: "%.1f", change.kg)) kg", tone: abs(change.percent) >= 10 ? .custom(Theme.mango) : .muted, percent: 25)
+            FormFlow {
+                FormBlock(question: .what, title: L("At the desk"),
+                          hint: vetCare ? L("What the vet should know before walking in.") : groomVisit ? L("What the groomer should know before starting.") : L("What whoever takes the visit should know before starting."),
+                          systemImage: "scale") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        PMTextField(L("Weight today (kg)"), text: $weight, key: "weight", form: form, prompt: lastKg ?? "12.4", keyboard: .decimalPad, icon: "scale")
+                        if let lastKg {
+                            HStack(spacing: 8) {
+                                Text(LF("Last on file: %@ kg", lastKg)).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                                if weight.isEmpty {
+                                    PMButton(L("Same"), variant: .outline, size: .small) { weight = lastKg }
+                                } else if let change = weightChange {
+                                    Chip(text: "\(change.kg > 0 ? "+" : "")\(String(format: "%.1f", change.kg)) kg", tone: abs(change.percent) >= 10 ? .custom(Theme.mango) : .muted, percent: 25)
+                                }
+                            }
                         }
                     }
+                    MenuField(label: L("Room"), options: roomOptions, selection: $roomId, optional: true, icon: "door-open")
                 }
-                MenuField(label: L("Room"), options: roomOptions, selection: $roomId, optional: true)
-            }
-            ModalSection(title: L("Arrival notes"), systemImage: "notebook-pen", tint: Theme.butter) {
-                if let booked {
-                    (Text(L("When booking:")).bold() + Text(" " + booked))
-                        .font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
-                        .padding(.horizontal, 12).padding(.vertical, 8)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
+                FormBlock(question: .notes, title: L("Arrival notes")) {
+                    if let booked {
+                        FormNotice(message: "\(L("When booking:")) \(booked)", icon: "notebook-pen")
+                    }
+                    PMTextField(L("Arrival notes"), text: $note, prompt: L("Why they came, what they brought…"), multiline: true, icon: "notebook-pen")
+                    if vetCare {
+                        SchedTriageFields(draft: $triage, invalid: triageInvalid)
+                            .onChange(of: triage) { _, _ in triageInvalid = nil }
+                    }
                 }
-                SchedBareField(prompt: L("Why they came, what they brought…"), text: $note, form: form)
-                if vetCare {
-                    SchedTriageFields(draft: $triage, invalid: triageInvalid)
-                        .onChange(of: triage) { _, _ in triageInvalid = nil }
+                if canStart {
+                    ToggleRow(title: L("Start right away"), subtitle: startNow ? L("Skip the waiting room — you take the visit now.") : L("They wait in the waiting room until someone starts the visit."), isOn: $startNow, icon: "play")
                 }
-            }
-            if canStart {
-                ToggleRow(title: L("Start right away"), subtitle: startNow ? L("Skip the waiting room — you take the visit now.") : L("They wait in the waiting room until someone starts the visit."), isOn: $startNow)
             }
         }
         .task {
@@ -194,11 +194,10 @@ struct SchedOtherDaySheet: View {
                       cancelTitle: when == "future" ? LF("Keep it on %@", day) : L("Back"),
                       primaryIcon: "arrow-right-to-line",
                       onPrimary: canMove ? { move() } : nil) {
-            HStack(spacing: 10) {
-                dayBox(L("Booked for"), DateText.longDay(appointment.start), DateText.time(appointment.start), moving: false)
-                Glyph("arrow-right", size: 20).foregroundStyle(Theme.inkSoft)
-                dayBox(L("Moves to"), L("Today"), DateText.time(target.start), moving: true)
-            }
+            FormFacts([
+                FormFact(L("Booked for"), value: "\(DateText.longDay(appointment.start))\n\(DateText.time(appointment.start))", icon: "calendar-days", hue: .grey),
+                FormFact(L("Moves to"), value: "\(L("Today"))\n\(DateText.time(target.start))", icon: "arrow-right", hue: .butter),
+            ])
             Text(when == "future"
                  ? LF("Only today’s visits check in. If %@ is here for this visit, move it to now: its %@ time is freed.", appointment.petName, day)
                  : LF("Nobody checked %@ in that day. If they’re here now, move the visit to today.", appointment.petName))
@@ -211,33 +210,27 @@ struct SchedOtherDaySheet: View {
                 .font(Theme.smallFont).foregroundStyle(Theme.inkSoft)
             }
             if !canMove {
-                NoticeCard(tone: .warning, message: L("Moving a visit takes permission to edit bookings. Ask the front desk or an admin."), icon: nil)
+                FormNotice(tone: .warn, message: L("Moving a visit takes permission to edit bookings. Ask the front desk or an admin."))
             }
             if when == "future", let onWalkIn {
-                SchedWayRow(title: L("Here for something else, or an emergency?"), hint: LF("Book a walk-in for today. This visit stays on %@.", day), actionTitle: L("Walk-in"), icon: "zap", action: onWalkIn)
+                way(L("Here for something else, or an emergency?"), LF("Book a walk-in for today. This visit stays on %@.", day), L("Walk-in"), "zap", onWalkIn)
             }
             if when == "past", let onRecordPast {
-                SchedWayRow(title: L("It did happen?"), hint: L("Record it as done with the times it had."), actionTitle: L("They came"), icon: "badge-check", action: onRecordPast)
+                way(L("It did happen?"), L("Record it as done with the times it had."), L("They came"), "badge-check", onRecordPast)
             }
             if when == "past", let onNoShow {
-                SchedWayRow(title: L("They never came?"), hint: L("Mark it a no-show and the day is closed."), actionTitle: L("They didn’t come"), icon: "circle-slash", action: onNoShow)
+                way(L("They never came?"), L("Mark it a no-show and the day is closed."), L("They didn’t come"), "circle-slash", onNoShow)
             }
             if let hours { SchedHoursWarning(problem: hours, confirmed: $outside) }
             SchedConflictWarning(conflicts: conflicts, confirmed: $confirmed)
         }
     }
 
-    /// One side of the move: the booked day, and today (in blue).
-    private func dayBox(_ label: String, _ day: String, _ time: String, moving: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label.uppercased()).font(Theme.text(11.2, weight: .heavy)).tracking(1.1).foregroundStyle(moving ? Theme.blue : Theme.inkSoft)
-            Text(day).font(Theme.text(15, weight: .bold)).foregroundStyle(Theme.inkStrong)
-            Text(time).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+    /// Another way out: what it is, a line, and its button (web: a `FormNotice` with its action).
+    private func way(_ title: String, _ hint: String, _ actionTitle: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
+        FormNotice(title: title, message: hint) {
+            PMButton(actionTitle, systemImage: icon, variant: .outline, size: .small, action: action)
         }
-        .padding(.horizontal, 16).padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(moving ? Theme.surface : Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(moving ? Theme.blue : Theme.borderSoft, lineWidth: moving ? 2 : 1))
     }
 
     private func move() {
@@ -331,11 +324,11 @@ struct SchedChargeChoice: View {
     @ObservedObject var form: FormState
 
     var body: some View {
-        ModalSection(title: L("Charges")) {
+        FormBlock(question: .price, title: L("Charges")) {
             // The web's choice cards: each way with its icon and colour.
-            OptionCards(options: modes.map { OptionCard($0, title: title($0), description: hint($0), icon: icon($0), accent: accent($0)) }, selection: $mode)
+            FormChoices(options: modes.map { OptionCard($0, title: title($0), description: hint($0), icon: icon($0), hue: hue($0)) }, selection: $mode)
             if mode == .noCharge {
-                PMTextField(L("Why no charge"), text: $reason, key: "noChargeReason", form: form, prompt: L("e.g. Recheck included, a rescue"), hint: L("The owner sees why on the day’s exceptions."))
+                PMTextField(L("Why no charge"), text: $reason, key: "noChargeReason", form: form, prompt: L("e.g. Recheck included, a rescue"), hint: L("The owner sees why on the day’s exceptions."), icon: "notebook-pen")
             }
         }
     }
@@ -358,15 +351,15 @@ struct SchedChargeChoice: View {
         }
     }
 
-    /// The web's tones: the desk mango while the bill still needs a price (someone else finishes it).
-    private func accent(_ mode: SchedChargeMode) -> Color {
+    /// The web's hues: the desk butter while the bill still needs a price (someone else finishes it).
+    private func hue(_ mode: SchedChargeMode) -> Hue {
         let lines = invoice?.lineItems ?? []
         let notReady = (invoice != nil && lines.isEmpty) || lines.contains(where: \.needsPrice)
         switch mode {
-        case .desk: return notReady ? Theme.mango : Theme.aqua
-        case .collect: return Theme.pink
-        case .price: return Theme.mango
-        case .noCharge: return Theme.aqua
+        case .desk: return notReady ? .butter : .sky
+        case .collect: return .peach
+        case .price: return .butter
+        case .noCharge: return .mint
         }
     }
 
@@ -482,49 +475,32 @@ struct SchedComeBackFields: View {
 
     var body: some View {
         let resolved = value.resolve(category: category, availability: availability, closures: closures)
-        VStack(alignment: .leading, spacing: 10) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    FilterChip(title: L("No need"), isSelected: value.choice == "none") { pick("none") }
-                    ForEach(SchedComeBack.presets(category), id: \.id) { preset in
-                        FilterChip(title: preset.label, isSelected: value.choice == preset.id) { pick(preset.id) }
-                    }
-                    FilterChip(title: L("Another day…"), isSelected: value.choice == "date") { pick("date") }
-                }
-                .padding(.vertical, 2)
-            }
+        VStack(alignment: .leading, spacing: 12) {
+            FormChoices(options: [OptionCard("none", title: L("No need"), icon: nil, hue: .butter)]
+                            + SchedComeBack.presets(category).map { OptionCard($0.id, title: $0.label, icon: nil, hue: .butter) }
+                            + [OptionCard("date", title: L("Another day…"), icon: nil, hue: .butter)],
+                        selection: Binding(get: { value.choice }, set: { pick($0) }), minimum: 132)
             if value.choice == "date" {
                 DateTimeField(label: L("Choose a day"), date: Binding(get: { value.date }, set: { value.date = $0; value.touched = true }), zone: SchedDay.zone,
-                              min: Date().addingTimeInterval(86_400), components: [.date])
+                              min: Date().addingTimeInterval(86_400), components: [.date], icon: "calendar-days")
             }
             if let resolved {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .top, spacing: 10) {
-                        Glyph(resolved.moved ? "calendar-x" : "calendar-check", size: 16).foregroundStyle(resolved.moved ? Theme.mango : Theme.blue).padding(.top, 2)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(sentence(resolved)).font(Theme.text(15, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                            Text(category == "groomer"
-                                 ? L("It becomes this pet’s grooming rhythm: Due shows them when it’s time.")
-                                 : resolved.noticeAhead
-                                    ? L("It goes to Due with this service. You get a notice a week before, and again if nothing is booked 3 days after.")
-                                    : L("It goes to Due with this service. You get a notice if nothing is booked 3 days after."))
-                                .font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
-                        }
-                    }
-                    if category != "groomer" {
-                        if !resolved.noticeAhead {
-                            Text(LF("It’s within a week: tell %@ now, before they leave.", clientName)).font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
-                        } else if familyOnApp {
-                            ToggleRow(title: LF("Remind %@ a week before", clientName), subtitle: L("Once, in PawMiaw, with a button to pick a time. Not if it’s already booked."), isOn: $value.remindFamily)
-                        } else {
-                            Text(LF("%@ isn’t on PawMiaw: remind them by WhatsApp from Due.", clientName)).font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
-                        }
+                FormNotice(tone: resolved.moved ? .warn : .info, title: sentence(resolved),
+                           message: category == "groomer"
+                               ? L("It becomes this pet’s grooming rhythm: Due shows them when it’s time.")
+                               : resolved.noticeAhead
+                                  ? L("It goes to Due with this service. You get a notice a week before, and again if nothing is booked 3 days after.")
+                                  : L("It goes to Due with this service. You get a notice if nothing is booked 3 days after."),
+                           icon: resolved.moved ? "calendar-x" : "calendar-check")
+                if category != "groomer" {
+                    if !resolved.noticeAhead {
+                        Text(LF("It’s within a week: tell %@ now, before they leave.", clientName)).font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
+                    } else if familyOnApp {
+                        ToggleRow(title: LF("Remind %@ a week before", clientName), subtitle: L("Once, in PawMiaw, with a button to pick a time. Not if it’s already booked."), isOn: $value.remindFamily, icon: "bell-ring")
+                    } else {
+                        Text(LF("%@ isn’t on PawMiaw: remind them by WhatsApp from Due.", clientName)).font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
                     }
                 }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
             }
         }
     }
@@ -617,25 +593,25 @@ struct SchedRecordPastSheet: View {
         ProviderModal(title: LF("%@ came on %@", appointment.petName, DateText.day(appointment.start)), subtitle: "\(appointment.serviceLabel) · \(appointment.clientName)", systemImage: "badge-check", accent: .blue, isDirty: !reason.isEmpty, form: form, primaryTitle: mode.actionTitle(record: true), isWorking: working, cancelTitle: L("Back"), primaryIcon: "badge-check") {
             submit()
         } content: {
-            if let answer = appointment.familyAttendance {
-                Text(answer == "attended" ? L("The family says they went.") : L("The family says they didn’t go."))
-                    .font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                    .padding(.horizontal, 16).padding(.vertical, 12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+            FormFlow {
+                VStack(alignment: .leading, spacing: 12) {
+                    if let answer = appointment.familyAttendance {
+                        FormNotice(message: answer == "attended" ? L("The family says they went.") : L("The family says they didn’t go."))
+                    }
+                    Text(L("Nobody closed this visit that day. Say when it really was: its bill opens and the family sees it in the history."))
+                        .font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
+                    FormGrid {
+                        MenuField(label: L("Started"), options: quarters.map { ($0, DateText.time(at($0), zone: zone)) }, selection: Binding(get: { start }, set: { value in
+                            let length = max(15, end - start)
+                            start = value
+                            end = min(1439, value + length)
+                        }), icon: "play", hue: .butter)
+                        MenuField(label: L("Ended"), options: (quarters.filter { $0 > start } + [1439]).map { ($0, DateText.time(at($0), zone: zone)) }, selection: $end, icon: "badge-check", hue: .butter)
+                    }
+                    if let problem { Text(problem).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+                }
+                SchedChargeChoice(modes: modes, mode: $mode, reason: $reason, invoice: invoice, form: form)
             }
-            Text(L("Nobody closed this visit that day. Say when it really was: its bill opens and the family sees it in the history."))
-                .font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
-            HStack(alignment: .top, spacing: 12) {
-                MenuField(label: L("Started"), options: quarters.map { ($0, DateText.time(at($0), zone: zone)) }, selection: Binding(get: { start }, set: { value in
-                    let length = max(15, end - start)
-                    start = value
-                    end = min(1439, value + length)
-                }))
-                MenuField(label: L("Ended"), options: (quarters.filter { $0 > start } + [1439]).map { ($0, DateText.time(at($0), zone: zone)) }, selection: $end)
-            }
-            if let problem { Text(problem).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.destructive) }
-            SchedChargeChoice(modes: modes, mode: $mode, reason: $reason, invoice: invoice, form: form)
         }
         .onAppear {
             guard !prepared else { return }
@@ -757,54 +733,52 @@ struct SchedMissedSheet: View {
         ProviderModal(title: mode == "no_show" ? LF("%@ didn’t come", petName) : L("Cancel the visit"), subtitle: subtitle, systemImage: mode == "no_show" ? "circle-slash" : "calendar-x-2", accent: .pink, isDirty: !reason.isEmpty || !feeNote.isEmpty || whoChosen, form: form, primaryTitle: mode == "no_show" ? L("Mark no-show") : L("Cancel visit"), primaryVariant: .destructive, isWorking: working, cancelTitle: L("Back"), primaryDisabled: reading) {
             submit()
         } content: {
-            if !together.isEmpty {
-                OptionCards(options: [
-                    OptionCard(false, title: L("The whole family"), description: schedNames([petName] + together), icon: "users", accent: Theme.pink),
-                    OptionCard(true, title: L("Only this pet"), description: L("The others stay as they are."), icon: "circle-slash", accent: Theme.pink),
-                ], selection: $onlyThisPet)
-            }
-            if cancelling && (asksWho || reading) {
-                ModalSection(title: L("Who cancels?"), required: true) {
-                    if reading {
-                        HStack(spacing: 8) {
-                            ProgressView().controlSize(.small)
-                            Text(L("Checking the cancellation terms…")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                        }
-                    } else {
-                        VStack(alignment: .leading, spacing: 8) {
+            FormFlow {
+                if !together.isEmpty {
+                    FormChoices(options: [
+                        OptionCard(false, title: L("The whole family"), description: schedNames([petName] + together), icon: "users", hue: .sky),
+                        OptionCard(true, title: L("Only this pet"), description: L("The others stay as they are."), icon: "circle-slash", hue: .sky),
+                    ], selection: $onlyThisPet)
+                }
+                if cancelling && (asksWho || reading) {
+                    FormBlock(question: .who, title: L("Who cancels?"), required: true) {
+                        if reading {
+                            HStack(spacing: 8) {
+                                ProgressView().controlSize(.small)
+                                Text(L("Checking the cancellation terms…")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                            }
+                        } else {
                             if let asked = preview?.familyAskedAt?.nonEmpty {
                                 Text(LF("The family asked to cancel on %@.", DateText.dayTime(DateText.parse(asked))))
                                     .font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
                             }
-                            OptionCards(options: whoOptions, selection: Binding(get: { who }, set: { choose($0) }), invalid: form.error("who") != nil)
-                            if let error = form.error("who") {
-                                Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral)
+                            FormField(label: "", key: "who", form: form) {
+                                FormChoices(options: whoOptions, selection: Binding(get: { who.nonEmpty }, set: { if let next = $0 { choose(next) } }), invalid: form.error("who") != nil)
                             }
                         }
-                        .id("who")
                     }
                 }
-            }
-            if cancelling {
-                ModalSection(title: L("Why"), required: true) {
-                    SchedBareField(prompt: L("The family called, the pet is sick…"), text: $reason, key: "reason", form: form)
-                }
-            } else {
-                Text(L("The visit stays in the history as a no-show. You can rebook it later.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-            }
-            if let fee {
-                let amount = Money.format(fee.amount, currency: fee.currency)
-                ModalSection(title: fee.kind == "no_show" ? L("No-show fee") : L("Late cancellation fee"), subtitle: LF("You decide: charge %@ to their account, or waive it.", amount)) {
-                    // Lateness counts from when the family asked, not from now.
-                    if let hoursAhead {
-                        Text(LF("They asked %d h ahead.", hoursAhead)).font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
+                if cancelling {
+                    FormBlock(question: .notes, title: L("Why")) {
+                        PMTextField(L("Why"), text: $reason, key: "reason", form: form, prompt: L("The family called, the pet is sick…"), multiline: true, required: true, icon: "notebook-pen")
                     }
-                    OptionCards(options: [
-                        OptionCard("charge", title: LF("Charge %@", amount), description: L("It goes on their account to collect."), icon: "hand-coins", accent: Theme.mango),
-                        OptionCard("waive", title: L("Waive it"), description: L("Nothing is charged; the reason is kept."), icon: "badge-check", accent: Theme.aqua),
-                    ], selection: $decision)
-                    if decision == "waive" {
-                        SchedBareField(prompt: L("Why it is waived (first time, emergency…)"), text: $feeNote, key: "feeNote", form: form, multiline: false)
+                } else {
+                    Text(L("The visit stays in the history as a no-show. You can rebook it later.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                }
+                if let fee {
+                    let amount = Money.format(fee.amount, currency: fee.currency)
+                    FormBlock(question: .price, title: fee.kind == "no_show" ? L("No-show fee") : L("Late cancellation fee"), hint: LF("You decide: charge %@ to their account, or waive it.", amount)) {
+                        // Lateness counts from when the family asked, not from now.
+                        if let hoursAhead {
+                            Text(LF("They asked %d h ahead.", hoursAhead)).font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
+                        }
+                        FormChoices(options: [
+                            OptionCard("charge", title: LF("Charge %@", amount), description: L("It goes on their account to collect."), icon: "hand-coins", hue: .peach),
+                            OptionCard("waive", title: L("Waive it"), description: L("Nothing is charged; the reason is kept."), icon: "badge-check", hue: .peach),
+                        ], selection: $decision)
+                        if decision == "waive" {
+                            PMTextField(L("Why"), text: $feeNote, key: "feeNote", form: form, prompt: L("Why it is waived (first time, emergency…)"), required: true, icon: "notebook-pen")
+                        }
                     }
                 }
             }
@@ -816,8 +790,8 @@ struct SchedMissedSheet: View {
     private var whoOptions: [OptionCard<String>] {
         let previewFee = preview?.familyFee.map { Money.format($0.amount, currency: $0.currency) }
         return [
-            OptionCard("family", title: L("The family"), description: previewFee.map { LF("It’s late: the %@ fee can apply.", $0) } ?? L("No fee applies."), icon: "users", accent: Theme.pink),
-            OptionCard("business", title: L("We do"), description: L("Someone is sick, the business closes…: never a fee."), icon: "store", accent: Theme.pink),
+            OptionCard("family", title: L("The family"), description: previewFee.map { LF("It’s late: the %@ fee can apply.", $0) } ?? L("No fee applies."), icon: "users", hue: .sky),
+            OptionCard("business", title: L("We do"), description: L("Someone is sick, the business closes…: never a fee."), icon: "store", hue: .sky),
         ]
     }
 
@@ -908,14 +882,18 @@ struct SchedRebookSheet: View {
         ProviderModal(title: LF("Book %@ again", appointment.petName), subtitle: appointment.serviceLabel, systemImage: "calendar-clock", accent: .aqua, form: form, primaryTitle: L("Book again"), isWorking: working, cancelTitle: L("Back")) {
             submit()
         } content: {
-            DateTimeField(label: L("Day"), date: $day, zone: SchedDay.zone, min: Date(), components: [.date])
-            HStack(alignment: .top, spacing: 12) {
-                MenuField(label: L("Time"), options: stride(from: 0, to: 1440, by: 15).map { ($0, SchedDay.timeLabel($0)) }, selection: $minute, key: "startsAt", form: form)
-                MenuField(label: L("Length"), options: lengths.map { ($0, LF("%@ min", String($0))) }, selection: $length)
+            FormFlow {
+                FormBlock(question: .when, title: L("When")) {
+                    FormGrid {
+                        DateTimeField(label: L("Day"), date: $day, zone: SchedDay.zone, min: Date(), components: [.date], icon: "calendar-days")
+                        MenuField(label: L("Time"), options: stride(from: 0, to: 1440, by: 15).map { ($0, SchedDay.timeLabel($0)) }, selection: $minute, key: "startsAt", form: form, icon: "clock-3")
+                        MenuField(label: L("Length"), options: lengths.map { ($0, LF("%@ min", String($0))) }, selection: $length, icon: "hourglass")
+                    }
+                    ToggleRow(title: L("Outside opening hours"), isOn: $outside, icon: "clock")
+                    if let hours { SchedHoursWarning(problem: hours, confirmed: $outside) }
+                    SchedConflictWarning(conflicts: conflicts, confirmed: $confirmed)
+                }
             }
-            ToggleRow(title: L("Outside opening hours"), isOn: $outside)
-            if let hours { SchedHoursWarning(problem: hours, confirmed: $outside) }
-            SchedConflictWarning(conflicts: conflicts, confirmed: $confirmed)
         }
         .onAppear {
             guard !prepared else { return }

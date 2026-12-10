@@ -133,8 +133,7 @@ struct PlacesSwitcherMenu: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 36)
-        .background(Theme.surface, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .chipSurface(Theme.surface, edge: Theme.borderSoft)
     }
 
     /// The sidebar's header row: the mark (40), the name in Fredoka 16, the place under it.
@@ -259,7 +258,7 @@ struct PlacesSwitcherMenu: View {
         switch path {
         case .buyAddon: L("An extra location, from Subscription")
         case .talkToSales: L("Enterprise is a quote from our team")
-        default: L("Starter is for one place")
+        default: workspace.current?.plan == "free" ? L("The Free plan has one location.") : L("Starter is for up to 3 people at one place.")
         }
     }
 

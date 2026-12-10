@@ -103,8 +103,8 @@ struct StockPrescriptionsTab: View {
     private var list: some View {
         if !pager.loadedOnce && pager.isLoading {
             LoadingState()
-        } else if pager.error != nil, pager.items.isEmpty {
-            EmptyState(systemImage: "pill", title: L("The prescriptions could not be loaded."), actionTitle: L("Try again"), action: { Task { await pager.reload() } }, accent: Theme.pink)
+        } else if let error = pager.error, pager.items.isEmpty {
+            ErrorState(message: error, title: L("The prescriptions could not be loaded.")) { await pager.reload() }
         } else if pager.items.isEmpty {
             if filters.narrowed || (box.counts?["all"] ?? 0) > 0 {
                 EmptyState(systemImage: "pill", title: filters.narrowed ? L("No prescription matches these filters.") : L("No prescriptions in this state."),
@@ -220,16 +220,28 @@ private struct StockRxSummary: View {
 /// One prescription as a card of its own (a visit's prescriptions): the same row, on a card.
 struct StockPrescriptionRow: View {
     let prescription: StockPrescription
+    var bare: Bool = false
 
     var body: some View {
-        Card(padding: 14) {
-            HStack(alignment: .center) {
-                StockPetLine(petName: prescription.petName, species: prescription.petSpecies, photoUrl: prescription.petPhotoUrl, clientName: prescription.clientName, breed: prescription.petBreed)
-                Spacer(minLength: 6)
-                Glyph("chevron-right", size: 16).foregroundStyle(Theme.inkSoft)
-            }
-            StockRxSummary(prescription: prescription)
+        if bare {
+            VStack(alignment: .leading, spacing: 8) { rowContent }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        } else {
+            Card(padding: 14) { rowContent }
         }
+    }
+
+    @ViewBuilder
+    private var rowContent: some View {
+        HStack(alignment: .center) {
+            StockPetLine(petName: prescription.petName, species: prescription.petSpecies, photoUrl: prescription.petPhotoUrl, clientName: prescription.clientName, breed: prescription.petBreed)
+            Spacer(minLength: 6)
+            Glyph("chevron-right", size: 16).foregroundStyle(Theme.inkSoft)
+        }
+        StockRxSummary(prescription: prescription)
     }
 }
 
@@ -606,8 +618,7 @@ private struct StockRegisterMovements: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 2))
+            .cardSurface()
             if let discrepancy = data?.discrepancy {
                 NoticeCard(tone: .problem, title: L("The register and Inventory don’t match."), message: LF("The register adds up to %@; Inventory has %@ on hand: a difference of %@. Count the medicine to set it right.",
                                        StockText.count(discrepancy.registerBalance ?? 0), StockText.count(discrepancy.onHand ?? 0), StockText.signed(discrepancy.difference ?? 0)), icon: "triangle-alert")
@@ -858,7 +869,7 @@ struct StockCounselSheet: View {
         ProviderModal(title: L("Owner counselled"), subtitle: [target.label, target.petName].compactMap { $0?.nonEmpty }.joined(separator: " · "),
                       systemImage: "hand-heart", accent: .aqua, isDirty: !note.isEmpty, primaryTitle: L("Record counselling"), isWorking: saving,
                       primaryIcon: "hand-heart", onPrimary: { Task { await save() } }) {
-            PMTextField(L("What was explained"), text: $note, hint: L("How to give it, what to watch for, when to come back."), optional: true, multiline: true)
+            PMTextField(L("What was explained"), text: $note, hint: L("How to give it, what to watch for, when to come back."), optional: true, multiline: true, icon: "hand-heart")
         }
         .presentationDetents([.medium, .large])
     }
@@ -911,7 +922,7 @@ struct StockReportTab: View {
             if data == nil {
                 if let loadError {
                     ListCard(style: .panel) {
-                        EmptyState(systemImage: "clipboard-list", title: L("The report could not be loaded."), message: loadError, actionTitle: L("Try again"), action: { Task { await load() } }, accent: Theme.pink)
+                        ErrorState(message: loadError, title: L("The report could not be loaded.")) { await load() }
                     }
                 } else {
                     LoadingState()
@@ -1033,7 +1044,6 @@ struct StockReportTab: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 2))
+        .cardSurface(accent: Theme.borderSoft, elevated: false)
     }
 }

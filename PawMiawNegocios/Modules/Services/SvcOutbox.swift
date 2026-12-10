@@ -500,7 +500,7 @@ struct SvcOutboxRow: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.wash(Theme.destructive, 8), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.destructive, 45, with: Theme.borderSoft), lineWidth: 1.5))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.destructive, 45, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
     }
 }
 
@@ -538,7 +538,7 @@ struct SvcOfflineBanner: View {
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.wash(Theme.mango, 22), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.mango, 70, with: Theme.borderSoft), lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.mango, 70, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
         }
     }
 

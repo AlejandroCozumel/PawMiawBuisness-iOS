@@ -159,7 +159,7 @@ struct TeamNotificationsSection: View {
                     }
                     .padding(.horizontal, 16).padding(.vertical, 32)
                     .frame(maxWidth: .infinity)
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4])))
                 } else {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 96)
                 }
@@ -208,7 +208,7 @@ struct TeamNotificationsSection: View {
         .padding(.horizontal, 12)
         .frame(height: 32)
         .background(accent, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.blue, lineWidth: 1))
+        .overlay(Capsule().strokeBorder(Theme.blue, lineWidth: Theme.borderWidth))
     }
 
     /// The time zone reminders are scheduled in (read-only, as on the web).
@@ -223,7 +223,7 @@ struct TeamNotificationsSection: View {
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
             .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
             Text(L("Used to schedule appointment, preventive care, and follow-up reminders.")).font(Theme.text(11.2, weight: .medium)).foregroundStyle(Theme.inkSoft)
         }
     }
@@ -237,7 +237,7 @@ struct TeamNotificationsSection: View {
             }
             .padding(.horizontal, 6)
             if marketingFailed && marketing == nil {
-                NoticeCard(tone: .problem, title: L("Could not load your notification settings."), actionTitle: L("Try again")) { Task { await loadMarketing() } }
+                NoticeCard(tone: .problem, title: L("Could not load your notification settings."), actionTitle: L("Try again"), action: { Task { await loadMarketing() } })
             } else {
                 ToggleRow(title: L("Email"), subtitle: L("Now and then, about what Paw Miaw can do and its plans."), isOn: Binding(get: { marketing ?? false }, set: { changeMarketing($0) }))
                     .disabled(marketing == nil || savingMarketing)
@@ -256,82 +256,38 @@ struct TeamNotificationsSection: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 12) {
                     IconBadge(icon: TeamNotificationCopy.icon(category), accent: TeamNotificationCopy.accent(category), size: 40, iconSize: 16, ink: .strong)
-                        .overlay(Circle().strokeBorder(Theme.blue, lineWidth: 1))
+                        .overlay(Circle().strokeBorder(Theme.blue, lineWidth: Theme.borderWidth))
                     Text(TeamNotificationCopy.label(category)).font(.brandHeading(20, relativeTo: .title3)).foregroundStyle(Theme.inkStrong)
                 }
                 Text(TeamNotificationCopy.description(category)).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
             }
             if let timing = TeamNotificationCopy.timing(category) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Glyph("clock-3", size: 16).foregroundStyle(Theme.blue)
-                        Text(timing.title).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                    }
-                    Text(timing.description).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-                    FlowLayout(spacing: 8) {
-                        ForEach(timing.options, id: \.value) { option in
-                            let on = item.wrappedValue.leadTimes.contains(option.value)
-                            Button {
-                                var next = Set(item.wrappedValue.leadTimes)
-                                if on { if next.count > 1 { next.remove(option.value) } } else { next.insert(option.value) }
-                                item.wrappedValue.leadTimes = timing.options.map(\.value).filter { next.contains($0) }
-                            } label: {
-                                Text(option.label)
-                                    .font(Theme.text(12, weight: .bold))
-                                    .foregroundStyle(on ? Theme.inkStrong : Theme.inkSoft)
-                                    .padding(.horizontal, 12)
-                                    .frame(minHeight: 36)
-                                    .background(on ? AnyShapeStyle(Theme.wash(Theme.lime, 42)) : AnyShapeStyle(Theme.surface), in: Capsule())
-                                    .overlay(Capsule().strokeBorder(on ? Theme.blue : Theme.borderSoft, lineWidth: 1))
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(saving)
-                            .accessibilityAddTraits(on ? .isSelected : [])
-                        }
-                    }
-                    .padding(.top, 8)
+                FormField(label: timing.title, hint: timing.description) {
+                    // At least one is kept: taking off the last does nothing.
+                    FormChoices(options: timing.options.map { OptionCard($0.value, title: $0.label, icon: nil, hue: .mint) },
+                                selection: Binding(get: { Set(item.wrappedValue.leadTimes) }, set: { next in
+                                    guard !next.isEmpty else { return }
+                                    item.wrappedValue.leadTimes = timing.options.map(\.value).filter { next.contains($0) }
+                                }),
+                                minimum: 120)
+                        .disabled(saving)
                 }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
             } else {
                 let notice = TeamNotificationCopy.notice(category)
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Glyph("bell", size: 16).foregroundStyle(Theme.blue)
-                        Text(notice.title).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                    }
-                    Text(notice.description).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-                }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+                FormNotice(title: notice.title, message: notice.description, icon: "bell")
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8)], spacing: 8) {
-                channelToggle(L("In-app"), icon: "monitor-check", accent: Theme.lime, isOn: item.inApp)
-                channelToggle(L("Email"), icon: "mail", accent: Theme.aqua, isOn: item.email)
+            FormGrid(minimum: 150) {
+                channelToggle(L("In-app"), icon: "monitor-check", hue: .mint, isOn: item.inApp)
+                channelToggle(L("Email"), icon: "mail", hue: .sky, isOn: item.email)
             }
         }
         .padding(16)
     }
 
-    /// A channel's switch (web `ChannelToggle`): a 40 pill washed in its colour when on.
-    private func channelToggle(_ title: String, icon: String, accent: Color, isOn: Binding<Bool>) -> some View {
-        Toggle(isOn: isOn) {
-            HStack(spacing: 8) {
-                Glyph(icon, size: 16).foregroundStyle(Theme.blue)
-                Text(title).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-            }
-        }
-        .toggleStyle(PMSwitchStyle())
-        .padding(.horizontal, 12)
-        .frame(minHeight: 40)
-        .background(isOn.wrappedValue ? AnyShapeStyle(Theme.wash(accent, 34)) : AnyShapeStyle(Theme.surfaceMuted), in: Capsule())
-        .overlay(Capsule().strokeBorder(isOn.wrappedValue ? Theme.blue : Theme.borderSoft, lineWidth: 2))
-        .disabled(saving)
-        .opacity(saving ? 0.6 : 1)
+    /// A channel's switch (web `ChannelToggle`): the kit's toggle tile, washed in its colour when on.
+    private func channelToggle(_ title: String, icon: String, hue: Hue, isOn: Binding<Bool>) -> some View {
+        FormToggle(title, icon: icon, hue: hue, isOn: isOn)
+            .disabled(saving)
     }
 
     private func load() async {

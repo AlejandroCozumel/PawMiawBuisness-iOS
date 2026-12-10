@@ -238,7 +238,7 @@ enum ClientsBriefWords {
         return (LF("Due in %d days@brief", days), false, false)
     }
 
-    static func dayDate(_ day: String) -> Date? {
+    nonisolated static func dayDate(_ day: String) -> Date? {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.timeZone = TimeZone(identifier: "UTC")

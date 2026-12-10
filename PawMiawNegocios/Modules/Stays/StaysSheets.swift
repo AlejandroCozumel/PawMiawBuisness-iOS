@@ -7,7 +7,6 @@
 //  its editor (care-plan-sheet.tsx, care-plan-editor.tsx).
 //
 
-import PhotosUI
 import SwiftUI
 
 // MARK: - Dates
@@ -41,20 +40,23 @@ struct StaysDatesSheet: View {
                       subtitle: "\(stay.petNames) · \(stay.clientName ?? "")", systemImage: "calendar-range", accent: .aqua,
                       isDirty: changed, form: form, primaryTitle: L("Save the dates"), isWorking: working,
                       primaryIcon: "calendar-range", primaryDisabled: !changed, footerSummary: AnyView(nightsSummary), onPrimary: save) {
-            ModalSection(title: L("When")) {
-                if inHouse {
-                    Text(LF("Arrived %@. The room stays held to the new day, if it is free.", StaysDay.short(stay.checkInDay)))
-                        .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                    DayField(label: L("Leaving on"), day: $checkOutDay, min: today, key: "dates", form: form)
-                } else {
-                    DayField(label: stay.isDaycare ? L("Day") : L("Check-in"), day: $checkInDay,
-                                  min: min(today, stay.checkInDay), key: "dates", form: form)
-                    if !stay.isDaycare {
-                        DayField(label: L("Check-out"), day: $checkOutDay, min: checkInDay)
+            FormFlow {
+                FormBlock(question: .when, title: L("When")) {
+                    if inHouse {
+                        FormNotice(message: LF("Arrived %@. The room stays held to the new day, if it is free.", StaysDay.short(stay.checkInDay)))
+                        DayField(label: L("Leaving on"), day: $checkOutDay, min: today, key: "dates", form: form, icon: "calendar-days")
+                    } else {
+                        DateRangeField(start: $checkInDay, end: $checkOutDay, startLabel: stay.isDaycare ? L("Day") : L("Check-in"), endLabel: L("Check-out"),
+                                       lengthLabel: { StaysWords.units(stay.kind, $0) }, single: stay.isDaycare,
+                                       min: min(today, stay.checkInDay), key: "dates", form: form)
                     }
-                    TimeField(label: L("Arrival time"), value: $checkInTime)
+                    FormGrid {
+                        if !inHouse {
+                            TimeField(label: L("Arrival time"), value: $checkInTime, icon: "log-in")
+                        }
+                        TimeField(label: L("Pickup time"), value: $checkOutTime, icon: "log-out")
+                    }
                 }
-                TimeField(label: L("Pickup time"), value: $checkOutTime)
             }
         }
         .onAppear {
@@ -149,59 +151,46 @@ struct StaysReportCardSheet: View {
                       subtitle: onApp.map { $0 ? L("Goes to the family in their PawMiaw app, with a notification.") : L("The family isn’t on PawMiaw: the report card stays on the stay.") },
                       systemImage: "send", accent: .aqua, isDirty: !message.isEmpty || photo.data != nil, form: form,
                       primaryTitle: onApp == false ? L("Save the report card") : L("Send to the family"), isWorking: working, primaryIcon: "send", onPrimary: send) {
-            // Something went wrong is an incident, not a report card: its own sheet tells the family and the owners properly.
-            Button { recordingIncident = true } label: {
-                HStack(spacing: 12) {
-                    Glyph("shield-alert", size: 20).foregroundStyle(Theme.pink)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L("Something happened? Record an incident")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                        Text(L("A bite, an injury, an escape: with how serious it was and what you did.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous)
-                    .strokeBorder(Theme.mix(Theme.pink, 55, with: Theme.borderSoft), style: StrokeStyle(lineWidth: 2, dash: [6, 4])))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            if pets.count > 1 {
-                ModalSection(title: L("About")) {
-                    FlowLayout(spacing: 8) {
-                        FilterChip(title: L("Everyone"), isSelected: petId == nil) { petId = nil }
-                        ForEach(pets) { pet in
-                            FilterChip(title: pet.petName, isSelected: petId == pet.id) { petId = pet.id }
+            FormFlow {
+                // Something went wrong is an incident, not a report card: its own sheet tells the family and the owners properly.
+                Button { recordingIncident = true } label: {
+                    HStack(spacing: 12) {
+                        Glyph("shield-alert", size: 20).foregroundStyle(Theme.pink)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L("Something happened? Record an incident")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
+                            Text(L("A bite, an injury, an escape: with how serious it was and what you did.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
                         }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous)
+                        .strokeBorder(Theme.mix(Theme.pink, 55, with: Theme.borderSoft), style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [6, 4])))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if pets.count > 1 {
+                    FormBlock(question: .who, title: L("About"), systemImage: "paw-print") {
+                        // "" = every pet of the stay.
+                        FormChoices(options: [OptionCard("", title: L("Everyone"), icon: "users-round", hue: .sky)]
+                                        + pets.map { OptionCard($0.id, title: $0.petName, icon: "paw-print", hue: .sky) },
+                                    selection: Binding(get: { petId ?? "" }, set: { petId = $0.nonEmpty }), minimum: 140)
                     }
                 }
-            }
-            ModalSection(title: L("How was the day?")) {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
-                    ForEach(StaysWords.moods, id: \.value) { option in
-                        let chosen = mood == option.value
-                        Button { mood = chosen ? nil : option.value } label: {
-                            VStack(spacing: 4) {
-                                Text(option.emoji).font(.system(size: 24))
-                                Text(L(option.label)).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft).lineLimit(1).minimumScaleFactor(0.7)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .background(chosen ? AnyShapeStyle(Theme.wash(Theme.lime, 30)) : AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(chosen ? Theme.blue : Theme.borderSoft, lineWidth: 2))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(chosen ? .isSelected : [])
-                    }
+                FormBlock(question: .what, title: L("How was the day?"), systemImage: "smile") {
+                    // One mood or none: the face is the mark, and a second tap clears it.
+                    FormChoices(options: StaysWords.moods.map { OptionCard($0.value, title: L($0.label), icon: nil, hue: .teal, emoji: $0.emoji) },
+                                selection: $mood, allowsClear: true, minimum: 140)
                 }
-            }
-            ModalSection(title: L("A line for the family")) {
-                StaysPlainField(prompt: LF("e.g. %@ played ball all afternoon and ate everything", petName.isEmpty ? L("Luna") : petName),
-                                text: $message, key: "message", form: form, multiline: true)
-            }
-            ModalSection(title: L("Photo")) {
-                PhotoField(label: L("Photo"), hint: L("Owners love seeing their pet mid-stay."), draft: $photo, allowsRemove: false)
+                FormBlock(question: .notes, title: L("A line for the family")) {
+                    PMTextField(L("Report card"), text: $message, key: "message", form: form,
+                                prompt: LF("e.g. %@ played ball all afternoon and ate everything", petName.isEmpty ? L("Luna") : petName),
+                                multiline: true, icon: "message-square-heart")
+                }
+                FormBlock(question: .notes, title: L("Photo"), systemImage: "camera") {
+                    PhotoField(label: L("Photo"), hint: L("Owners love seeing their pet mid-stay."), draft: $photo, allowsRemove: false)
+                }
             }
         }
         .onAppear { if petId == nil { petId = initialPetId ?? (pets.count == 1 ? pets.first?.id : nil) } }
@@ -269,19 +258,22 @@ struct StaysCarePlanSheet: View {
             if !loaded {
                 LoadingState()
             }
-            ForEach(drafts.indices, id: \.self) { index in
-                let draft = drafts[index]
-                let pet = stay.petList.first { $0.id == draft.id }
-                let known = intake?.pets?.first { $0.stayPetId == draft.id }
-                Card(padding: 20, spacing: 16, flat: true) {
-                    Text(pet?.petName ?? "").font(.brandHeading(24)).foregroundStyle(Theme.inkStrong)
-                    StaysAllergies(allergies: known?.allergies ?? [])
-                    VStack(alignment: .leading, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(L("Care plan")).font(.brandHeading(16.8)).foregroundStyle(Theme.inkStrong)
-                            Text(L("Medicines from your records and the owner’s routines are suggested below.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+            FormFlow {
+                ForEach(drafts.indices, id: \.self) { index in
+                    let draft = drafts[index]
+                    let pet = stay.petList.first { $0.id == draft.id }
+                    let known = intake?.pets?.first { $0.stayPetId == draft.id }
+                    Card(padding: 20, spacing: 16, flat: true) {
+                        FormFlow {
+                            Text(pet?.petName ?? "").font(.brandHeading(24)).foregroundStyle(Theme.inkStrong)
+                            if !(known?.allergies ?? []).isEmpty {
+                                FormNotice(tone: .danger, message: L("Allergies") + ": " + (known?.allergies ?? []).joined(separator: ", "))
+                            }
+                            FormBlock(question: .health, title: L("Care plan"), hint: L("Medicines from your records and the owner’s routines are suggested below."),
+                                      systemImage: "clipboard-list") {
+                                StaysCarePlanEditor(items: $drafts[index].items, notes: $drafts[index].notes, suggestions: known?.suggestedCare ?? [])
+                            }
                         }
-                        StaysCarePlanEditor(items: $drafts[index].items, notes: $drafts[index].notes, suggestions: known?.suggestedCare ?? [])
                     }
                 }
             }
@@ -345,10 +337,10 @@ struct StaysCarePlanEditor: View {
                                 Glyph(StaysWords.taskIcon(item.kind), size: 16).foregroundStyle(Theme.blue)
                                     .frame(width: 36, height: 36)
                                     .background(Theme.surface, in: Circle())
-                                    .overlay(Circle().strokeBorder(Theme.borderSoft, lineWidth: 1))
+                                    .overlay(Circle().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                             }
                             .accessibilityLabel(L("Kind"))
-                            TextField(L("What"), text: $item.label).fieldChrome()
+                            PMTextField(L("What"), text: $item.label)
                             IconCircleButton(systemImage: "trash-2", label: L("Remove"), tint: Theme.inkSoft) {
                                 items.removeAll { $0.key == item.key }
                             }
@@ -357,7 +349,7 @@ struct StaysCarePlanEditor: View {
                                   from: "00:00", to: "23:45", allowsEmpty: true)
                     }
                     .padding(8)
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                 }
             }
             FlowLayout(spacing: 8) {
@@ -371,7 +363,7 @@ struct StaysCarePlanEditor: View {
                     }
                 }
             }
-            PMTextField(L("Anything else the team should know"), text: $notes, prompt: L("e.g. Loves tennis balls, eats slowly, pulls on the leash"), multiline: true)
+            PMTextField(L("Anything else the team should know"), text: $notes, prompt: L("e.g. Loves tennis balls, eats slowly, pulls on the leash"), multiline: true, icon: "notebook-pen")
         }
     }
 

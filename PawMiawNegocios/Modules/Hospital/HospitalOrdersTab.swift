@@ -156,68 +156,65 @@ private struct HospOrderSheet: View {
             primaryIcon: "save",
             onPrimary: save
         ) {
-            ModalSection(title: L("What")) {
-                PillPicker(options: HospWords.kinds.map { ($0, HospWords.kind($0)) }, choice: $kind)
-                    .accessibilityLabel(L("Kind"))
-                if let item {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item.name ?? "").font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                            HospHint(text: L("From the Catalog: charged and taken from stock when given"))
+            FormFlow {
+                FormBlock(question: .what, title: L("What")) {
+                    FormChoices(options: HospWords.kinds.map { OptionCard($0, title: HospWords.kind($0), icon: nil, hue: .lavender) }, selection: $kind, minimum: 140)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel(L("Kind"))
+                    if let item {
+                        FormNotice(title: item.name, message: L("From the Catalog: charged and taken from stock when given"), icon: "package") {
+                            IconCircleButton(systemImage: "x", label: L("Remove item")) { self.item = nil }
                         }
-                        Spacer()
-                        IconCircleButton(systemImage: "x", label: L("Remove item")) { self.item = nil }
+                    } else {
+                        HospCatalogSearch(prompt: L("Search the Catalog: medicines, supplies, services"),
+                                          emptyText: L("Nothing in the Catalog by that name. Name the order below: it won’t be charged.")) { entry in
+                            item = HospCatalogRef(id: entry.id, name: entry.name, itemType: entry.itemType, unitAmount: entry.defaultUnitAmount)
+                        }
                     }
-                    .padding(12)
-                    .background(Theme.wash(Theme.aqua, 14), in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
-                } else {
-                    HospCatalogSearch(prompt: L("Search the Catalog: medicines, supplies, services"),
-                                      emptyText: L("Nothing in the Catalog by that name. Name the order below: it won’t be charged.")) { entry in
-                        item = HospCatalogRef(id: entry.id, name: entry.name, itemType: entry.itemType, unitAmount: entry.defaultUnitAmount)
+                    PMTextField(L("Name on the sheet"), text: $label, key: "label", form: form,
+                                prompt: item?.name ?? L("e.g. Maropitant, Lactated Ringer’s, Walk and check the wound"), required: item == nil, icon: "clipboard-list")
+                }
+                FormBlock(question: .health, title: L("How much and how")) {
+                    FormGrid {
+                        PMTextField(L("Dose"), text: $dose, key: "dose", form: form, keyboard: .decimalPad, required: kind == "medication", number: .plain, icon: "pill")
+                        PMTextField(L("Unit"), text: $unit, key: "unit", form: form, prompt: "mg, ml, tab", required: kind == "medication", icon: "ruler")
+                        MenuField(label: L("Route"), options: [("", "—")] + HospWords.routes.map { ($0, HospWords.route($0)) }, selection: $route, icon: "route")
+                        PMTextField(L("Rate (ml/h)"), text: $rate, key: "rate", form: form, prompt: kind == "fluid" ? "40" : nil, keyboard: .decimalPad, required: kind == "fluid", icon: "droplets")
                     }
                 }
-                PMTextField(L("Name on the sheet"), text: $label, key: "label", form: form,
-                            prompt: item?.name ?? L("e.g. Maropitant, Lactated Ringer’s, Walk and check the wound"), required: item == nil)
-            }
-            ModalSection(title: L("How much and how")) {
-                HStack(alignment: .top, spacing: 12) {
-                    PMTextField(L("Dose"), text: $dose, key: "dose", form: form, keyboard: .decimalPad, required: kind == "medication", number: .plain)
-                    PMTextField(L("Unit"), text: $unit, key: "unit", form: form, prompt: "mg, ml, tab", required: kind == "medication")
+                FormBlock(question: .when, title: L("When"), required: true) {
+                    FormChoices(options: HospWords.schedules.map { OptionCard($0, title: HospWords.schedule($0), icon: nil, hue: .butter) }, selection: $scheduleKind, minimum: 140)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel(L("Schedule"))
+                    switch scheduleKind {
+                    case "times":
+                        let parsed = HospFmt.parseTimesOfDay(times)
+                        PMTextField(LF("Times of day (%@)", detail.zone.identifier), text: $times, key: "times", form: form, prompt: "08:00, 14:00, 20:00",
+                                    hint: parsed.flatMap { $0.isEmpty ? nil : $0.map { HospFmt.timeOfDay($0) }.joined(separator: " · ") } ?? L("24-hour times or with a.m. / p.m., separated by commas."),
+                                    keyboard: .numbersAndPunctuation, required: true, icon: "clock-3")
+                    case "every":
+                        PMTextField(L("Every (hours)"), text: $everyHours, key: "every", form: form, hint: L("hours, from the start"), keyboard: .numberPad, icon: "repeat-2")
+                    case "once":
+                        DateTimeField(label: L("At"), date: $onceAt, zone: detail.zone, required: true, icon: "clock-3")
+                    default:
+                        HospHint(text: L("No set times: it is given with “Give now” when needed."))
+                    }
+                    DateTimeField(label: L("Starts"), date: $startsAt, zone: detail.zone, required: true, icon: "calendar-clock")
+                    OptionalDateField(label: L("Ends (optional)"), date: $endsAt, placeholder: L("No end date"), zone: detail.zone, min: startsAt, components: [.date, .hourAndMinute],
+                                      defaultDate: startsAt.addingTimeInterval(86_400), key: "ends", form: form, icon: "calendar-clock")
                 }
-                HStack(alignment: .top, spacing: 12) {
-                    MenuField(label: L("Route"), options: [("", "—")] + HospWords.routes.map { ($0, HospWords.route($0)) }, selection: $route)
-                    PMTextField(L("Rate (ml/h)"), text: $rate, key: "rate", form: form, prompt: kind == "fluid" ? "40" : nil, keyboard: .decimalPad, required: kind == "fluid")
+                if item != nil {
+                    FormGrid {
+                        ToggleRow(title: L("Charge each dose"), subtitle: L("A line on the running bill for every dose given."), isOn: $chargeable, icon: "receipt")
+                        if chargeable {
+                            PMTextField(L("Quantity per dose"), text: $chargeQuantity, key: "quantity", form: form, keyboard: .numberPad, icon: "package")
+                        }
+                    }
                 }
-            }
-            ModalSection(title: L("When"), required: true) {
-                PillPicker(options: HospWords.schedules.map { ($0, HospWords.schedule($0)) }, choice: $scheduleKind)
-                    .accessibilityLabel(L("Schedule"))
-                switch scheduleKind {
-                case "times":
-                    let parsed = HospFmt.parseTimesOfDay(times)
-                    PMTextField(LF("Times of day (%@)", detail.zone.identifier), text: $times, key: "times", form: form, prompt: "08:00, 14:00, 20:00",
-                                hint: parsed.flatMap { $0.isEmpty ? nil : $0.map { HospFmt.timeOfDay($0) }.joined(separator: " · ") } ?? L("24-hour times or with a.m. / p.m., separated by commas."),
-                                keyboard: .numbersAndPunctuation, required: true)
-                case "every":
-                    PMTextField(L("Every (hours)"), text: $everyHours, key: "every", form: form, hint: L("hours, from the start"), keyboard: .numberPad)
-                case "once":
-                    DateTimeField(label: L("At"), date: $onceAt, zone: detail.zone, required: true)
-                default:
-                    HospHint(text: L("No set times: it is given with “Give now” when needed."))
+                PMTextField(L("Instructions"), text: $instructions, prompt: L("e.g. Give slowly over 2 minutes; hold if vomiting"), multiline: true, icon: "notebook-pen")
+                if order != nil {
+                    PMTextField(L("Why it changes"), text: $reason, prompt: L("e.g. Dose adjusted to the new weight"), icon: "pencil-line")
                 }
-                DateTimeField(label: L("Starts"), date: $startsAt, zone: detail.zone, required: true)
-                OptionalDateField(label: L("Ends (optional)"), date: $endsAt, placeholder: L("No end date"), zone: detail.zone, min: startsAt, components: [.date, .hourAndMinute], defaultDate: startsAt.addingTimeInterval(86_400))
-                if let message = form.error("ends") { Text(message).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral).id("ends") }
-            }
-            if item != nil {
-                ToggleRow(title: L("Charge each dose"), subtitle: L("A line on the running bill for every dose given."), isOn: $chargeable)
-                if chargeable {
-                    PMTextField(L("Quantity per dose"), text: $chargeQuantity, key: "quantity", form: form, keyboard: .numberPad)
-                }
-            }
-            PMTextField(L("Instructions"), text: $instructions, prompt: L("e.g. Give slowly over 2 minutes; hold if vomiting"), multiline: true)
-            if order != nil {
-                PMTextField(L("Why it changes"), text: $reason, prompt: L("e.g. Dose adjusted to the new weight"))
             }
         }
         .onAppear(perform: fill)
@@ -383,7 +380,7 @@ private struct HospOrderHistorySheet: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                     }
                 }
             } else if let error {
@@ -392,8 +389,10 @@ private struct HospOrderHistorySheet: View {
                 LoadingState()
             }
             StitchedDivider()
-            FactRow(label: L("Written by"), value: order.createdByName ?? "—")
-            FactRow(label: L("Last changed by"), value: order.updatedByName ?? "—")
+            FormFacts([
+                FormFact(L("Written by"), value: order.createdByName ?? "—", icon: "pen-line", hue: .sky),
+                FormFact(L("Last changed by"), value: order.updatedByName ?? "—", icon: "pencil-line", hue: .sky),
+            ])
         }
         .task { await load() }
     }

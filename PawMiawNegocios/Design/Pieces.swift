@@ -41,7 +41,7 @@ struct ContextPills<Extra: View>: View {
         .padding(.horizontal, 12)
         .frame(minHeight: 32)
         .background(Theme.surfaceMuted, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 }
 
@@ -112,7 +112,7 @@ struct AttachmentTile<Thumbnail: View>: View {
                     }
                     .background(Theme.surfaceMuted)
                     .clipShape(shape)
-                    .overlay(shape.strokeBorder(Theme.borderSoft, lineWidth: 1))
+                    .overlay(shape.strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(LF("Open %@", fileName))
@@ -159,22 +159,18 @@ struct SettingsCard<Content: View, Footer: View>: View {
                 Spacer(minLength: 0)
             }
             .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.wash(tone, 16))
+            .sectionBand(tone)
             .overlay(alignment: .bottom) { StitchedDivider(lineWidth: 1) }
             content()
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
             footer()
         }
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
-        .cardShadow()
+        .cardSurface()
     }
 }
 
-/// One rule of a settings card (web `Rule`): a box washed in its tone (8%, a 1.5 pt edge at
+/// One rule of a settings card (web `Rule`): a box washed in its tone (8%, an outline at
 /// 55%), a 28 disc and a Fredoka 18 title, the line that explains it, then its control.
 struct SettingsRule<Content: View>: View {
     let icon: String
@@ -198,7 +194,7 @@ struct SettingsRule<Content: View>: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.wash(tone, 8), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(tone, 55, with: Theme.borderSoft), lineWidth: 1.5))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(tone, 55, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
     }
 }
 
@@ -240,7 +236,8 @@ struct SaveBar: View {
         .overlay {
             if floating {
                 RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                    .strokeBorder(dirty ? AnyShapeStyle(Theme.mix(Theme.mango, 55, with: Theme.borderSoft)) : AnyShapeStyle(Theme.borderSoft), lineWidth: 1)
+                    .strokeBorder(dirty ? AnyShapeStyle(Theme.mix(Theme.mango, 55, with: Theme.borderSoft)) : AnyShapeStyle(Theme.borderSoft),
+                                  lineWidth: Theme.borderWidth)
             }
         }
         .overlay(alignment: .top) { if !floating { RowDivider() } }

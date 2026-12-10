@@ -30,7 +30,7 @@ enum CashCSV {
     }
 
     static func make(header: [String], rows: [[String?]]) -> String {
-        ([header.map { cell($0) }] + rows.map { $0.map(cell) }).map { $0.joined(separator: ",") }.joined(separator: "\r\n")
+        ([header.map { cell($0) }] + rows.map { $0.map { cell($0) } }).map { $0.joined(separator: ",") }.joined(separator: "\r\n")
     }
 
     /// "pagos_2026-11-01_2026-11-30.csv": the slug of what it is and the days it covers.

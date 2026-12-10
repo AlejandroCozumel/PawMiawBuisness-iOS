@@ -124,7 +124,9 @@ EXTRA = ['octagon-x', 'panel-left', 'circle-check', 'rows-3', 'calendar-clock', 
          'boxes', 'coins', 'bell-ring', 'mail-plus', 'shield-check', 'door-open', 'map-pin', 'receipt', 'user-round', 'rat', 'turtle',
          'rabbit', 'dog', 'cat', 'bird', 'fish', 'paw-print', 'notebook-pen', 'zap', 'calendar-plus', 'badge-check', 'link-2', 'banknote',
          'ellipsis', 'circle-dot', 'x', 'languages', 'chevrons-up-down', 'layers', 'external-link', 'log-out', 'arrow-left-right',
-         'users-round', 'clock-3', 'message-circle-question-mark', 'eye-off', 'eye', 'list', 'calendar-days', 'sun', 'moon', 'triangle-alert']
+         'users-round', 'clock-3', 'message-circle-question-mark', 'eye-off', 'eye', 'list', 'calendar-days', 'sun', 'moon', 'triangle-alert',
+         # Form-kit marks the sheets use (2026-12-02).
+         'hash', 'align-left', 'barcode', 'timer', 'ruler', 'smile', 'fence', 'blocks', 'file-signature', 'brush', 'truck', 'scan-search']
 wanted = {f for f in (file_for(c) for c in used) if f} | {canonical(n) for n in EXTRA if canonical(n)}
 missing_map = {}
 for sf, lucide in list(SF.items()):
@@ -145,11 +147,17 @@ def svg(name):
     return ('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" '
             'stroke="#000000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + ''.join(parts) + '</svg>\n')
 
+def asset(name):
+    """The image set's name. Xcode drops a trailing "Image" from an asset's generated symbol, so
+    "lucide-file-image" would be `lucideFile`, the symbol of "lucide-file": such names get "-icon".
+    Glyph.swift reads it through GlyphNames.asset."""
+    return f'lucide-{name}-icon' if name.endswith('-image') else f'lucide-{name}'
+
 shutil.rmtree(ASSETS, ignore_errors=True)
 os.makedirs(ASSETS)
 json.dump({'info': {'author': 'xcode', 'version': 1}}, open(os.path.join(ASSETS, 'Contents.json'), 'w'), indent=2)
 for name in sorted(wanted):
-    folder = os.path.join(ASSETS, f'lucide-{name}.imageset')
+    folder = os.path.join(ASSETS, f'{asset(name)}.imageset')
     os.makedirs(folder)
     open(os.path.join(folder, f'{name}.svg'), 'w').write(svg(name))
     json.dump({'images': [{'filename': f'{name}.svg', 'idiom': 'universal'}], 'info': {'author': 'xcode', 'version': 1},
@@ -174,6 +182,10 @@ lines = ['//', '//  GlyphNames.swift', '//  PawMiawNegocios', '//', '//  Generat
 lines += [f'        "{k}": "{v}",' for k, v in sorted(mapped.items())]
 lines += ['    ]', '', '    /// Older Lucide names → the icon in the catalog.', '    static let aliases: [String: String] = [']
 lines += [f'        "{k}": "{v}",' for k, v in sorted(alias_map.items())]
-lines += ['    ]', '}', '']
+lines += ['    ]', '',
+          '    /// The image set of a Lucide icon: "lucide-<name>", with "-icon" after a name ending in "-image"',
+          '    /// (Xcode drops a trailing "Image" from the generated symbol, so it would clash: "file-image" and "file").',
+          '    nonisolated static func asset(_ name: String) -> String { name.hasSuffix("-image") ? "lucide-\\(name)-icon" : "lucide-\\(name)" }',
+          '}', '']
 open(SWIFT, 'w').write('\n'.join(lines))
 print(f'{len(wanted)} icons, {len(mapped)} SF names mapped; map targets not in lucide: {missing_map}')

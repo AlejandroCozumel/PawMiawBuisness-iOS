@@ -32,14 +32,18 @@ private struct CashPlanInfo {
 
     static func of(_ plan: String?) -> CashPlanInfo? {
         switch plan {
+        case "free":
+            // No price and no end date: one person, one location, 1 GB of files (the server's limits).
+            CashPlanInfo(plan: "free", name: L("Free@plan"), badge: L("No charges"), seats: 1, locations: 1, monthly: 0, annual: 0, summary: L("1 user · 1 location · 1 GB"),
+                         highlights: [], accent: Hue.mint.color)
         case "basic":
-            CashPlanInfo(plan: "basic", name: L("Starter"), badge: L("Solo care"), seats: 1, locations: 1, monthly: 19, annual: 190, summary: L("1 location · 1 user"),
-                         highlights: [L("One person, one location"), L("The whole workspace, no team to set up"), L("Move up to Business when your team grows")], accent: Theme.butter)
+            CashPlanInfo(plan: "basic", name: L("Starter"), badge: L("Small team"), seats: 3, locations: 1, monthly: 19, annual: 190, summary: L("1 location · 3 users"),
+                         highlights: [L("Up to 3 people, one location"), L("The whole workspace for a small team"), L("Move up to Business when your team grows")], accent: Theme.butter)
         case "pro":
-            CashPlanInfo(plan: "pro", name: L("Business"), badge: L("Care team"), seats: 10, locations: 1, monthly: 99, annual: 990, summary: L("1 location · 10 users · extra locations"),
-                         highlights: [L("Roles and permissions for each person"), L("Extra locations, up to 3 in total"), L("Extra users in packs of 5")], accent: Hue.sky.color)
+            CashPlanInfo(plan: "pro", name: L("Business"), badge: L("Care team"), seats: 10, locations: 2, monthly: 99, annual: 990, summary: L("2 locations · 10 users · extra locations"),
+                         highlights: [L("Roles and permissions for each person"), L("Extra locations, up to 4 in total"), L("Extra users in packs of 5")], accent: Hue.sky.color)
         case "enterprise":
-            CashPlanInfo(plan: "enterprise", name: L("Clinic"), badge: L("Veterinary"), seats: 30, locations: 3, monthly: 249, annual: 2490, summary: L("3 locations · 30 users"),
+            CashPlanInfo(plan: "enterprise", name: L("Clinic"), badge: L("Veterinary"), seats: 30, locations: 4, monthly: 249, annual: 2490, summary: L("4 locations · 30 users"),
                          highlights: [L("Chart, hospital and prescriptions across branches"), L("Extra locations, up to 10 in total"), L("Extra users in packs of 10")], accent: Theme.lavender)
         default: nil
         }
@@ -65,6 +69,8 @@ struct BillingScreen: View {
     private var canView: Bool { (current?.canManagePlan ?? false) || workspace.moneyLevel >= .finances }
     private var canManage: Bool { current?.canManagePlan ?? workspace.can(.billingManage) }
     private var onStripe: Bool { current?.billingProvider == "stripe" }
+    /// The Free plan: open, no end date, nothing to pay.
+    private var onFree: Bool { current?.plan == "free" || current?.billingStatus == "free" }
     private var store: Bool { current?.billingProvider == "apple_iap" || current?.billingProvider == "google_play" }
     /// Our team set the plan up by hand: no card behind it.
     private var byHand: Bool { onStripe && billing != nil && billing?.available == false }
@@ -164,7 +170,7 @@ struct BillingScreen: View {
             stats: [
                 ModuleStat("plan", label: L("Plan"), value: plan?.name ?? L("None yet"), hint: plan?.badge ?? L("Choose one to start"), icon: "badge-check", accent: plan?.accent ?? Theme.blue),
                 ModuleStat("status", label: L("Status"), value: status.label, hint: trialHint(w) ?? status.short, icon: paymentProblem ? "triangle-alert" : "sparkles", accent: status.state.color, attention: paymentProblem),
-                ModuleStat("next", label: next.label, value: next.date.map { shortDate($0) } ?? "—", hint: nextHint, icon: "calendar-clock", accent: Theme.mango),
+                ModuleStat("next", label: next.label, value: next.date.map { shortDate($0) } ?? (onFree ? L("No charges") : "—"), hint: nextHint, icon: "calendar-clock", accent: Theme.mango),
                 ModuleStat("seats", label: L("Users"), value: seatsUsed.flatMap { used in limit.map { "\(used) / \($0)" } } ?? limit.map(String.init) ?? "—",
                            hint: seatsUsed != nil ? (full ? L("All taken") : L("In use, invitations included")) : L("One per person on the team"),
                            icon: "users-round", accent: Theme.lavender, attention: full && (limit ?? 0) > 1),
@@ -196,7 +202,10 @@ struct BillingScreen: View {
                     }
                 }
                 .padding(.top, 4)
-                if let plan {
+                if plan?.plan == "free" {
+                    Text(L("1 user · 1 location · 1 GB")).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
+                        .padding(.top, 8)
+                } else if let plan {
                     let price = cycle == "annual" ? LF("%@ a year", listPrice(plan.annual))
                         : cycle == "monthly" ? LF("%@ a month", listPrice(plan.monthly))
                         : LF("%@ a month", listPrice(plan.monthly)) + " · " + LF("or %@ a year", listPrice(plan.annual))
@@ -237,14 +246,19 @@ struct BillingScreen: View {
             if let plan {
                 RowDivider()
                 VStack(alignment: .leading, spacing: 16) {
-                    checklist(L("Built for"), plan.highlights, bold: true)
+                    if !plan.highlights.isEmpty { checklist(L("Built for"), plan.highlights, bold: true) }
                     checklist(L("Included with every plan"), CashPlanInfo.everyPlan, bold: false)
                 }
                 .padding(16)
             }
             RowDivider()
             HStack {
-                PMButton(canManage && onStripe ? L("Change plan") : L("Compare plans"), systemImage: "repeat", variant: .outline, size: .compact) { openWeb() }
+                if onFree && canManage {
+                    // Free: the plans, on the web's Subscription page (as every plan action here).
+                    PMButton(L("Choose a plan"), systemImage: "sparkles", variant: .primary, size: .compact) { openWeb() }
+                } else {
+                    PMButton(canManage && onStripe ? L("Change plan") : L("Compare plans"), systemImage: "repeat", variant: .outline, size: .compact) { openWeb() }
+                }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 16)
@@ -316,7 +330,7 @@ struct BillingScreen: View {
             }
             RowDivider()
             detailRow("calendar-clock", Theme.mango, next.label) {
-                (Text(next.date.map { longDate($0) } ?? "—").font(Theme.text(16, weight: .bold))
+                (Text(next.date.map { longDate($0) } ?? (onFree ? L("No charges") : "—")).font(Theme.text(16, weight: .bold))
                     + Text(next.date.map { " · \(relativeDays($0))" } ?? "").font(Theme.text(16, weight: .medium)).foregroundColor(Theme.inkSoft))
                     .foregroundStyle(Theme.inkStrong)
                 if let charge = billing?.nextCharge {
@@ -324,7 +338,8 @@ struct BillingScreen: View {
                 }
                 rowDetail(next.detail)
             }
-            if let provider = w.billingProvider {
+            // The Free plan is PawMiaw's own (`pawmiaw`): nothing is billed, so no row says through whom.
+            if let provider = w.billingProvider, provider != "pawmiaw" {
                 RowDivider()
                 detailRow(store ? "smartphone" : "circle-dollar-sign", Theme.aqua, byHand ? L("Set up by") : L("Billed through")) {
                     rowValue(byHand ? L("The PawMiaw team") : provider == "stripe" ? "Stripe" : provider == "apple_iap" ? "App Store" : "Google Play")
@@ -572,6 +587,7 @@ struct BillingScreen: View {
 
     private func statusMeta(_ status: String?) -> CashPlanStatus {
         switch status {
+        case "free": CashPlanStatus(label: L("Free@plan"), state: .done, short: L("No charges"), meaning: L("Everything is open, with no end date. Nothing is charged."))
         case "trialing": CashPlanStatus(label: L("Free trial"), state: .upcoming, short: L("Nothing charged yet"), meaning: L("Everything is open. Nothing has been charged yet."))
         case "active": CashPlanStatus(label: L("Active"), state: .done, short: L("Renews on its own"), meaning: L("Everything is open and the plan renews on its own."))
         case "grace_period": CashPlanStatus(label: L("Payment issue"), state: .waiting, short: L("The card needs updating"), meaning: L("The last charge failed. The workspace stays open while it is retried."))
@@ -587,6 +603,7 @@ struct BillingScreen: View {
         case "trialing":
             byHand ? (L("Free days end"), w.trialEndsAt ?? w.currentPeriodEndsAt, L("Nothing is charged. After this day the workspace closes until a plan is chosen; nothing is deleted."))
                 : (L("First charge"), w.trialEndsAt ?? w.currentPeriodEndsAt, store ? L("When the free days end, the store charges the plan.") : L("When the free days end, Stripe charges the card you added."))
+        case "free": (L("Next charge"), nil, L("The Free plan has no end date and nothing to pay."))
         case "active": (L("Renews"), w.currentPeriodEndsAt, L("The plan renews and is charged on this day."))
         case "grace_period", "past_due": (L("Payment due"), w.currentPeriodEndsAt, L("Update the card so the next retry goes through."))
         case "canceled": (L("Access ends"), w.currentPeriodEndsAt, L("No more charges. The team can use the workspace until this day."))
@@ -667,6 +684,10 @@ struct BillingScreen: View {
             }
         case "trial":
             let endsAt = until.map { DateText.iso($0) } ?? w.trialEndsAt ?? w.currentPeriodEndsAt
+            // A trial with no card on file: what happens when it ends (WorkspaceAccess.noCardTrialWords).
+            if w.billingHasPaymentMethod == false, !byHand, !store, let end = until ?? DateText.parse(endsAt) {
+                return (.info, endsAt.map { LF("Free trial until %@", longDate($0)) } ?? L("Free trial"), WorkspaceAccess.noCardTrialWords(end), canManage ? L("Choose a plan") : nil, false)
+            }
             return (.info, endsAt.map { LF("Free trial until %@", longDate($0)) } ?? L("Free trial"),
                     byHand ? L("Nothing has been charged, and there is no card on file: our team set this plan up for you.") : store ? L("Nothing has been charged yet. When the trial ends the store charges the plan.") : L("Nothing has been charged yet."), nil, false)
         case "payment_retrying":

@@ -380,7 +380,7 @@ struct HomeWelcomeScreen: View {
                         } else {
                             Glyph("clock", size: 14).foregroundStyle(Theme.inkSoft)
                                 .frame(width: 28, height: 28)
-                                .overlay(Circle().strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 2, dash: [4, 3])))
+                                .overlay(Circle().strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [4, 3])))
                         }
                         Text(entry.id == "profile" && entry.done == true ? savedProfile : HomeWelcomeText.stepPromise(entry.id)).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
                         Spacer(minLength: 0)
@@ -389,7 +389,7 @@ struct HomeWelcomeScreen: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                 }
             }
             .frame(maxWidth: 460)
@@ -494,7 +494,7 @@ struct HomeBusinessMark: View {
         }
         .frame(width: size, height: size)
         .clipShape(shape)
-        .overlay(shape.strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(shape.strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
         .cardShadow()
     }
 }
@@ -515,7 +515,7 @@ private struct HomeWelcomeProgress: View {
                     ZStack {
                         Circle().fill(current || done ? Theme.blueFixed : (entry.skipped == true ? Color.clear : Theme.surfaceMuted))
                         if entry.skipped == true && !done && !current {
-                            Circle().strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
+                            Circle().strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [4, 3]))
                         }
                         if done {
                             Glyph("check", size: 16).foregroundStyle(.white)
@@ -640,7 +640,7 @@ private struct HomeWelcomeProfileStep: View {
                         PMTextField(L("Title"), text: $title, prompt: HomeWelcomeText.titlePrompt(state.welcome?.role, categories, state.welcome?.country), hint: L("Optional. Printed under your name."), optional: true)
                     }
                     HomeWelcomeBlock(systemImage: "phone.fill", title: L("Phone"), hint: L("So the team can reach you. It is your account’s number.")) {
-                        PMTextField(L("Mobile phone"), text: $phone, key: "phone", form: form, keyboard: .phonePad, optional: true)
+                        PhoneField(L("Mobile phone"), phone: $phone, key: "phone", form: form, optional: true)
                     }
                     // How it prints: the line under a signature.
                     VStack(alignment: .leading, spacing: 4) {
@@ -652,7 +652,7 @@ private struct HomeWelcomeProfileStep: View {
                     }
                     .padding(16)
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).stroke(Theme.borderSoft, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).stroke(Theme.borderSoft, lineWidth: Theme.borderWidth))
                     .accessibilityLabel(L("How your name prints"))
                 }
             }
@@ -763,7 +763,7 @@ private struct HomeWelcomePreferencesStep: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).stroke(Theme.borderSoft, style: StrokeStyle(lineWidth: 1.5, dash: [5])))
+            .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).stroke(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5])))
         }
         .task {
             guard !started else { return }

@@ -167,6 +167,8 @@
 "Receive a delivery to start counting a product’s stock." = "Registra una entrega para empezar a llevar el inventario de un producto.";
 "Once someone receives a delivery, the product’s stock is listed here." = "Cuando alguien reciba una entrega, el inventario del producto aparecerá aquí.";
 "No product matches “%@”." = "Ningún producto coincide con “%@”.";
+"No medicines match these filters." = "Ningún medicamento coincide con estos filtros.";
+"Clear filters" = "Quitar filtros";
 "Search by its name, its SKU or its barcode." = "Busca por su nombre, su SKU o su código de barras.";
 "Show all" = "Ver todo";
 "1 product" = "1 producto";
@@ -962,3 +964,5 @@
 "That refill request wasn’t found." = "No se encontró esa solicitud de resurtido.";
 "This visit’s bill is closed — dispense it at the desk." = "La cuenta de esta visita ya se cerró: surte la receta en recepción.";
 "This prescription wasn’t written at a visit." = "Esta receta no se hizo en una visita.";
+
+"Prescription details" = "Detalles de la receta";

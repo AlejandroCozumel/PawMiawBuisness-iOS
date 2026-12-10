@@ -31,6 +31,8 @@ enum Toast {
     static func error(_ text: String) { ToastCenter.shared.show(text, isError: true) }
     /// The failed action's sentence (the server's, when it refused).
     static func error(_ error: Error, fallback: String = L("Something went wrong. Try again.")) {
+        // The plan sheet already says it (PlanLimit: a full storage opens it on its own).
+        if PlanLimit.opensOnItsOwn(error) { return }
         ToastCenter.shared.show(errorText(error, fallback: fallback), isError: true)
     }
 }
@@ -60,7 +62,7 @@ private struct ToastOverlay: View {
                 .padding(.vertical, 14)
                 .frame(maxWidth: 420)
                 .background(Theme.wash(tone, 14), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(tone.opacity(0.45), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(tone.opacity(0.45), lineWidth: Theme.borderWidth))
                 .shadow(color: Theme.navy.opacity(0.14), radius: 24, y: 12)
                 .padding(.horizontal, 20)
                 .transition(.move(edge: .top).combined(with: .opacity))

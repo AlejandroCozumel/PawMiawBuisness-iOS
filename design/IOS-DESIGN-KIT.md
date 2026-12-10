@@ -1,42 +1,49 @@
-# PawMiaw Business iOS — the design kit (match the web)
+# PawMiaw Business iOS design kit
 
-Every business screen and sheet must look like its web page (`/Users/usuario1/code/pawmiaw-web`, `src/routes/provider*.tsx`).
-The exact web values are in `design/WEB-DESIGN-SPEC.md`. This file says which shared iOS piece draws each web piece.
-**A screen never draws its own card, chip, button, header, tab, icon or empty state: it uses these.** One shared component per
-control, one look: the same control in two places is one piece in `Design/`, never a per-module variant. If something is missing,
-add it (or a case of an existing piece) to `Design/`, matching the web, and list it here. A module keeps only its *data* (a
-function that maps its model onto a kit piece, e.g. `stockStateChip(row)`, `teamRoleChip(role)`, `recordsTypeChip(kind)`).
+The redesigned Home sets the visual direction for Business on iPhone and iPad. The shell, blue hero, card surfaces,
+section bands and capsule filters live in `Design/`. Screens supply localized labels, data, actions and semantic colors.
+Use the shared controls for new screens and give an existing control a new case when the same interaction needs another
+appearance. The web spec remains the reference for corresponding business workflows and state meanings.
 
 ## The frame
 - Phone: the shell draws the web's top bar (sidebar button, wordmark, bell) and the slide-in sidebar. **There is no tab bar.**
   A section's root screen has its system navigation bar hidden: **no `.toolbar` items on a root screen** (they would not show).
   Move every root toolbar action into the page's `ModuleHeader` actions (or a card's header).
-- A screen pushed from another (a visit, a client, a record…): `.providerPage(title)` (inline system bar with the back button)
-  and its own `ModuleHeader` (with `media:` for a pet/person photo) as the first thing on the page. Toolbar items are fine there.
-- Page body: `PageScroll { … }` (canvas `#f5f7fb`, 16 gutter, 20 between sections). Never a `List`/`Form` with system styling
-  for a page: the web draws cards on the canvas.
+- Use `Theme.borderWidth` for visible iOS outlines. It sets a 2 pt stroke on cards, controls, fields and focus rings.
+- The phone drawer opens only from the menu button (no left-edge swipe, keeping the navigation stack’s back gesture unobstructed).
+  Swipe left on the drawer or tap the backdrop to close it.
+- A screen pushed from another (a visit, a client, a record…): `.providerPage(title)` shows the back button with the centered
+  `Wordmark` on iPhone (and `<` alone on iPad, with no duplicate inline text title) above the page's own `ModuleHeader`.
+- Use `PageScroll { … }` for the page body. It supplies the warm neutral canvas (`#fafaf8` in light appearance), a 16 pt gutter,
+  20 pt between sections by default and a readable content width on iPad.
 
 ## The page header (every page)
 `ModuleHeader(icon:title:subtitle:accent:media:titleAccessory:stats:actionsOnRow:storageKey:) { actions } footer: { … }`
-- `icon`/`accent`: the web page's `ProviderModuleHeader` props. For sections use `ProviderSection.x.headerIcon` / `.headerAccent`.
-- Folding (web rule of 2026-11-04): an iPhone starts **folded**, an iPad open. Once someone folds or opens a page's header the
-  choice is remembered for that page and wins (`storageKey`, stored as a Bool; never set = the default). Read while drawing, so a
-  phone never flashes open; only a tap animates. **Every page passes a stable `storageKey`** (its page: "clients", "stay"…).
-- `titleAccessory: AnyView`: badges beside the title (a client's status and link badge, a record's Draft/Signed, a pet's
-  Archived). Wraps under the title on a phone. Never put status pills among the actions.
+- Every module hero uses a 45% PAW Blue wash, an outline in full PAW Blue, adaptive heading ink, and a faint paw.
+  For the module icon use `ProviderSection.x.headerAccent` and `.headerIcon`. The chat toolbar shares the hero surface.
+- With a summary, iPhone starts folded and iPad starts open. Pass a stable `storageKey` to remember the user's choice per page.
+  A title-only header has no fold control. Status badges stay visible in both modes.
+- Use `titleAccessory: AnyView` for badges such as a client's link status or a record's Draft/Signed state. They wrap below the title
+  on a phone. Use `media:` for a patient or client photo.
 - `stats`: `[ModuleStat("key", label:, value:, hint:, icon:, accent:, attention:, active:, muted:, action:)]` — the web's `stats`
   array one to one (labels, hints, icons, accents, attention, active, onClick).
-- Actions: `PMButton`s (they become 36 pt inside the header). Same order and variants as the web.
-- Reference: `Modules/Schedule/ScheduleScreen.swift` (`header`, `headerStats`) — the screen the owner approved.
+- Use `PMButton` for hero actions. The primary button uses MIAW Yellow with navy text. Outline buttons use a light surface.
+  Actions wrap when the available width is too narrow for one row. Content passed through `footer` sits on the card's neutral surface.
+- See the Today header in `Modules/Home/HomeBoard.swift` for a date picker, stat filters and quick actions.
 
 ## Cards
-- `SectionCard(title, subtitle:, icon:, accent:) { trailing } content: { … }` — the standard card with a header row and a hairline;
-  content runs edge to edge (draw rows with `RowDivider()` between them and 16 side padding).
-- `Card(padding:tint:spacing:flat:)` — a plain card (radius 28, 1 pt border, the card shadow); `tint` = an attention card;
-  `flat: true` = no shadow (a card inside a card, a list of signed rounds).
+- The module hero, standalone `WeekCard` calendars, agenda grids and main cards share a 2 pt outline and a short, soft shadow.
+  Blue is the default outline color. Semantic warning outlines use the same width. Use `.cardSurface()` for specialized content.
+- `SectionCard(title, subtitle:, icon:, accent:) { trailing } content: { … }` uses a tinted section band inside the outer frame.
+  Draw bands edge to edge and let the card clip its outer corners. Divide rows with `RowDivider()`.
+- In a detail view, put contact details, times, and other standalone information in titled `SectionCard` sections.
+  Use `DetailContact(name:phone:route:)` for the person and phone, with a client route only when access permits it.
+  Use the card’s left inset for content below an avatar or icon. Empty-state copy belongs in the body beneath the section band.
+- `Card(padding:tint:spacing:flat:)` uses the common rounded surface. Reserve `tint` for semantic states such as warnings.
+  Use `flat: true` for nested cards.
 - Lists (`Design/Lists.swift`): `ListCard(style: .card | .panel | .box) { rows }` or `.listCard(style)` on a stack — rows run
-  edge to edge (`.card` = the standard card; `.panel` = web `ListPanel`, 2 pt edge, no shadow; `.box` = a 16-corner 2 pt box of rows
-  in a sheet). `CardToolbar(spacing:) { … }` (a card's 16/12 strip over a hairline), `ListFooter(count:detail:) { trailing }`
+  edge to edge. `.card` and `.panel` use the main card frame. `.box` provides a smaller flat frame in a sheet.
+  `CardToolbar(spacing:) { … }` (a card's 16/12 strip over a hairline), `ListFooter(count:detail:) { trailing }`
   ("12 ventas · $4,300"), `ListCount(shown:total:one:many:)` ("Mostrando 25 de 81", words already localized), `LoadMoreRow(hasMore:busy:load:)`
   (the next 20 when the last row shows), `DayBand(title:lead:highlighted:trailing:style:)` (`.agenda` "Hoy · 4 de nov",
   `.records`, `.bills` with its count, `.caps` uppercase), `RowList(items:) { row }` (rows between hairlines).
@@ -45,11 +52,13 @@ function that maps its model onto a kit piece, e.g. `stockStateChip(row)`, `team
   on mango with Descartar / Guardar (`size: .small` buttons); `floating` = its own card (Hospital's settings).
 - `NeedsCard(title:icon:count:hint:tone:attention:more:seeAll:) { NeedsRow(title:hint:first:) { trailing } … }` — Home's "Te necesita" blocks.
 - `LinkLine(title:icon:hint:attention:)` — a one-line card that opens a page.
-- `BoardStrip(title:count:dot:linkTitle:link:folded:)` — a board's section band ("ESTANCIAS 2 · Abrir estancias ›").
+- Use `BoardSectionCard(title:count:tone:linkTitle:link:accessory:folded:)` for operational groups such as Home’s Grooming,
+  Stays arrivals and departures, hospital wards, and grooming stages. Its tinted band carries the count and available actions.
+  The group retains its own rows and empty state. Supply a binding when the group can be collapsed.
 - `EdgeRow(edge:time:timeNote:timeNoteColor:showsChevron:dimmed:) { … }` — a row with the 3 pt state edge and the 84 pt time column.
 - `NoticeCard(tone:title:message:icon:look:byline:actionTitle:action:)` or `NoticeCard(tone:title:icon:look:) { content }` — every
   notice. Tones `.info .warning .problem .success .lime` (an Rx "all good") `.custom(color)`. `icon: ""` = the tone's own, `nil` =
-  none. Looks: `.inline` (§3.5, 1.5 pt edge at 55%, wash 10%; no title = icon + text on one row), `.banner` (page banner: 1 pt edge
+  none. Looks: `.inline` (§3.5, edge at 55%, wash 10%; no title = icon + text on one row), `.banner` (page banner: 2 pt edge
   at 45%, wash 14%, bold first sentence, one primary action — the clock check, a legal note), `.page` (the hospital page's notice:
   card corners, 2 pt edge, a white 40 disc, title + byline).
 - `Eyebrow(text, size:, color:, tracking:)` — a micro-label. `SectionHeading(title:count:hint:dot:style:bubble:showsZero:) { action }`
@@ -67,6 +76,9 @@ function that maps its model onto a kit piece, e.g. `stockStateChip(row)`, `team
   Sizes `.regular` 48, `.modal` 44, `.compact` 40, `.header` 36, `.slim` 32 (Home's links, web `h-8`), `.small` 28 (web `size="sm"`).
   Never repaint a button. A row's action = `.outline` `.compact`. A `NavigationLink`/`Menu` drawn as a button:
   `{ PMButtonContent(title:icon:variant:size:) }.buttonStyle(.pm(variant, size:))`.
+- A quick action that would immediately save a status or contact a family uses `QuickConfirmation` with `.quickConfirmation($pending)`.
+  Put the action and the affected pet, person, or record in the sheet. Run the action after confirmation. A form with its own
+  submit step already provides a chance to review it.
 - `IconCircleButton(systemImage:label:tint:size:bordered:)` — the round icon control (⋯, a row's +, a ghost icon with
   `bordered: false`). `IconCircleLabel(systemImage:size:tint:bordered:)` — the same look as a `Menu`'s label (every ⋯ menu).
 - `Segmented(options: [.init(value, title, icon:, count:, badge:, attention:, tone:)], selection:, look: .solid | .raised, label:, fill:)` —
@@ -83,9 +95,9 @@ function that maps its model onto a kit piece, e.g. `stockStateChip(row)`, `team
 - `ToneChip(title, icon:, tone:, count:, dot:, isOn:)` — a 40 toned filter (§5.3 B); `ToneChip(title, icon:, plain: color, dot:, count:,
   countInk:, isOn:)` — the plain one (§5.3 C). `ToneMenuLabel(title:icon:tone:isOn:)` — a toned chip as a `Menu` label.
   `ToneIcon`, `ToneCount` — their icon chip and count bubble. `ChipRule()` — the 1 × 24 rule between chip groups.
-- `StatusTabs(options:selection:)` — the board's "Todo 0 · En espera 0" tabs (navy chosen).
-- `FilterChip(title:count:isSelected:tone:dot:icon:solid:action:)`, `FilterBar` — the web's wash chips (pass the web chip's colour
-  as `tone`, its dot as `dot`; the count is 12 extrabold grey). `solid: true` = the notification feed's filter (2 pt edge, solid blue).
+- `StatusTabs(options:selection:tones:)` uses navy for the selected general filter and a saturated color for a selected semantic filter.
+- `FilterChip(title:count:isSelected:tone:dot:icon:solid:action:)` and `FilterBar` use surface and a semantic outline at rest, with
+  a filled selection. The notification feed uses `solid: true` for PAW Blue selection.
   `FilterChip(title:face:removeLabel:onRemove:)` — a choice made elsewhere, always on, with a ✕ ("Luna · Carmen").
 - `FilterMenuLabel(title:selected:)` as a `Menu` label — a 36 capsule select. `PillField(text:)` — a 40 capsule value with a chevron.
 - `DayStepper(isToday:todayTitle:washesAway:previous:today:next:)`, `PillDatePicker(text:date:zone:)` — ‹ Hoy › and the date pill
@@ -100,11 +112,11 @@ function that maps its model onto a kit piece, e.g. `stockStateChip(row)`, `team
 - `Tick(on:mixed:invalid:style:)` — `.checkbox` (20, the web Checkbox), `.choice` (24, the location/service lists), `.radio` (20 round).
 
 ## Chips, people, icons
-- `StatusChip(text:state:outlined:small:)` — a status (uppercase, solid, 2 pt edge); `StatusChip(text:brand:small:)` — a brand tone
-  ("ARCHIVADO" on MIAW yellow with the PAW Blue edge).
+- `StatusChip(text:state:outlined:small:)` uses a semantic dot and outline on the card surface. Pending bookings use a dashed edge.
+  `StatusChip(text:brand:small:)` uses the brand fill supplied by the caller.
 - `Chip(text:tone:icon:pending:dot:count:percent:ink:iconInk:iconSize:weight:border:outlined:ring:size:)` — **every small pill**:
   tones `.muted .danger .warn .good .info .online` (§9.3) or `.custom(color)` at `percent` (24 unless told; 100 = solid). `dot` (6),
-  `count`, `border` (1 pt edge at that % — 1.5 at `.large`/`.header`), `outlined` (grey outline, no fill), `ring` (triage: uppercase,
+  `count`, `border` (edge at that percentage), `outlined` (grey outline, no fill), `ring` (triage: uppercase,
   tone ring). Sizes `.small` 11.2 (a row's chip), `.medium` 12 at 24 (a role, a status tag), `.large` 12.8 at 28 (a state pill),
   `.wide` 14 at 28, `.header` 14 at 36 (a state among header actions: the Store's register). `Chip(text, color:, percent:, icon:, dot:)`
   is the short form for a status/hue colour.
@@ -129,7 +141,7 @@ function that maps its model onto a kit piece, e.g. `stockStateChip(row)`, `team
 
 ## Sheets (the web's drawers/modals)
 `ProviderModal(title:subtitle:systemImage:accent:isDirty:form:primaryTitle:primaryVariant:isWorking:cancelTitle:steps:onBack:secondaryActions:primaryIcon:primaryDisabled:onPrimary:) { … }`
-— the tinted header with the handle and the tilted pebble, the white body, stacked footer buttons, no ✕.
+uses a tinted header with a handle and round icon or photo, a neutral body and the shared footer.
 - `steps: ModalSteps(["The place", "Clock and hours"], icons:, current:)` or `ModalSteps(steps: [(title, icon)], current:)` — the web's
   `ProviderModalSteps`, on its own row under the title. Never in the body.
 - `onBack:` — past the first step the footer's Cancel becomes "‹ Atrás". `secondaryActions: [ModalAction(title, icon:, variant:, tint:) { }]`
@@ -166,3 +178,51 @@ business screen opens goes through these.
 - `ProviderModal(…, primaryNote: String?)` / `ConfirmSheet(…, confirmNote:)` — one line under the primary action saying what it
   does ("Tu firma queda en la nueva versión y la familia verá qué cambió." under "Guardar y firmar la corrección"). With a note the
   footer stacks (the action on top, its line, then Cancel), so a long action reads in full instead of shrinking to half a row.
+
+## Added 2026-12-01 (the web's form kit, `Design/FormKit.swift` and friends)
+- `FormQuestion` (`.who .contact .what .when .where .staff .health .price .stock .save .settings .notes`): each question's `hue`
+  and Lucide `icon`, the same in every sheet. `FormMark(icon, hue:)` — the 40 pt hue chip.
+- `FormFlow { blocks }` (24 apart, dashed rule between), `FormBlock(question:hue:title:hint:systemImage:required:action:) { answers }`
+  (title beside the answers from 736 pt wide), `FormGrid(minimum:) { fields }` (one column on a phone). `ModalSection(…, question:)`
+  draws a `FormBlock`; an older `tint` maps to the nearest hue (`Hue.nearest`).
+- `FormField(…, icon:, hue:, suffix:, picks:, below:)`: around ONE `.fieldChrome()` control it is the web's tile (name inside,
+  mark, suffix, arrow; mango focus, coral invalid; error and hint both under it). `PMTextField`/`MoneyField`/`MenuField`/
+  `DayField`/`TimeField`/`DateTimeField`/`OptionalDateField`/`CountryField` draw through it (`icon:` on each).
+- `FormChoices(options: [OptionCard], selection: Value | Value? | Set<Value>)` (checkboxes with a `Set`), `FormChoice`, `ChoiceTick`;
+  `OptionCard(…, hue:, footer:)`. `OptionCards` and `ChoiceCards` draw through them. `FormToggle` (`ToggleRow(…, icon:, hue:)`),
+  `FormFacts([FormFact(label, value:, icon:, hue:)])`, `FormNotice(tone: .info/.warn/.danger/.good, title:, message:) { action }`,
+  `PetTile` on `PetTile.grid`.
+- `FormPhoto(label:currentURL:draft:placeholder: .initials/.species/.image, …)` (in `FormBlock(action:)`), `PhotoField` draws as it;
+  `FormPhotos(label:items:max:onAdd:onRemove:)` (+ `onPick`, `onMove`, `face`, `extra`); `Initials(name)`.
+- `PhoneField(label, phone:, key:, form:)` (E.164, flag + code, `PhoneText`); `DayPicker`, `DateRangeField`, `TimePicker`
+  (`DayPicker.swift`); `matchParts` + `MatchText` (searched words marked, accents ignored).
+
+## Added 2026-12-02 (form kit gaps)
+- `ClientPetPicker(…, rowState:, canAdd:, emptyText:, unlinked:, staysOpen:)` — the web's `ClientList` options. `rowState`
+  returns a `ClientRowState(hidden:disabled:note:)` per client (`.hidden` leaves it out of the list and the count; disabled rows
+  are faded and can't be chosen; the note is a semibold line under the contact). `canAdd: false` hides "Add “…”". `staysOpen`
+  keeps the list open after choosing (a sheet that goes on with Continue): the chosen row is ticked, a second tap un-chooses.
+  `pets: .none` with `petIds: .constant([])` picks a client only. Move pet, Combine client and the invite picker use it.
+- Lucide marks added (`scripts/lucide-icons.py` EXTRA, copied from the web's lucide-react): `hash` (counts, references, codes,
+  postal codes, lots), `align-left` (descriptions, summaries), `barcode` (`BarcodeField`'s default mark; `icon: "hash"` for a
+  SKU), `scan-search`, `timer` (CRT), `ruler` (length, units), `smile` (mood, behaviour), `fence` / `blocks` (run, playroom
+  rooms), `brush` (coat), `truck` (supplier, delivery), `file-signature` (= `file-pen-line`). Groom style stays `sparkles`
+  (the web's).
+- `FormMark(icon, hue:, emoji:, photoURL:)`; `FormChoice(…, emoji:, photoURL:)`; `OptionCard(…, emoji:, photoURL:)`: a mood's
+  emoji as the mark, or a photo that fills it (a location's, web `LocationThumb`).
+- `FormChoices(options:selection: Binding<Value?>, allowsClear: true)` — a second tap on the chosen card clears it (iOS only;
+  the web's radios don't). Visit mood, groom style, the stay report card's mood.
+- `FormNotice(tone:title:message:icon:) { content } action: { … }` — words, then its own content (a list, a link button); pass
+  `action: {}` for none. The single trailing closure is still the action. Money's CSV "How the file is read", Stock's
+  prescription blockers.
+- `FormFact(label, icon:, hue:) { view }` — a fact whose value is a view (a dot, a chip). Grooming's "Due" (`SvcDueCell`),
+  the brief source sheet's staff-only fields.
+- `FormStepper(label, value:, in:, icon: "hash", hue:, hint:, key:, form:, text:)` — a tile with the value and − / +, kept in
+  range, read by VoiceOver as a stepper (web `CountStepper` in a `FormField`). Booking's repeat ("Every", "How many times").
+- `TimePicker(…, inline: true)` — the times grid in place (no scroll, rounded butter bands, a pick closes nothing);
+  `TimeGridField(label:value:options:key:form:icon:emptyTitle:columns:timeLabel:onPick:)` is it in its own tile. A request's
+  free times use it.
+- `MenuField(…, none: (value, title), unavailable: [Value: String], problem:)` — the "nothing chosen" entry (first, soft in
+  the tile), options shown but not choosable with why (the chosen one stays), a coral line under the tile. Money's
+  `CashPrescriptionPicker` draws through it.
+- `ModalSection` inside a `FormFlow` leaves out its own dashed rule (`\.inFormFlow`): the flow draws the one between blocks.

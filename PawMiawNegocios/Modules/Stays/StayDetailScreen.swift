@@ -89,6 +89,7 @@ private struct StaysStayDetailView: View {
     let reload: () async -> Void
 
     @EnvironmentObject private var workspace: Workspace
+    @State private var quickAction: QuickConfirmation?
     @State private var sheet: StaysDetailSheet?
     @State private var pushed: ProviderRoute?
     @State private var working = false
@@ -113,6 +114,7 @@ private struct StaysStayDetailView: View {
             header
             lateBanner
             guests
+            familyAndTimes
             // What the family signs before check-in, and anything that happened (docs/consents-incidents.md).
             SectionCard(L("Consents")) {
                 ConsentsCard(context: consentContext, bare: true).padding(16)
@@ -122,12 +124,12 @@ private struct StaysStayDetailView: View {
                               recordable: started, bare: true, recordRequest: incidentRequest, showsRecordButton: false)
                     .padding(16)
             }
-            familyAndTimes
             notes
             reportCards
             if let reason = stay.cancellationReason?.nonEmpty { StaysNoteBlock(label: L("Why it closed"), text: reason) }
         }
         .navigationDestination(item: $pushed) { RouteView(route: $0) }
+        .quickConfirmation($quickAction)
         .sheet(item: $sheet) { which in
             switch which {
             case .checkIn: StaysCheckInSheet(stay: stay) { Task { await reload() } }
@@ -213,7 +215,9 @@ private struct StaysStayDetailView: View {
     @ViewBuilder
     private var actions: some View {
         if stay.status == "requested" && canManage {
-            PMButton(L("Confirm"), systemImage: "calendar-check", isWorking: working) { confirm() }
+            PMButton(L("Confirm"), systemImage: "calendar-check", isWorking: working) {
+                quickAction = QuickConfirmation(title: L("Confirm stay"), message: stay.petNames, icon: "calendar-check") { confirm() }
+            }
         }
         if (stay.status == "requested" || stay.status == "confirmed") && !daysOver && canManage {
             PMButton(L("Check in"), systemImage: "log-in") { sheet = .checkIn }
@@ -302,38 +306,30 @@ private struct StaysStayDetailView: View {
     // MARK: Family and times
 
     private var familyAndTimes: some View {
-        Card(spacing: 0) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 16, alignment: .top)], alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(L("Owner")).font(.brandHeading(16.8)).foregroundStyle(Theme.inkStrong)
-                    if let clientId = stay.providerClientId {
-                        Button { pushed = .client(clientId) } label: {
-                            HStack(spacing: 4) {
-                                Text(stay.clientName ?? "").font(Theme.text(16, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                                Glyph("chevron-right", size: 16).foregroundStyle(Theme.inkSoft)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                    } else {
-                        Text(stay.clientName ?? "").font(Theme.text(16, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                    }
-                    if let phone = stay.clientPhone?.nonEmpty { PhoneLink(phone: phone) }
-                    if let contact = stay.emergencyContact, let name = contact.name?.nonEmpty {
-                        Text("\(L("Emergency")): \(name) · \(contact.phone ?? "")").font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+        VStack(spacing: 20) {
+            SectionCard(L("Owner"), icon: "user-round") {
+                VStack(alignment: .leading, spacing: 10) {
+                    DetailContact(name: stay.clientName, phone: stay.clientPhone,
+                                  route: stay.providerClientId.map(ProviderRoute.client))
+                    if let name = stay.emergencyContact?.name?.nonEmpty {
+                        RowDivider()
+                        FactRow(label: L("Emergency"), value: name)
+                        if let phone = stay.emergencyContact?.phone?.nonEmpty { PhoneLink(phone: phone) }
                     }
                 }
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(L("Times")).font(.brandHeading(16.8)).foregroundStyle(Theme.inkStrong)
-                    // When they really came and went, once they did; the booked times until then.
-                    Text(stay.checkedInAt != nil
-                         ? "\(L("Arrived")) \(DateText.dayTime(stay.checkedInAt))"
-                         : "\(L("Arrives")) \(StaysDay.short(stay.checkInDay)) · \(StaysDay.clock(stay.checkInTime))")
-                        .font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
-                    Text(stay.checkedOutAt != nil
-                         ? "\(L("Left")) \(DateText.dayTime(stay.checkedOutAt))"
-                         : "\(L("Leaves")) \(StaysDay.short(stay.checkOutDay)) · \(StaysDay.clock(stay.checkOutTime))")
-                        .font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
+                .padding(16)
+            }
+            SectionCard(L("Times"), icon: "clock-3") {
+                VStack(spacing: 10) {
+                    FactRow(label: stay.checkedInAt == nil ? L("Arrives") : L("Arrived"),
+                            value: stay.checkedInAt.map { DateText.dayTime($0) }
+                                ?? "\(StaysDay.short(stay.checkInDay)) · \(StaysDay.clock(stay.checkInTime))")
+                    RowDivider()
+                    FactRow(label: stay.checkedOutAt == nil ? L("Leaves") : L("Left"),
+                            value: stay.checkedOutAt.map { DateText.dayTime($0) }
+                                ?? "\(StaysDay.short(stay.checkOutDay)) · \(StaysDay.clock(stay.checkOutTime))")
                 }
+                .padding(16)
             }
         }
     }
@@ -362,10 +358,13 @@ private struct StaysStayDetailView: View {
     private var reportCards: some View {
         // Incidents have their own list above; an old report card marked "incident" shows there too.
         let cards = (stay.updates ?? []).filter { $0.kind != "incident" }
-        return SectionCard(L("Report cards"),
-                           subtitle: cards.isEmpty ? L("Nothing yet. Report cards sent during the stay show up here and in the family’s app.") : nil,
-                           icon: nil) {
-            if !cards.isEmpty {
+        return SectionCard(L("Report cards")) {
+            if cards.isEmpty {
+                Text(L("Nothing yet. Report cards sent during the stay show up here and in the family’s app."))
+                    .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+            } else {
                 VStack(spacing: 12) {
                     ForEach(cards) { update in
                         StaysReportCardView(update: update, pets: stay.petList, sentToFamily: {
@@ -399,8 +398,8 @@ private struct StaysRoomPickSheet: View {
         ProviderModal(title: L("Room"), subtitle: stay.petNames, systemImage: "bed-double", accent: .aqua,
                       isDirty: started && unitId != stay.unitId, primaryTitle: L("Save"), isWorking: working,
                       primaryDisabled: unitId == stay.unitId, onPrimary: save) {
-            ChoiceCards(options: [(value: Optional<String>.none, title: L("No room yet"), subtitle: Optional<String>.none)]
-                        + choices.map { (value: Optional($0.id), title: $0.name, subtitle: Optional(StaysWords.unitKind($0.kind))) },
+            FormChoices(options: [OptionCard<String?>(nil, title: L("No room yet"), icon: "clock-3", hue: .grey)]
+                            + choices.map { OptionCard<String?>($0.id, title: $0.name, description: StaysWords.unitKind($0.kind), icon: "door-open", hue: .mint) },
                         selection: $unitId)
         }
         .presentationDetents([.medium, .large])
@@ -484,8 +483,6 @@ struct StaysReportCardView: View {
             .padding(16)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(incident ? Theme.pink : Theme.borderSoft, lineWidth: 2))
+        .cardSurface(accent: incident ? Theme.pink : Theme.borderSoft, elevated: false)
     }
 }

@@ -56,9 +56,9 @@ struct StaffMemberScreen: View {
                 PageScroll {
                     EmptyState(systemImage: "user-round", title: L("This person isn’t on the team"), message: L("They may have been removed, or the link is from another workspace."), actionTitle: L("Back to the team"), action: { dismiss() }, accent: Theme.pink, panel: true)
                 }
-            } else if loadError != nil {
+            } else if let loadError {
                 PageScroll {
-                    EmptyState(systemImage: "user-round", title: L("This person couldn’t load."), message: L("Check your connection and try again."), actionTitle: L("Try again"), action: { Task { await load() } }, accent: Theme.pink, panel: true)
+                    ErrorState(message: loadError, title: L("This person couldn’t load.")) { await load() }
                 }
             } else {
                 LoadingState()
@@ -174,7 +174,10 @@ struct StaffMemberScreen: View {
             do {
                 try await change("reactivate")
                 Toast.show(LF("%@ has their access back, as it was.", member.shownName))
-            } catch { Toast.error(error) }
+            } catch {
+                // No free seat on the plan (on Free, only the owner has one): the plan sheet.
+                if !PlanLimit.show(error) { Toast.error(error) }
+            }
         }
     }
 
@@ -366,7 +369,7 @@ struct StaffMemberScreen: View {
             .padding(.horizontal, 14).padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.wash(Theme.mango, 12), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.mango, 55, with: Theme.borderSoft), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.mango, 55, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
         }
     }
 
@@ -435,7 +438,7 @@ struct StaffMemberScreen: View {
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.wash(Theme.destructive, 6), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.mix(Theme.destructive, 40, with: Theme.borderSoft), lineWidth: 2))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.mix(Theme.destructive, 40, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
     }
 
     /// "En el equipo": hand the business over, suspend or remove (web: the card with the coral edge).
@@ -466,7 +469,7 @@ struct StaffMemberScreen: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface)
         .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.mix(Theme.destructive, 30, with: Theme.borderSoft), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.mix(Theme.destructive, 30, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
         .cardShadow()
     }
 
@@ -535,16 +538,11 @@ private struct TeamMakeOwnerSheet: View {
                 L("Receipts and Stripe’s emails go to the new owner."),
                 L("You are both told, and it is kept in the history."),
             ])
-            VStack(alignment: .leading, spacing: 8) {
-                Text(LF("Type %@ to confirm", businessName)).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                TextField(businessName, text: $typed)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .fieldChrome()
-                    .onChange(of: typed) { _, _ in refusal = nil }
-                if let refusal {
-                    Text(refusal).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.destructive)
-                }
+            PMTextField(LF("Type %@ to confirm", businessName), text: $typed, prompt: businessName, capitalization: .never, icon: "crown")
+                .autocorrectionDisabled()
+                .onChange(of: typed) { _, _ in refusal = nil }
+            if let refusal {
+                FormNotice(tone: .danger, message: refusal)
             }
         }
         .presentationDetents([.medium, .large])

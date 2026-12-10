@@ -548,12 +548,12 @@ enum PlacesLocationRules {
     static func errorText(_ error: Error, name: String? = nil, limit: Int? = nil, talkToSales: Bool = false, requiredPlan: String? = nil) -> String {
         if let api = error as? APIError {
             switch api.code {
-            case "location_plan_required":
-                return requiredPlan == "pro" ? L("Another location needs the Business plan.") : L("Add an extra location to your plan in Subscription.")
-            case "location_limit_reached":
-                return talkToSales
-                    ? LF("Your plan holds %d active locations. For more, talk to us about Enterprise.", limit ?? 1)
-                    : LF("Your plan holds %d active locations. Add an extra location in Subscription.", limit ?? 1)
+            case "location_plan_required", "location_limit_reached":
+                // The plan sheet's words (PlanLimitRefusal), the Free plan's included.
+                let body = api.body?.object ?? [:]
+                return PlanLimitRefusal.locationWords(code: api.code, plan: Workspace.shared.current?.plan, limit: limit ?? body["limit"]?.int,
+                                                      requiredPlan: requiredPlan ?? body["requiredPlan"]?.string,
+                                                      talkToSales: talkToSales || body["talkToSales"]?.bool == true)
             case "location_paused":
                 return name.map { LF("%@ is paused: the plan no longer includes it.", $0) } ?? L("That location is paused: the plan no longer includes it.")
             case "location_archived": return L("That location is archived.")
@@ -869,7 +869,7 @@ struct PlacesConflictWarning: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.wash(Theme.destructive, 8), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.destructive, 55, with: Theme.borderSoft), lineWidth: 2))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.destructive, 55, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
     }
 }
 
@@ -953,7 +953,7 @@ struct PlacesConsequenceRow: View {
         }
         .padding(12)
         .background(Theme.wash(Theme.lime, 10), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.lime, 55, with: Theme.borderSoft), lineWidth: 1.5))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.lime, 55, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
     }
 }
 

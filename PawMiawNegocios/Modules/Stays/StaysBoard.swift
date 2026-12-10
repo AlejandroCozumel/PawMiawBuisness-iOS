@@ -263,7 +263,7 @@ private struct StaysBar: View {
         .frame(maxHeight: .infinity)
         .background(Theme.wash(state.color, stay.status == "checked_in" ? 48 : 30), in: Capsule())
         .overlay {
-            Capsule().strokeBorder(edge, style: StrokeStyle(lineWidth: 2, dash: stay.status == "requested" ? [5, 3] : []))
+            Capsule().strokeBorder(edge, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: stay.status == "requested" ? [5, 3] : []))
         }
         .clipShape(Capsule())
         .shadow(color: Theme.navy.opacity(0.08), radius: 1.5, y: 1)

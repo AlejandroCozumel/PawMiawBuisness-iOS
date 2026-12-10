@@ -41,24 +41,20 @@ struct SvcHandlingChips: View {
 
 /// One choice of a report or a care card (web: the `min-h-8` option buttons):
 /// 32 tall, a 2 pt border; chosen = solid PAW Blue, or red for a worry ("Diarrhea", "Bites").
-/// `wash`: chosen = a blue border on an aqua wash (a session's "A walk / A class").
 struct SvcChoiceChip: View {
     let title: String
     let isSelected: Bool
     var danger: Bool = false
-    var wash: Bool = false
-    var height: CGFloat = 32
     let action: () -> Void
 
     private var ink: Color {
         guard isSelected else { return Theme.inkSoft }
-        if danger { return Theme.destructive }
-        return wash ? Theme.inkStrong : Theme.onBlue
+        return danger ? Theme.destructive : Theme.onBlue
     }
 
     private var fill: AnyShapeStyle {
         guard isSelected, !danger else { return AnyShapeStyle(Color.clear) }
-        return wash ? AnyShapeStyle(Theme.wash(Theme.aqua, 18)) : AnyShapeStyle(Theme.blue)
+        return AnyShapeStyle(Theme.blue)
     }
 
     var body: some View {
@@ -66,11 +62,11 @@ struct SvcChoiceChip: View {
             Text(title)
                 .font(.brandText(14, weight: .bold))
                 .lineLimit(1)
-                .padding(.horizontal, wash ? 14 : 12)
-                .frame(minHeight: height)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 32)
                 .foregroundStyle(ink)
                 .background(fill, in: Capsule())
-                .overlay(Capsule().strokeBorder(isSelected ? (danger ? Theme.destructive : Theme.blue) : Theme.borderSoft, lineWidth: 2))
+                .overlay(Capsule().strokeBorder(isSelected ? (danger ? Theme.destructive : Theme.blue) : Theme.borderSoft, lineWidth: Theme.borderWidth))
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -92,33 +88,6 @@ struct SvcAskedBox: View {
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.wash(Theme.aqua, 14), in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
-    }
-}
-
-/// A list that could not load (web `GroomLoadError` / `VisitsLoadError`): one line
-/// and a way to try again on a dashed card, never a blank page.
-struct SvcLoadError: View {
-    let message: String
-    var compact: Bool = true
-    let retry: () async -> Void
-    @State private var retrying = false
-
-    var body: some View {
-        VStack(spacing: 8) {
-            Text(message).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).multilineTextAlignment(.center)
-            PMButton(L("Try again"), systemImage: "rotate-cw", variant: .outline, size: compact ? .compact : .regular, isWorking: retrying) {
-                Task {
-                    retrying = true
-                    await retry()
-                    retrying = false
-                }
-            }
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 32)
-        .frame(maxWidth: .infinity)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
     }
 }
 
@@ -160,7 +129,7 @@ struct SvcPlaceholderRow: View {
                         .padding(.horizontal, 10)
                         .frame(minHeight: 28)
                         .background(Theme.surface, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1))
+                        .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                 }
                 .buttonStyle(.plain)
             }

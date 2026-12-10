@@ -71,29 +71,32 @@ struct StaysCheckInSheet: View {
                 ConsentsCard(context: StaysActs.consentContext(stay, businessName: workspace.current?.name), bare: true)
             }
             if let intake {
-                ForEach(intake.pets ?? []) { pet in petSection(pet) }
-                ModalSection(title: L("Belongings"), subtitle: L("What came with them, so it all goes home.")) {
-                    if !belongings.isEmpty {
-                        FlowLayout(spacing: 6) {
-                            ForEach(Array(belongings.enumerated()), id: \.offset) { index, item in
-                                Button { belongings.remove(at: index) } label: {
-                                    Chip(text: item, tone: .muted, icon: "trash-2")
+                FormFlow {
+                    ForEach(intake.pets ?? []) { pet in petSection(pet) }
+                    FormBlock(question: .what, title: L("Belongings"), hint: L("What came with them, so it all goes home."), systemImage: "package") {
+                        if !belongings.isEmpty {
+                            FlowLayout(spacing: 6) {
+                                ForEach(Array(belongings.enumerated()), id: \.offset) { index, item in
+                                    Button { belongings.remove(at: index) } label: {
+                                        Chip(text: item, tone: .muted, icon: "trash-2")
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("\(L("Remove")) \(item)")
                                 }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("\(L("Remove")) \(item)")
                             }
                         }
+                        HStack(alignment: .center, spacing: 8) {
+                            PMTextField(L("Belongings"), text: $belongingDraft, prompt: L("e.g. Blue blanket, leash, food bag"), icon: "package")
+                                .onSubmit(addBelonging)
+                            PMButton(L("Add"), variant: .outline, size: .compact, action: addBelonging)
+                        }
                     }
-                    HStack(spacing: 8) {
-                        TextField(L("e.g. Blue blanket, leash, food bag"), text: $belongingDraft)
-                            .fieldChrome()
-                            .onSubmit(addBelonging)
-                        PMButton(L("Add"), variant: .outline, size: .compact, action: addBelonging)
+                    FormBlock(question: .contact, title: L("Emergency contact")) {
+                        FormGrid {
+                            PMTextField(L("Name"), text: $contactName, icon: "user-round")
+                            PhoneField(L("Phone"), phone: $contactPhone, key: "phone", form: form)
+                        }
                     }
-                }
-                ModalSection(title: L("Emergency contact")) {
-                    StaysPlainField(prompt: L("Name"), text: $contactName)
-                    StaysPlainField(prompt: L("Phone"), text: $contactPhone, key: "phone", form: form, keyboard: .phonePad)
                 }
             } else if let loadError {
                 ErrorState(message: loadError) { await load() }
@@ -134,39 +137,44 @@ struct StaysCheckInSheet: View {
                 : L("What the team does each day. Each item becomes a task on the care board.")
         // Each pet in its own bordered card (web `rounded-card border p-5`, no shadow).
         return Card(padding: 20, spacing: 24, flat: true) {
-            HStack {
-                Text(pet.petName ?? "").font(.brandHeading(24)).foregroundStyle(Theme.inkStrong)
-                Spacer()
-                if pet.linkedToHousehold == true {
-                    Chip(text: L("From the family’s PawMiaw"), tone: .custom(Theme.lime), icon: "sparkles", percent: 35, ink: Theme.blueText, size: .medium)
-                }
-            }
-            StaysAllergies(allergies: pet.allergies ?? [])
-            ModalSection(title: L("Vaccines"), subtitle: hint) {
-                ForEach(pet.vaccines ?? [], id: \.key) { vaccine in
-                    HStack(alignment: .center, spacing: 10) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(StaysWords.vaccine(vaccine.key)).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                            Text(vaccineLine(vaccine)).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(2)
-                        }
-                        Spacer(minLength: 6)
-                        // Web: a pill in the state's colour at 45%, the words navy.
-                        Chip(StaysWords.vaccineStatus(vaccine.status), color: ProviderState.vaccine(vaccine.status).color, percent: 45, size: .medium)
+            FormFlow {
+                HStack {
+                    Text(pet.petName ?? "").font(.brandHeading(24)).foregroundStyle(Theme.inkStrong)
+                    Spacer()
+                    if pet.linkedToHousehold == true {
+                        Chip(text: L("From the family’s PawMiaw"), tone: .custom(Theme.lime), icon: "sparkles", percent: 35, ink: Theme.blueText, size: .medium)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
                 }
-                if (pet.vaccines ?? []).isEmpty {
-                    Text(L("No vaccines are required for this pet.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                if !(pet.allergies ?? []).isEmpty {
+                    FormNotice(tone: .danger, message: L("Allergies") + ": " + (pet.allergies ?? []).joined(separator: ", "))
                 }
-                if let index {
-                    StaysTickRow(title: L("I checked the vaccination card"), icon: "shield-check", muted: true, isOn: $drafts[index].confirmVaccines)
+                FormBlock(question: .health, title: L("Vaccines"), hint: hint, systemImage: "syringe") {
+                    ForEach(pet.vaccines ?? [], id: \.key) { vaccine in
+                        HStack(alignment: .center, spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(StaysWords.vaccine(vaccine.key)).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
+                                Text(vaccineLine(vaccine)).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(2)
+                            }
+                            Spacer(minLength: 6)
+                            // Web: a pill in the state's colour at 45%, the words navy.
+                            Chip(StaysWords.vaccineStatus(vaccine.status), color: ProviderState.vaccine(vaccine.status).color, percent: 45, size: .medium)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
+                    }
+                    if (pet.vaccines ?? []).isEmpty {
+                        Text(L("No vaccines are required for this pet.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                    }
+                    if let index {
+                        FormChoice(title: L("I checked the vaccination card"), icon: "shield-check",
+                                   selected: drafts[index].confirmVaccines, multiple: true) { drafts[index].confirmVaccines.toggle() }
+                    }
                 }
-            }
-            ModalSection(title: L("Care plan"), subtitle: planHint) {
-                if let index {
-                    StaysCarePlanEditor(items: $drafts[index].items, notes: $drafts[index].notes, suggestions: pet.suggestedCare ?? [])
+                FormBlock(question: .health, title: L("Care plan"), hint: planHint, systemImage: "clipboard-list") {
+                    if let index {
+                        StaysCarePlanEditor(items: $drafts[index].items, notes: $drafts[index].notes, suggestions: pet.suggestedCare ?? [])
+                    }
                 }
             }
         }
@@ -284,62 +292,35 @@ struct StaysCheckOutSheet: View {
                       isDirty: !extras.isEmpty || !noBillReason.isEmpty, form: form,
                       primaryTitle: leaveBehind && !notHandedBack.isEmpty ? L("Check out anyway") : L("Check out"),
                       isWorking: working, primaryIcon: "log-out", footerSummary: AnyView(totalSummary), onPrimary: checkOut) {
-            ModalSection(title: L("The stay")) {
-                // A day of daycare ends the day it started.
-                if !stay.isDaycare {
-                    DayField(label: L("Leaving on"), day: $checkOutDay, min: stay.checkInDay, max: today < stay.checkInDay ? stay.checkInDay : today)
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(stay.petList) { pet in
-                        HStack {
-                            Text("\(StaysWords.kind(stay.kind)) — \(pet.petName)").font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                            Spacer()
-                            Text(noRate ? "\(StaysWords.units(stay.kind, nights)) · \(L("No rate set"))" : "\(StaysWords.units(stay.kind, nights)) × \(Money.format(stay.rate, currency: stay.stayCurrency))")
-                                .font(Theme.text(14, weight: noRate ? .semibold : .regular)).foregroundStyle(noRate ? Theme.goldText : Theme.inkSoft)
-                        }
-                        .padding(.vertical, 4)
+            FormFlow {
+                FormBlock(question: .when, title: L("The stay")) {
+                    // A day of daycare ends the day it started.
+                    if !stay.isDaycare {
+                        DayField(label: L("Leaving on"), day: $checkOutDay, min: stay.checkInDay, max: today < stay.checkInDay ? stay.checkInDay : today, icon: "calendar-days")
                     }
+                    FormFacts(stay.petList.map { pet in
+                        FormFact("\(StaysWords.kind(stay.kind)) — \(pet.petName)",
+                                 value: noRate ? "\(StaysWords.units(stay.kind, nights)) · \(L("No rate set"))" : "\(StaysWords.units(stay.kind, nights)) × \(Money.format(stay.rate, currency: stay.stayCurrency))",
+                                 icon: "paw-print")
+                    })
                     if noRate {
-                        HStack(alignment: .top, spacing: 6) {
-                            Glyph("triangle-alert", size: 14).padding(.top, 1)
-                            Text(createInvoice ? L("No rate: the bill stays a draft until you put a price on it.") : L("No rate: nothing to charge for the nights."))
-                        }
-                        .font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.goldText)
-                        .padding(.top, 4)
+                        FormNotice(tone: .warn, message: createInvoice ? L("No rate: the bill stays a draft until you put a price on it.") : L("No rate: nothing to charge for the nights."))
                     }
                     if !checkOutDay.isEmpty && checkOutDay != stay.checkOutDay {
-                        Text(checkOutDay > stay.checkOutDay
-                             ? LF("Booked until %@; it stayed longer, so the extra nights are charged.", StaysDay.short(stay.checkOutDay))
-                             : LF("Booked until %@; charging for the nights actually stayed.", StaysDay.short(stay.checkOutDay)))
-                            .font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.goldText)
+                        FormNotice(tone: .warn, message: checkOutDay > stay.checkOutDay
+                                   ? LF("Booked until %@; it stayed longer, so the extra nights are charged.", StaysDay.short(stay.checkOutDay))
+                                   : LF("Booked until %@; charging for the nights actually stayed.", StaysDay.short(stay.checkOutDay)))
                     }
                 }
-                .padding(16)
-                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
-            }
-            StaysExtrasSection(extras: $extras)
-            if !(stay.belongings ?? []).isEmpty {
-                ModalSection(title: L("Hand back")) {
-                    ForEach(Array((stay.belongings ?? []).enumerated()), id: \.offset) { index, item in
-                        Button {
-                            if handedBack.contains(index) { handedBack.remove(index) } else { handedBack.insert(index) }
-                        } label: {
-                            HStack(spacing: 12) {
-                                Tick(on: handedBack.contains(index))
-                                Glyph("package-check", size: 16).foregroundStyle(Theme.blue)
-                                Text(item).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                                Spacer()
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
+                StaysExtrasSection(extras: $extras)
+                if !(stay.belongings ?? []).isEmpty {
+                    FormBlock(question: .what, title: L("Hand back"), systemImage: "package-check") {
+                        FormChoices(options: (stay.belongings ?? []).enumerated().map { OptionCard($0.offset, title: $0.element, icon: "package-check", hue: .mint) },
+                                    selection: $handedBack, stacked: true)
                     }
                 }
+                StaysBillChoice(createInvoice: $createInvoice, canInvoice: canInvoice, keepDraft: $keepDraft, noBillReason: $noBillReason, unpriced: noRate, form: form)
             }
-            StaysBillChoice(createInvoice: $createInvoice, canInvoice: canInvoice, keepDraft: $keepDraft, noBillReason: $noBillReason, unpriced: noRate, form: form)
         }
         .onAppear {
             guard checkOutDay.isEmpty else { return }
@@ -411,13 +392,13 @@ struct StaysExtrasSection: View {
     var addAsLink: Bool = false
 
     var body: some View {
-        ModalSection(title: L("Extras"), subtitle: hint) {
-            // Web: what and how much side by side, no labels (the placeholders say it), a bin.
+        FormBlock(question: .price, title: L("Extras"), hint: hint, systemImage: "plus") {
+            // Web: what and how much side by side, a bin.
             ForEach($extras) { $extra in
                 HStack(alignment: .center, spacing: 8) {
-                    StaysPlainField(prompt: prompt, text: $extra.label)
-                    StaysPlainMoney(cents: $extra.cents)
-                        .frame(width: 112)
+                    PMTextField(L("What"), text: $extra.label, prompt: prompt)
+                    MoneyField(label: L("Price"), cents: $extra.cents)
+                        .frame(width: 148)
                     IconCircleButton(systemImage: removeIcon, label: L("Remove"), tint: Theme.inkSoft, size: addAsLink ? 36 : 44, bordered: false) {
                         extras.removeAll { $0.id == extra.id }
                     }
@@ -460,21 +441,21 @@ struct StaysBillChoice: View {
     @ObservedObject var form: FormState
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 12) {
             ToggleRow(title: L("Create the bill"),
                       subtitle: canInvoice ? L("The nights or visits and the extras, on the family’s account.") : L("Ask someone who can create invoices."),
-                      isOn: $createInvoice)
+                      isOn: $createInvoice, icon: "receipt")
                 .disabled(!canInvoice)
             if createInvoice {
                 ToggleRow(title: L("Keep it a draft to adjust"),
                           subtitle: unpriced
                             ? L("Something has no price yet: it stays a draft until it has one.")
                             : keepDraft ? L("It waits in Invoices › To charge until someone sends it to the front desk.") : L("Off, it goes to the front desk to be charged."),
-                          isOn: Binding(get: { keepDraft || unpriced }, set: { keepDraft = $0 }))
+                          isOn: Binding(get: { keepDraft || unpriced }, set: { keepDraft = $0 }), icon: "file-text")
                     .disabled(unpriced)
             } else {
                 PMTextField(L("Why no bill"), text: $noBillReason, key: "noBillReason", form: form,
-                            prompt: L("e.g. Paid in advance, a staff pet"), hint: L("The owner sees why on the day’s exceptions."), required: true)
+                            prompt: L("e.g. Paid in advance, a staff pet"), hint: L("The owner sees why on the day’s exceptions."), required: true, icon: "notebook-pen")
             }
         }
     }

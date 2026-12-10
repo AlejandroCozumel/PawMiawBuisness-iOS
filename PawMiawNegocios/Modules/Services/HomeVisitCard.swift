@@ -149,7 +149,8 @@ struct SvcVisitCard: View {
         .background(Theme.surface)
         .overlay(alignment: .leading) { Rectangle().fill(tone(chip)).frame(width: 6) }
         .clipShape(shape)
-        .overlay(shape.strokeBorder(highlight ? AnyShapeStyle(Theme.mix(Theme.blue, 55, with: Theme.borderSoft)) : AnyShapeStyle(Theme.borderSoft), lineWidth: 1.5))
+        .overlay(shape.strokeBorder(highlight ? AnyShapeStyle(Theme.mix(Theme.blue, 55, with: Theme.borderSoft)) : AnyShapeStyle(Theme.borderSoft),
+                                    lineWidth: Theme.borderWidth))
         .modifier(SvcCardShadow(on: !item.closed))
     }
 
@@ -212,7 +213,7 @@ struct SvcVisitCard: View {
             Menu { menuItems } label: {
                 Glyph("ellipsis", size: 20).foregroundStyle(Theme.inkStrong)
                     .frame(width: 48, height: 48)
-                    .overlay(Circle().strokeBorder(Theme.borderSoft, lineWidth: 1.5))
+                    .overlay(Circle().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                     .contentShape(Circle())
             }
             .accessibilityLabel(LF("More for %@", item.petNames))
@@ -276,7 +277,7 @@ struct SvcVisitCard: View {
                                 Glyph("chevron-down", size: 20).foregroundStyle(Theme.blue)
                                     .frame(width: 48, height: 48)
                                     .background(Theme.surface, in: Circle())
-                                    .overlay(Circle().strokeBorder(Theme.blue, lineWidth: 2))
+                                    .overlay(Circle().strokeBorder(Theme.blue, lineWidth: Theme.borderWidth))
                             }
                             .accessibilityLabel(L("Other map apps"))
                         }
@@ -292,7 +293,7 @@ struct SvcVisitCard: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4])))
         }
     }
 
@@ -348,7 +349,7 @@ struct SvcVisitCard: View {
                             .font(.brandText(11.2, weight: .bold)).foregroundStyle(Theme.inkStrong)
                             .padding(.horizontal, 8).padding(.vertical, 2)
                             .background(Theme.surface, in: Capsule())
-                            .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1))
+                            .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                         }
                     }
                     if access.canReveal == true {
@@ -368,7 +369,7 @@ struct SvcVisitCard: View {
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.wash(Theme.aqua, 9), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.aqua, 55, with: Theme.borderSoft), lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.aqua, 55, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
         }
     }
 
@@ -402,7 +403,7 @@ struct SvcVisitCard: View {
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.wash(Theme.mango, 13), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.mango, 70, with: Theme.borderSoft), lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.mango, 70, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
         }
     }
 
@@ -533,7 +534,7 @@ private struct SvcVisitTimer: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 .background(Theme.wash(tone, 12), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(tone, 60, with: Theme.borderSoft), lineWidth: 1.5))
+                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(tone, 60, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
                 if let checklist = item.checklist, checklist.total > 0 {
                     HStack(spacing: 8) {
                         Glyph("list-checks", size: 16).foregroundStyle(Theme.blue)

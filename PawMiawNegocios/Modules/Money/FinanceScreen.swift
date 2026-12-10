@@ -32,6 +32,9 @@ struct FinanceScreen: View {
     @State private var reportGroup = "item"
     @State private var owing = "all"
     @State private var corteDay: String?
+    @StateObject private var marks = DayMarks()
+    @State private var weekOpen = false
+    @State private var shownWeek: String?
     @State private var openClient: CashFinAccountTarget?
 
     private var level: MoneyLevel { workspace.moneyLevel }
@@ -59,18 +62,41 @@ struct FinanceScreen: View {
             content
         }
         .reloadsOnScope { await loadDashboard() }
+        .onChange(of: weekOpen) { _, open in if open { shownWeek = nil } }
         .onChange(of: period) { _, _ in Task { await loadDashboard() } }
         .onChange(of: source) { _, _ in Task { await loadDashboard() } }
     }
 
     // MARK: Header (web ProviderModuleHeader: Banknote on the stable green)
 
+    private var cortesWeek: HeaderWeek? {
+        guard current == .cortes else { return nil }
+        let today = CashDay.today
+        let chosen = corteDay ?? today
+        let firstDay = level >= .finances ? nil : CashDay.frontDeskFirst(today)
+        return HeaderWeek(
+            day: chosen,
+            today: today,
+            marks: marks,
+            open: $weekOpen,
+            shownWeek: $shownWeek,
+            first: firstDay,
+            last: today,
+            endsToday: true
+        ) { next in
+            corteDay = next >= today ? nil : next
+        }
+    }
+
     private var header: some View {
-        ModuleHeader(
+        let week = cortesWeek
+        return ModuleHeader(
             icon: "banknote",
             title: L("Finance"),
             subtitle: subtitle,
             accent: ProviderState.done.color,
+            tool: week?.button,
+            drawer: week?.strip,
             stats: stats,
             storageKey: "finance"
         )
@@ -187,7 +213,7 @@ struct FinanceScreen: View {
                     onClient: { openClient = CashFinAccountTarget(id: $0) }
                 )
             } else if let dashboardError {
-                CashFinError(title: L("Finance could not be loaded."), message: dashboardError) { await loadDashboard() }
+                ErrorState(message: dashboardError, title: L("Finance could not be loaded.")) { await loadDashboard() }
             } else {
                 LoadingState()
             }
@@ -197,7 +223,7 @@ struct FinanceScreen: View {
             if let resolved = dashboard?.period {
                 CashFinancePayments(from: resolved.from, to: resolved.to, source: source, zone: dashboard?.timeZone.flatMap(TimeZone.init(identifier:)), kind: $paymentKind, method: $paymentMethod, onClient: { openClient = CashFinAccountTarget(id: $0) })
             } else if let dashboardError {
-                CashFinError(title: L("Finance could not be loaded."), message: dashboardError) { await loadDashboard() }
+                ErrorState(message: dashboardError, title: L("Finance could not be loaded.")) { await loadDashboard() }
             } else {
                 LoadingState()
             }
@@ -207,7 +233,7 @@ struct FinanceScreen: View {
             if let resolved = dashboard?.period {
                 CashFinanceReports(from: resolved.from, to: resolved.to, source: source, group: $reportGroup)
             } else if let dashboardError {
-                CashFinError(title: L("Finance could not be loaded."), message: dashboardError) { await loadDashboard() }
+                ErrorState(message: dashboardError, title: L("Finance could not be loaded.")) { await loadDashboard() }
             } else {
                 LoadingState()
             }
@@ -409,7 +435,7 @@ struct CashFinStatBox: View {
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 }
 
@@ -448,23 +474,6 @@ struct CashFinListCount: View {
     }
 }
 
-/// A list that could not be loaded (web `FinanceError`): what happened and a way to try again.
-struct CashFinError: View {
-    var title: String = L("This could not be loaded.")
-    var message: String? = nil
-    let retry: () async -> Void
-
-    var body: some View {
-        ListCard {
-            VStack(spacing: 0) {
-                EmptyState(systemImage: "circle-alert", title: title, message: L("Check your connection and try again. Nothing was changed."), accent: Theme.pink)
-                PMButton(L("Try again"), variant: .outline) { Task { await retry() } }
-                    .padding(.bottom, 24)
-            }
-        }
-    }
-}
-
 /// Finance's period, one compact control (web `FinancePeriodMenu`): a 40 capsule in a tint of the
 /// page blue, the calendar-range glyph, the period's name and a chevron.
 struct CashFinPeriodMenu: View {
@@ -493,7 +502,7 @@ struct CashFinPeriodMenu: View {
             .padding(.horizontal, 14)
             .frame(height: 40)
             .background(Theme.wash(Theme.blue, 14), in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.mix(Theme.blue, 75, with: Theme.inkStrong), lineWidth: 1.5))
+            .overlay(Capsule().strokeBorder(Theme.mix(Theme.blue, 75, with: Theme.inkStrong), lineWidth: Theme.borderWidth))
         }
         .accessibilityLabel(resolved.map { "\(L("Period")): \(CashDay.range($0.from, $0.to))" } ?? L("Period"))
     }
@@ -523,7 +532,7 @@ struct CashBarRow: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .background(active ? AnyShapeStyle(Theme.surfaceMuted) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
-        .overlay { if active { RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.inkStrong, lineWidth: 2) } }
+        .overlay { if active { RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.inkStrong, lineWidth: Theme.borderWidth) } }
         .contentShape(Rectangle())
     }
 }
@@ -631,7 +640,7 @@ struct CashFinanceOverview: View {
                     }
                     .padding(12)
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                 }
             }
             Text(LF("%d locations · %@ collected · %@ sold", places.count, money(dashboard.totals.collected), money(dashboard.totals.invoiced)))
@@ -810,7 +819,7 @@ struct CashFinanceOverview: View {
                             .padding(12)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                             .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -1036,7 +1045,7 @@ private struct CashFinTrend: View {
                     .foregroundStyle(Theme.inkSoft)
                     .padding(.horizontal, 12)
                     .frame(height: 36)
-                    .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: 1))
+                    .overlay(Capsule().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -1110,7 +1119,7 @@ private struct CashFinTrend: View {
             line(L("Total"), money(dashboard.totals.collected), money(dashboard.totals.invoiced), total: true)
         }
         .clipShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     private func line(_ a: String, _ b: String, _ c: String, head: Bool = false, total: Bool = false) -> some View {
@@ -1214,7 +1223,7 @@ struct CashFinancePayments: View {
         if !pager.loadedOnce && pager.isLoading {
             LoadingState()
         } else if let error = pager.error, pager.items.isEmpty {
-            CashFinError(title: L("The payments could not be loaded."), message: error) { await pager.reload() }
+            ErrorState(message: error, title: L("The payments could not be loaded.")) { await pager.reload() }
         } else if pager.items.isEmpty {
             ListCard {
                 EmptyState(systemImage: "wallet", title: filtered ? L("No payments match these filters.") : L("No payments in this period."),
@@ -1338,7 +1347,7 @@ struct CashFinanceReports: View {
                 Text(L("Sold includes tax and leaves out returns and credit notes; a bill’s discount and tax are shared over its lines, so the rows add up to the total. Cost and margin count only products with a cost, before tax."))
                     .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
             } else if let error {
-                CashFinError(title: L("The report could not be loaded."), message: error) { await load() }
+                ErrorState(message: error, title: L("The report could not be loaded.")) { await load() }
             } else {
                 LoadingState()
             }

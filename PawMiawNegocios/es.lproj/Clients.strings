@@ -1449,3 +1449,12 @@
 "In their care" = "Lo tiene a su cargo";
 "Their record or their work" = "Registro suyo o de su trabajo";
 "It may have been combined with another record, or it isn’t one of the patients you can see." = "Puede que se haya combinado con otro expediente o que no sea de los pacientes que puedes ver.";
+
+"Send reminder" = "Enviar recordatorio";
+
+"Mark as done" = "Marcar como hecho";
+
+"Who to call" = "A quién llamar";
+
+/* The Free plan: no Olfato summaries (2026-12-10). */
+"Olfato's summary comes with a paid plan." = "El resumen de Olfato viene con un plan de pago.";

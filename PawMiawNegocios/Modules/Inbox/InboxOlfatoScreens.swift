@@ -140,7 +140,10 @@ struct InboxOlfatoPage: View {
     private var content: some View {
         switch gate {
         case .loading:
-            PageScroll { LoadingState(text: L("Loading Olfato AI")) }
+            PageScroll {
+                ModuleHeader(icon: ProviderSection.olfato.headerIcon, title: ProviderSection.olfato.title)
+                LoadingState(text: L("Loading Olfato AI"))
+            }
         case .notice:
             InboxOlfatoNoticeGate(canConfirm: canEditWorkspace) {
                 await viewer.load()
@@ -168,6 +171,9 @@ struct InboxOlfatoPage: View {
                 menu: model.chat.map { chat in (rename: { renaming = chat }, delete: { deleting = chat }) },
                 onNew: begun ? { startNew() } : nil
             )
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 8)
             if model.gone {
                 PageScroll {
                     EmptyState(systemImage: "message-square-warning", title: L("That chat is not here any more."), message: L("Only you can read your chats, for 90 days."), panel: true)
@@ -273,23 +279,21 @@ struct InboxOlfatoChatBar: View {
     var body: some View {
         HStack(spacing: 8) {
             if let onChats {
-                Button(action: onChats) {
-                    Glyph("panel-left", size: 16).foregroundStyle(Theme.inkStrong).frame(width: 40, height: 40).contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L("Your chats"))
+                IconCircleButton(systemImage: "panel-left", label: L("Your chats"), action: onChats)
             }
-            Image("OlfatoFace").resizable().scaledToFit().frame(width: 28, height: 28).accessibilityHidden(true)
+            Image("OlfatoFace").resizable().scaledToFit().frame(width: 28, height: 28)
+                .background(.white, in: Circle()).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 Text(title).font(.brandHeading(18, relativeTo: .headline)).foregroundStyle(Theme.inkStrong).lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
                 if let petLine {
                     HStack(spacing: 4) {
                         Glyph("paw-print", size: 12)
                         Text(petLine).lineLimit(1)
                     }
-                    .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                    .font(Theme.text(12)).foregroundStyle(Theme.inkStrong)
                 } else {
-                    Text(subtitle).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                    Text(subtitle).font(Theme.text(12)).foregroundStyle(Theme.inkStrong).lineLimit(1)
                 }
             }
             Spacer(minLength: 4)
@@ -298,7 +302,7 @@ struct InboxOlfatoChatBar: View {
                     Button(action: menu.rename) { GlyphLabel(L("Rename"), icon: "pencil") }
                     Button(role: .destructive, action: menu.delete) { GlyphLabel(L("Delete"), icon: "trash-2") }
                 } label: {
-                    IconCircleLabel(size: 40, bordered: false)
+                    IconCircleLabel()
                 }
                 .accessibilityLabel(LF("More for “%@”", title))
             }
@@ -313,9 +317,10 @@ struct InboxOlfatoChatBar: View {
             }
         }
         .padding(.horizontal, sizeClass == .regular ? 16 : 12)
-        .frame(minHeight: 56)
-        .background(Theme.surface)
-        .overlay(alignment: .bottom) { RowDivider() }
+        .frame(minHeight: 64)
+        .environment(\.headerButtons, true)
+        .environment(\.onModuleHero, true)
+        .moduleHeroSurface()
     }
 }
 
@@ -569,7 +574,11 @@ struct InboxRenameChatSheet: View {
                 }
             }
         } content: {
-            PMTextField(L("Name of the chat"), text: $value, key: "title", form: form)
+            FormFlow {
+                FormBlock(question: .what, title: L("Name of the chat"), systemImage: "pencil") {
+                    PMTextField(L("Name of the chat"), text: $value, key: "title", form: form, icon: "pencil")
+                }
+            }
         }
         .presentationDetents([.medium])
         .onAppear { value = title }
@@ -607,11 +616,13 @@ struct InboxOlfatoGatePage: View {
 
     var body: some View {
         PageScroll {
-            VStack(spacing: 12) {
-                Image("OlfatoAI").resizable().scaledToFit().frame(width: 96, height: 96).accessibilityHidden(true)
-                Text(gate == .privateSession ? L("Chats are private.") : "Olfato AI")
-                    .font(.brandHeading(24, relativeTo: .title2)).foregroundStyle(Theme.inkStrong).multilineTextAlignment(.center)
+            ModuleHeader(icon: ProviderSection.olfato.headerIcon, title: ProviderSection.olfato.title,
+                         media: AnyView(Image("OlfatoFace").resizable().scaledToFit().accessibilityHidden(true)))
+            Card(spacing: 12) {
+                if gate == .privateSession { SectionHeading(title: L("Chats are private.")) }
+                if let plan = gate.planRefusal { SectionHeading(title: plan.title) }
                 Text(gate.sentence).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).multilineTextAlignment(.center)
+                if gate.planRefusal != nil { InboxOlfatoPlanAction().padding(.top, 8) }
                 if gate == .off && canEditWorkspace {
                     RouteLink(ProviderRoute.section(.settings)) {
                         HStack(spacing: 6) { Glyph("settings", size: 16); Text(L("Turn it on in Settings")) }
@@ -624,9 +635,6 @@ struct InboxOlfatoGatePage: View {
                         .padding(.top, 8)
                 }
             }
-            .frame(maxWidth: 576)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 32)
         }
     }
 }
@@ -642,35 +650,24 @@ struct InboxOlfatoNoticeGate: View {
 
     var body: some View {
         PageScroll(maxWidth: 1000) {
-            HStack(alignment: .bottom, spacing: 12) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(canConfirm ? L("Before your team uses the chat") : L("Your business has to accept the Olfato AI notice."))
-                        .font(.brandHeading(24, relativeTo: .title2)).foregroundStyle(Theme.inkStrong)
-                    Text(canConfirm
-                         ? L("The Olfato AI notice changed: it now covers the chat too. Read it and confirm it to use Olfato AI.")
-                         : L("Someone who edits the workspace, an owner or an admin, confirms it in Settings › Olfato AI. Until then the chat waits."))
-                        .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                }
-                Spacer(minLength: 0)
-                Image("OlfatoAI").resizable().scaledToFit().frame(width: 80, height: 80).accessibilityHidden(true)
+            ModuleHeader(icon: ProviderSection.olfato.headerIcon, title: ProviderSection.olfato.title,
+                         media: AnyView(Image("OlfatoFace").resizable().scaledToFit().accessibilityHidden(true)))
+            Card {
+                SectionHeading(title: canConfirm ? L("Before your team uses the chat") : L("Your business has to accept the Olfato AI notice."))
+                Text(canConfirm
+                     ? L("The Olfato AI notice changed: it now covers the chat too. Read it and confirm it to use Olfato AI.")
+                     : L("Someone who edits the workspace, an owner or an admin, confirms it in Settings › Olfato AI. Until then the chat waits."))
+                    .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
             }
             if canConfirm {
                 OlfatoNotice(minimumWidth: 300)
                 VStack(alignment: .leading, spacing: 6) {
-                    Toggle(isOn: $checked) {
-                        Text(L("I’ve read this and our clients are informed as our policies require"))
-                            .font(Theme.text(15, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                    }
-                    .toggleStyle(PMSwitchStyle())
-                    .onChange(of: checked) { _, value in if value { error = nil } }
+                    ToggleRow(title: L("I’ve read this and our clients are informed as our policies require"), isOn: $checked, icon: "shield")
+                        .onChange(of: checked) { _, value in if value { error = nil } }
                     if let error {
                         Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral)
                     }
                 }
-                .padding(14)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous).strokeBorder(error != nil ? Theme.coral : Theme.borderSoft, lineWidth: 1))
-                .overlay { if error != nil { RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous).inset(by: -3).strokeBorder(Theme.coral.opacity(0.2), lineWidth: 3) } }
                 HStack {
                     Spacer()
                     PMButton(L("Confirm and open the chat"), isWorking: saving) { Task { await confirm() } }

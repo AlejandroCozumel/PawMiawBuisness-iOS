@@ -16,7 +16,7 @@ import PhotosUI
 
 // MARK: - What the setup reads (GET /provider-setup)
 
-struct HomeSetupState: Decodable {
+nonisolated struct HomeSetupState: Decodable {
     struct Service: Decodable {
         let serviceId: String
         let offered: Bool?
@@ -132,24 +132,19 @@ struct HomeRegionCard: View {
 
     var body: some View {
         let canEditRegion = workspace.can(.billingManage)
-        Card(padding: 16, tint: Theme.mango) {
-            HStack(alignment: .top, spacing: 12) {
-                Glyph("earth", size: 20).foregroundStyle(Theme.inkStrong).padding(.top, 2)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L("Confirm your region and money")).font(.brandHeading(20, relativeTo: .title3)).foregroundStyle(Theme.inkStrong)
-                    Text(L("Your workspace was set up before we asked. Choose your time zone yourself and check the money — nothing stops meanwhile."))
-                        .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                    if canEditRegion {
-                        PMButton(L("Confirm@region"), systemImage: "save", size: .compact) { actions?.sheet = .setup(.region) }
-                            .padding(.top, 8)
-                    } else {
-                        Text(L("The owner or whoever manages billing confirms the money. Ask them to open Home.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                            .padding(.top, 8)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
+        NoticeCard(
+            tone: .custom(Theme.mango),
+            title: L("Confirm your region and money"),
+            message: canEditRegion
+                ? L("Your workspace was set up before we asked. Choose your time zone yourself and check the money — nothing stops meanwhile.")
+                : L("The owner or whoever manages billing confirms the money. Ask them to open Home."),
+            icon: "earth",
+            look: .banner,
+            actionTitle: canEditRegion ? L("Confirm@region") : nil,
+            actionVariant: .primary,
+            actionIcon: "arrow-right",
+            action: canEditRegion ? { actions?.sheet = .setup(.region) } : nil
+        )
     }
 }
 
@@ -158,19 +153,17 @@ struct HomePatientAccessCard: View {
     @Environment(HomeActions.self) private var actions: HomeActions?
 
     var body: some View {
-        Card(padding: 16, tint: Hue.mint.color) {
-            HStack(alignment: .top, spacing: 12) {
-                Glyph("file-heart", size: 20).foregroundStyle(Theme.inkStrong).padding(.top, 2)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L("Who sees your patients’ history?")).font(.brandHeading(20, relativeTo: .title3)).foregroundStyle(Theme.inkStrong)
-                    Text(L("Choose whether vets and support staff see every patient’s history or only the ones in their care. We recommend all. Until you choose, everyone sees what they see today, plus what is in their care."))
-                        .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                    PMButton(L("Choose"), systemImage: "arrow-right", size: .compact) { actions?.go(.patientAccess) }
-                        .padding(.top, 8)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
+        NoticeCard(
+            tone: .custom(Hue.mint.color),
+            title: L("Who sees your patients’ history?"),
+            message: L("Choose whether vets and support staff see every patient’s history or only the ones in their care. Recommended: all patients."),
+            icon: "file-heart",
+            look: .banner,
+            actionTitle: L("Choose"),
+            actionVariant: .primary,
+            actionIcon: "arrow-right",
+            action: { actions?.go(.patientAccess) }
+        )
     }
 }
 
@@ -219,43 +212,49 @@ private struct HomeRegionSheet: View {
         let saved = state.location?.availability?.timezone
         let device = TimeZone.current.identifier
         let preset = countries.first { $0.country == country }
-        FormField(label: L("Time zone"), key: "timezone", hint: L("It sets \"today\", your hours, reminders and the day's cash."), form: form, required: true) {
-            Button { pickingZone = true } label: {
-                HStack {
-                    Text(timezone.isEmpty ? L("Choose the time zone") : TeamHours.zoneLabel(timezone)).foregroundStyle(timezone.isEmpty ? Theme.inkSoft : Theme.inkStrong)
-                    Spacer()
-                    Glyph("chevrons-up-down", size: 16).foregroundStyle(Theme.inkSoft)
+        FormFlow {
+            FormBlock(question: .where, title: L("Region"), systemImage: "earth") {
+                FormField(label: L("Time zone"), key: "timezone", hint: L("It sets \"today\", your hours, reminders and the day's cash."), form: form, required: true, icon: "clock-3", picks: true) {
+                    Button { pickingZone = true } label: {
+                        Text(timezone.isEmpty ? L("Choose the time zone") : TeamHours.zoneLabel(timezone)).foregroundStyle(timezone.isEmpty ? Theme.inkSoft : Theme.inkStrong)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                            .fieldChrome(invalid: form.error("timezone") != nil)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .fieldChrome(invalid: form.error("timezone") != nil)
+                FormChoices(options: zoneOptions(saved: saved, device: device, preset: preset?.timezone),
+                            selection: Binding(get: { timezone.nonEmpty }, set: { if let zone = $0 { timezone = zone; form.clear("timezone") } }))
+                CountryField(code: country, key: "country", hint: country.isEmpty || preset != nil ? L("We fill in its usual currency, tax and language. Check each one.") : L("No preset for this country yet. Choose your currency, tax and client language below."), form: form) { code in
+                    pick(country: code)
+                }
+                FormField(label: L("Language of emails to your clients"), hint: L("Used when a client hasn't chosen one."), required: true) {
+                    FormChoices(options: [OptionCard("es", title: "Español", icon: "languages", hue: .mint), OptionCard("en", title: "English", icon: "languages", hue: .mint)], selection: $language)
+                }
             }
-            .buttonStyle(.plain)
-        }
-        FlowLayout(spacing: 6) {
-            if let saved, saved != "UTC" {
-                FilterChip(title: LF("Saved now: %@", TeamHours.zoneLabel(saved)), isSelected: timezone == saved) { timezone = saved; form.clear("timezone") }
+            FormBlock(question: .price, title: L("Money")) {
+                if locked {
+                    FormFacts([FormFact(L("Currency"), value: currency, icon: "lock")])
+                    Text(LF("Everything the business charges is in %@. Now that money has been recorded in it, it no longer changes.", currency)).font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
+                } else {
+                    MenuField(label: L("Currency"), options: Array(Set(TeamRegion.currencies + [currency])).sorted().map { ($0, $0) }, selection: $currency, required: true, icon: "coins",
+                              hint: L("Everything is charged in it. It is fixed once you record your first bill."))
+                }
+                PMTextField(L("Sales tax"), text: $tax, key: "tax", form: form, hint: L("The standard rate (IVA, VAT). 0 if you don't charge it."), keyboard: .decimalPad, required: true, icon: "percent")
+                ToggleRow(title: L("My prices already include tax"), subtitle: included ? L("A price of 100 is what the client pays; the tax is inside it.") : L("The tax is added on top of each price."), isOn: $included, icon: "receipt-text")
             }
-            FilterChip(title: LF("This device says: %@", TeamHours.zoneLabel(device)), isSelected: timezone == device) { timezone = device; form.clear("timezone") }
-            if let zone = preset?.timezone, zone != device, zone != saved {
-                FilterChip(title: "\(CountryPicker.name(country) ?? country): \(TeamHours.zoneLabel(zone))", isSelected: timezone == zone) { timezone = zone; form.clear("timezone") }
-            }
         }
-        CountryField(code: country, key: "country", hint: country.isEmpty || preset != nil ? L("We fill in its usual currency, tax and language. Check each one.") : L("No preset for this country yet. Choose your currency, tax and client language below."), form: form) { code in
-            pick(country: code)
+    }
+
+    /// The time zones to choose in one tap: the saved one, the device's, the country's usual.
+    private func zoneOptions(saved: String?, device: String, preset: String?) -> [OptionCard<String>] {
+        var options: [OptionCard<String>] = []
+        if let saved, saved != "UTC" { options.append(OptionCard(saved, title: LF("Saved now: %@", TeamHours.zoneLabel(saved)), icon: nil, hue: .mint)) }
+        if device != saved { options.append(OptionCard(device, title: LF("This device says: %@", TeamHours.zoneLabel(device)), icon: nil, hue: .mint)) }
+        if let zone = preset, zone != device, zone != saved {
+            options.append(OptionCard(zone, title: "\(CountryPicker.name(country) ?? country): \(TeamHours.zoneLabel(zone))", icon: nil, hue: .mint))
         }
-        if locked {
-            FormField(label: L("Currency")) {
-                HStack(spacing: 8) { Glyph("lock", size: 16); Text(currency) }.font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong).frame(maxWidth: .infinity, alignment: .leading).fieldChrome()
-            }
-            Text(LF("Everything the business charges is in %@. Now that money has been recorded in it, it no longer changes.", currency)).font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
-        } else {
-            MenuField(label: L("Currency"), options: Array(Set(TeamRegion.currencies + [currency])).sorted().map { ($0, $0) }, selection: $currency, required: true)
-            Text(L("Everything is charged in it. It is fixed once you record your first bill.")).font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
-        }
-        PMTextField(L("Sales tax"), text: $tax, key: "tax", form: form, hint: L("The standard rate (IVA, VAT). 0 if you don't charge it."), keyboard: .decimalPad, required: true)
-        ToggleRow(title: L("My prices already include tax"), subtitle: included ? L("A price of 100 is what the client pays; the tax is inside it.") : L("The tax is added on top of each price."), isOn: $included)
-        FormField(label: L("Language of emails to your clients"), hint: L("Used when a client hasn't chosen one."), required: true) {
-            ChoiceCards(options: [("es", "Español", nil), ("en", "English", nil)], selection: $language)
-        }
+        return options
     }
 
     private func load() async {
@@ -346,10 +345,16 @@ private struct HomePricesSheet: View {
             } else if unpriced.isEmpty {
                 EmptyState(systemImage: "badge-dollar-sign", title: L("Every service you offer has a price."), accent: Theme.blue)
             } else {
-                ForEach(unpriced, id: \.serviceId) { service in
-                    MoneyField(label: labels[service.serviceId] ?? service.serviceId,
-                               cents: Binding(get: { prices[service.serviceId] ?? nil }, set: { prices[service.serviceId] = $0 }),
-                               key: service.serviceId, form: form, hint: L("No price"))
+                FormFlow {
+                    FormBlock(question: .price, title: L("Prices for your services")) {
+                        FormGrid {
+                            ForEach(unpriced, id: \.serviceId) { service in
+                                MoneyField(label: labels[service.serviceId] ?? service.serviceId,
+                                           cents: Binding(get: { prices[service.serviceId] ?? nil }, set: { prices[service.serviceId] = $0 }),
+                                           key: service.serviceId, form: form, hint: L("No price"))
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -413,10 +418,17 @@ private struct HomePolicySheet: View {
         ProviderModal(title: L("No-show and late-cancel policy"), subtitle: L("The fee is offered when a visit is missed or cancelled late — never charged on its own."), systemImage: "circle-slash", accent: .aqua,
                       isDirty: settings != nil, form: form, primaryTitle: settings == nil ? nil : L("Save"), isWorking: saving, primaryIcon: "save", onPrimary: save) {
             if settings != nil {
-                MoneyField(label: L("Fee"), cents: $fee, key: "fee", form: form, hint: L("Leave empty for no fee."))
-                MenuField(label: L("A cancellation is late when it comes less than"), options: [2, 4, 12, 24, 48].map { ($0, LF("%d hours before", $0)) }, selection: $window)
-                // The family sees the business's terms (docs/family-money.md §5): before booking and on each visit.
-                Text(L("Families see this fee, and until when they can cancel without it, when they book and on every visit.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                FormFlow {
+                    FormBlock(question: .price, title: L("Fee"), hint: L("Leave empty for no fee.")) {
+                        MoneyField(label: L("Fee"), cents: $fee, key: "fee", form: form)
+                    }
+                    // Long names: the title says them whole where the field, on a phone, cuts them.
+                    FormBlock(question: .when, title: L("A cancellation is late when it comes less than"), systemImage: "clock-3") {
+                        MenuField(label: L("A cancellation is late when it comes less than"), options: [2, 4, 12, 24, 48].map { ($0, LF("%d hours before", $0)) }, selection: $window, icon: "clock-3")
+                        // The family sees the business's terms (docs/family-money.md §5): before booking and on each visit.
+                        Text(L("Families see this fee, and until when they can cancel without it, when they book and on every visit.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                    }
+                }
             } else if failed {
                 ErrorState(message: L("Could not load the store settings.")) { await load() }
             } else {
@@ -471,8 +483,14 @@ private struct HomeCashDrawerSheet: View {
         ProviderModal(title: L("Cash drawer"), systemImage: "wallet", accent: .aqua, isDirty: settings != nil, form: form,
                       primaryTitle: settings == nil ? nil : L("Save"), isWorking: saving, primaryIcon: "save", onPrimary: save) {
             if settings != nil {
-                MoneyField(label: L("Starting cash"), cents: $starting, key: "starting", form: form, hint: L("What the drawer starts the first shift with. After that, each close leaves the next one's."))
-                MoneyField(label: L("Warn me when the cash count is off by more than"), cents: $alert, key: "alert", form: form, hint: L("When a register closes off by more, it asks for a note and tells the owners. Leave empty for no warning."))
+                FormFlow {
+                    FormBlock(question: .price, title: L("Starting cash"), hint: L("What the drawer starts the first shift with. After that, each close leaves the next one's."), systemImage: "wallet") {
+                        MoneyField(label: L("Starting cash"), cents: $starting, key: "starting", form: form, icon: "wallet")
+                    }
+                    FormBlock(question: .price, title: L("Warn me when the cash count is off by more than"), hint: L("When a register closes off by more, it asks for a note and tells the owners. Leave empty for no warning."), systemImage: "bell-ring") {
+                        MoneyField(label: L("Warn me when the cash count is off by more than"), cents: $alert, key: "alert", form: form, icon: "bell-ring")
+                    }
+                }
             } else if failed {
                 ErrorState(message: L("Could not load the store settings.")) { await load() }
             } else {
@@ -544,21 +562,26 @@ private struct HomeReceiptSheet: View {
         ProviderModal(title: L("Receipt and legal details"), subtitle: L("What your receipts and, later, your invoices carry."), systemImage: "receipt-text", accent: .aqua,
                       isDirty: state != nil, form: form, primaryTitle: state == nil ? nil : L("Save"), isWorking: saving, primaryIcon: "save", onPrimary: save) {
             if let state {
-                PhotoField(label: L("Receipt logo"), currentURL: state.legal?.receiptLogoUrl ?? state.business?.logoUrl, draft: $logo,
-                           allowsRemove: false, addTitle: L("Add a logo"), changeTitle: L("Change logo"))
-                PMTextField(L("Legal name"), text: $legalName, key: "legalName", form: form, prompt: L("e.g. Veterinaria Sol SA de CV"), hint: L("As it appears with your tax authority."))
-                PMTextField(mexico ? L("RFC") : L("Tax id"), text: $taxId, key: "taxId", form: form, capitalization: .characters)
-                PMTextField(mexico ? L("Régimen fiscal") : L("Tax regime"), text: $taxRegime, key: "taxRegime", form: form)
-                if mexico {
-                    FlowLayout(spacing: 6) {
-                        ForEach(Self.regimes, id: \.self) { regime in
-                            FilterChip(title: String(regime.prefix(3)), isSelected: taxRegime == regime) { taxRegime = regime }
-                                .accessibilityLabel(regime)
+                FormFlow {
+                    FormBlock(question: .settings, title: L("Details"), systemImage: "receipt-text") {
+                        PhotoField(label: L("Receipt logo"), currentURL: state.legal?.receiptLogoUrl ?? state.business?.logoUrl, draft: $logo,
+                                   allowsRemove: false, addTitle: L("Add a logo"), changeTitle: L("Change logo"))
+                        PMTextField(L("Legal name"), text: $legalName, key: "legalName", form: form, prompt: L("e.g. Veterinaria Sol SA de CV"), hint: L("As it appears with your tax authority."), icon: "building-2")
+                        FormGrid {
+                            PMTextField(mexico ? L("RFC") : L("Tax id"), text: $taxId, key: "taxId", form: form, capitalization: .characters, icon: "hash")
+                            PMTextField(mexico ? L("Régimen fiscal") : L("Tax regime"), text: $taxRegime, key: "taxRegime", form: form, icon: "file-text")
+                        }
+                        if mexico {
+                            FormChoices(options: Self.regimes.map { OptionCard($0, title: String($0.prefix(3)), description: String($0.dropFirst(3)).trimmingCharacters(in: CharacterSet(charactersIn: " -–—")), icon: nil, hue: .periwinkle) },
+                                        selection: Binding(get: { Self.regimes.contains(taxRegime) ? taxRegime : nil }, set: { if let regime = $0 { taxRegime = regime } }),
+                                        minimum: 160)
                         }
                     }
-                }
-                if state.canEditRegion == true {
-                    PMTextField(L("Receipt footer"), text: $footer, key: "receiptFooter", form: form, hint: L("A thank-you, your return policy, your hours."), multiline: true)
+                    if state.canEditRegion == true {
+                        FormBlock(question: .notes, title: L("Receipt footer"), hint: L("A thank-you, your return policy, your hours.")) {
+                            PMTextField(L("Receipt footer"), text: $footer, key: "receiptFooter", form: form, multiline: true, icon: "notebook-pen")
+                        }
+                    }
                 }
             } else if failed {
                 ErrorState(message: L("Could not load the legal details.")) { await load() }
@@ -656,7 +679,7 @@ private struct HomeTeamSetupSheet: View {
                         }
                         .padding(12)
                         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)

@@ -53,29 +53,29 @@ struct HospOnCallPanel: View {
                                         Text(L("After hours, warnings go to the care team at this location.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
                                     }
                                 }
-                                .padding(16)
+                                .padding(.vertical, 8)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
                             } else {
-                                ForEach(now) { shift in
-                                    HStack(spacing: 12) {
-                                        Avatar(name: shift.member?.name, imageURL: shift.member?.image, size: 48, tint: Theme.lime)
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(shift.member?.name ?? L("Team member")).font(.brandHeading(18, relativeTo: .headline)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                                            HStack(spacing: 4) {
-                                                Glyph("clock-3", size: 14)
-                                                Text(LF("Until %@", HospFmt.dateTime(shift.endsAt, zone)))
+                                VStack(spacing: 0) {
+                                    ForEach(Array(now.enumerated()), id: \.element.id) { index, shift in
+                                        if index > 0 { RowDivider() }
+                                        HStack(spacing: 12) {
+                                            Avatar(name: shift.member?.name, imageURL: shift.member?.image, size: 48, tint: Theme.lime)
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(shift.member?.name ?? L("Team member")).font(.brandHeading(18, relativeTo: .headline)).foregroundStyle(Theme.inkStrong).lineLimit(1)
+                                                HStack(spacing: 4) {
+                                                    Glyph("clock-3", size: 14)
+                                                    Text(LF("Until %@", HospFmt.dateTime(shift.endsAt, zone)))
+                                                }
+                                                .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                                                if let note = shift.note?.nonEmpty { Text(note).font(Theme.text(12)).italic().foregroundStyle(Theme.inkSoft).lineLimit(1) }
                                             }
-                                            .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                                            if let note = shift.note?.nonEmpty { Text(note).font(Theme.text(12)).italic().foregroundStyle(Theme.inkSoft).lineLimit(1) }
+                                            Spacer(minLength: 8)
+                                            Glyph("phone-call", size: 16).foregroundStyle(Theme.inkStrong)
+                                                .frame(width: 36, height: 36).background(Theme.wash(Theme.lime, 45), in: Circle())
                                         }
-                                        Spacer(minLength: 8)
-                                        Glyph("phone-call", size: 16).foregroundStyle(Theme.inkStrong)
-                                            .frame(width: 36, height: 36).background(Theme.wash(Theme.lime, 45), in: Circle())
+                                        .padding(.vertical, 10)
                                     }
-                                    .padding(16)
-                                    .background(Theme.wash(Theme.lime, 16), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.lime, 70, with: Theme.borderSoft), lineWidth: 1.5))
                                 }
                             }
                         } else if let error {
@@ -108,8 +108,7 @@ struct HospOnCallPanel: View {
                                         shiftRow(shift, current: nowIds.contains(shift.id))
                                     }
                                 }
-                                .clipShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                                .padding(.horizontal, -16)
                             }
                         }
                     }
@@ -338,19 +337,12 @@ struct HospSettingsPanel: View {
     }
 
     private func minutes(_ label: String, _ text: Binding<String>, key: String, hint: String) -> some View {
-        FormField(label: label, key: key, hint: hint, form: form) {
-            HStack {
-                TextField("", text: text).keyboardType(.numberPad)
-                Text(L("min")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-            }
-            .fieldChrome(invalid: form.error(key) != nil)
+        PMTextField(label, text: text, key: key, form: form, hint: hint, keyboard: .numberPad, suffix: L("min"))
             .disabled(!canEdit)
             .onChange(of: text.wrappedValue) { _, value in
                 let digits = value.filter(\.isNumber)
                 if digits != value { text.wrappedValue = digits }
-                form.clear(key)
             }
-        }
     }
 
     private func fill(_ s: HospSettings) {

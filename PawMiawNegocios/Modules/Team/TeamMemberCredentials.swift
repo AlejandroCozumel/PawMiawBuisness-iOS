@@ -312,7 +312,7 @@ struct TeamCredentialsCard: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     private func load() async {
@@ -446,15 +446,12 @@ struct TeamCredentialSheet: View {
         ) {
             save()
         } content: {
-            if let reason { NoticeCard(tone: .info, title: reason) }
+            if let reason { FormNotice(title: reason) }
             if !editing {
                 if offered.count > 1 {
                     FormField(label: L("Type"), key: "type", form: form) {
-                        FlowLayout(spacing: 6) {
-                            ForEach(offered, id: \.self) { value in
-                                FilterChip(title: TeamCredentialRules.label(value), isSelected: type == value) { type = value; form.errors = [:] }
-                            }
-                        }
+                        FormChoices(options: offered.map { OptionCard($0, title: TeamCredentialRules.label($0), icon: "id-card", hue: .teal) },
+                                    selection: Binding(get: { type }, set: { type = $0; form.errors = [:] }), minimum: 160)
                     }
                 }
                 if let note = TeamCredentialRules.note(type) {
@@ -462,11 +459,11 @@ struct TeamCredentialSheet: View {
                 }
             }
             if type == "certification" {
-                PMTextField(L("Certification"), text: $title, key: "title", form: form, prompt: L("e.g. Fear Free Certified, Certified Master Groomer"), capitalization: .words)
-                PMTextField(L("Issued by"), text: $issuer, key: "issuer", form: form, prompt: L("e.g. NDGAA, Fear Free, CCPDT"), hint: L("Optional."))
+                PMTextField(L("Certification"), text: $title, key: "title", form: form, prompt: L("e.g. Fear Free Certified, Certified Master Groomer"), capitalization: .words, icon: "award")
+                PMTextField(L("Issued by"), text: $issuer, key: "issuer", form: form, prompt: L("e.g. NDGAA, Fear Free, CCPDT"), hint: L("Optional."), icon: "landmark")
             }
             if type == "vet_tech_license" {
-                MenuField(label: L("Designation"), options: TeamCredentialRules.designations.map { ($0, $0) }, selection: Binding(get: { designation }, set: { issuer = $0 }), key: "designation", form: form)
+                MenuField(label: L("Designation"), options: TeamCredentialRules.designations.map { ($0, $0) }, selection: Binding(get: { designation }, set: { issuer = $0 }), key: "designation", form: form, icon: "award")
             }
             PMTextField(
                 TeamCredentialRules.numberLabel(type),
@@ -475,19 +472,20 @@ struct TeamCredentialSheet: View {
                 form: form,
                 prompt: type == "cedula_profesional" ? "1234567" : type == "dea" ? "AB1234563" : nil,
                 keyboard: type == "cedula_profesional" ? .numberPad : .asciiCapable,
-                capitalization: .characters
+                capitalization: .characters,
+                icon: "id-card"
             )
             if hasState {
-                MenuField(label: L("State"), options: [("", L("Choose the state"))] + TeamCredentialRules.usStates.map { ($0.code, $0.name) }, selection: $region, key: "region", form: form)
+                MenuField(label: L("State"), options: [("", L("Choose the state"))] + TeamCredentialRules.usStates.map { ($0.code, $0.name) }, selection: $region, key: "region", form: form, icon: "map-pin")
             }
             if type == "other_license" {
-                PMTextField(L("Issued by"), text: $issuer, key: "issuer", form: form, prompt: L("e.g. Colegio de Médicos Veterinarios"))
+                PMTextField(L("Issued by"), text: $issuer, key: "issuer", form: form, prompt: L("e.g. Colegio de Médicos Veterinarios"), icon: "landmark")
             }
             OptionalDateField(label: L("Expires"), date: $expires, placeholder: L("Choose a day"), zone: .current,
                               defaultDate: Calendar.current.date(byAdding: .year, value: 1, to: Date()) ?? Date(),
-                              key: "expires", form: form, hint: L("Optional. An expired credential stops counting."))
+                              key: "expires", form: form, hint: L("Optional. An expired credential stops counting."), icon: "calendar-days")
             if type == "dea" {
-                PMTextField(L("Address of the DEA registration"), text: $address, key: "address", form: form, hint: L("Printed with the DEA number on controlled prescriptions."))
+                PMTextField(L("Address of the DEA registration"), text: $address, key: "address", form: form, hint: L("Printed with the DEA number on controlled prescriptions."), icon: "map-pin")
             }
             if let registry = TeamCredentialRules.registry(type), let url = URL(string: registry.url) {
                 Button { openURL(url) } label: {
@@ -500,24 +498,11 @@ struct TeamCredentialSheet: View {
                 .buttonStyle(.plain)
             }
             if !editing && isSelf {
-                Button { declare.toggle(); form.clear("declare") } label: {
-                    HStack(alignment: .top, spacing: 12) {
-                        Tick(on: declare).padding(.top, 2)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(L("I declare this credential is mine and in force")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                            Text(L("Your declaration is kept in the audit log. It shows as verified once someone checks it in the official registry.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-                        }
-                        .multilineTextAlignment(.leading)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(12)
-                    .contentShape(Rectangle())
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+                FormField(label: "", key: "declare", form: form) {
+                    FormChoice(title: L("I declare this credential is mine and in force"),
+                               detail: L("Your declaration is kept in the audit log. It shows as verified once someone checks it in the official registry."),
+                               icon: "shield-check", hue: .teal, selected: declare, multiple: true, invalid: form.error("declare") != nil) { declare.toggle(); form.clear("declare") }
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(declare ? .isSelected : [])
-                .id("declare")
-                if let error = form.error("declare") { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
             } else if !editing {
                 Text(LF("%@ declares it is theirs from their own account; until then it shows as not declared.", memberName.nonEmpty ?? L("The professional")))
                     .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)

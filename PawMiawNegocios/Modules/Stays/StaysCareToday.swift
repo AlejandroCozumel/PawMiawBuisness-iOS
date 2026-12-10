@@ -19,11 +19,12 @@ private struct StaysReportTarget: Identifiable {
 
 struct StaysCareTodayView: View {
     let canCare: Bool
+    @Binding var day: String?
 
     @EnvironmentObject private var workspace: Workspace
-    @State private var day: String?
     @State private var board: StaysCareBoard?
     @State private var error: String?
+    @State private var quickAction: QuickConfirmation?
     @State private var reportFor: StaysReportTarget?
 
     /// Today as the place's clock has it, from the board read for it.
@@ -43,6 +44,7 @@ struct StaysCareTodayView: View {
         }
         .reloadsOnScope { await load() }
         .onChange(of: day) { _, _ in Task { await load() } }
+        .quickConfirmation($quickAction)
         .sheet(item: $reportFor) { target in
             StaysReportCardSheet(stayId: target.stayId, pets: [target.pet], familyOnApp: nil, initialPetId: target.pet.id) { Task { await load() } }
         }
@@ -68,19 +70,16 @@ struct StaysCareTodayView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    @ViewBuilder
     private var header: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            let today = todayKey ?? StaysDay.today()
-            WeekCard(day: askedDay ?? today, today: today) { day = $0 == today ? nil : $0 }
-            if !tasks.isEmpty {
-                let done = tasks.filter { $0.status != "pending" }.count
-                let skipped = tasks.filter { $0.status == "skipped" }.count
-                HStack(spacing: 12) {
-                    // The day's progress (web: a 10 pt bar, the blue over the muted track).
-                    ProgressBar(value: Double(done) / Double(max(1, tasks.count)), height: 10, width: 160, track: Theme.surfaceMuted)
-                    Text(LF("%d of %d done", done - skipped, tasks.count) + (skipped > 0 ? " · " + LP(skipped, "%d skipped", "%d skipped (plural)") : ""))
-                        .font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkSoft)
-                }
+        if !tasks.isEmpty {
+            let done = tasks.filter { $0.status != "pending" }.count
+            let skipped = tasks.filter { $0.status == "skipped" }.count
+            HStack(spacing: 12) {
+                // The day's progress (web: a 10 pt bar, the blue over the muted track).
+                ProgressBar(value: Double(done) / Double(max(1, tasks.count)), height: 10, width: 160, track: Theme.surfaceMuted)
+                Text(LF("%d of %d done", done - skipped, tasks.count) + (skipped > 0 ? " · " + LP(skipped, "%d skipped", "%d skipped (plural)") : ""))
+                    .font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkSoft)
             }
         }
     }
@@ -114,7 +113,7 @@ struct StaysCareTodayView: View {
             .fixedSize(horizontal: false, vertical: true)
             .background(Theme.borderSoft)
             .clipShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
 
             if let client = pet.clientName {
                 FlowLayout(spacing: 16) {
@@ -157,7 +156,7 @@ struct StaysCareTodayView: View {
                             Spacer(minLength: 0)
                         }
                         .padding(12)
-                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: 1, dash: [5, 3])))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 3])))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -206,10 +205,10 @@ struct StaysCareTodayView: View {
             Spacer(minLength: 4)
             if canCare {
                 if finished {
-                    PMButton(L("Undo"), variant: .outline, size: .compact) { mark(task.id, "pending") }
+                    PMButton(L("Undo"), variant: .outline, size: .compact) { confirmMark(task.id, "pending", title: L("Undo")) }
                 } else {
-                    IconCircleButton(systemImage: "skip-forward", label: L("Skip"), tint: Theme.inkSoft) { mark(task.id, "skipped") }
-                    IconCircleButton(systemImage: "check", label: L("Done"), tint: Theme.blue) { mark(task.id, "done") }
+                    IconCircleButton(systemImage: "skip-forward", label: L("Skip"), tint: Theme.inkSoft) { confirmMark(task.id, "skipped", title: L("Skip")) }
+                    IconCircleButton(systemImage: "check", label: L("Done"), tint: Theme.blue) { confirmMark(task.id, "done", title: L("Done")) }
                 }
             }
         }
@@ -217,7 +216,7 @@ struct StaysCareTodayView: View {
         .padding(.vertical, 8)
         .background(task.status == "done" ? AnyShapeStyle(Theme.wash(Theme.lime, 30)) : task.status == "skipped" ? AnyShapeStyle(Theme.surfaceMuted) : AnyShapeStyle(Color.clear),
                     in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(task.status == "pending" ? Theme.borderSoft : Color.clear, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(task.status == "pending" ? Theme.borderSoft : Color.clear, lineWidth: Theme.borderWidth))
         .opacity(task.status == "skipped" ? 0.7 : 1)
     }
 
@@ -268,6 +267,10 @@ struct StaysCareTodayView: View {
                 day = shown == todayKey ? nil : shown
             }
         }
+    }
+
+    private func confirmMark(_ taskId: String, _ status: String, title: String) {
+        quickAction = QuickConfirmation(title: title, icon: "clipboard-check") { mark(taskId, status) }
     }
 
     /// Ticked on the spot: the board changes before the server answers, and goes back if it refuses.

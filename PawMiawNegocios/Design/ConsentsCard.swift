@@ -613,7 +613,12 @@ struct ConsentsCard: View {
                 Text(L("No consents on this one. Ask for one when the service needs the family’s signature."))
                     .font(Theme.smallFont).foregroundStyle(Theme.inkSoft)
             } else {
-                ForEach(items) { consent in row(consent) }
+                VStack(spacing: 0) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, consent in
+                        if index > 0 { RowDivider() }
+                        row(consent)
+                    }
+                }
             }
         }
     }
@@ -652,7 +657,7 @@ struct ConsentsCard: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background((missing > 0 ? Theme.mango : ProviderState.done.color).opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke((missing > 0 ? Theme.mango : Theme.borderSoft).opacity(0.6), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke((missing > 0 ? Theme.mango : Theme.borderSoft).opacity(0.6), lineWidth: Theme.borderWidth))
     }
 
     // MARK: A consent
@@ -662,19 +667,17 @@ struct ConsentsCard: View {
         let cancellable = consent.status == "draft" || consent.status == "pending"
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "signature").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.inkSoft).frame(width: 18)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(consent.title).font(Theme.text(15, weight: .bold)).foregroundStyle(Theme.inkStrong).fixedSize(horizontal: false, vertical: true)
-                    FlowLayout(spacing: 6) {
-                        StatusChip(text: ConsentWords.status(consent.status), state: ConsentWords.state(consent.status), outlined: consent.status == "draft")
-                        if context.pets.count > 1, let pet = consent.petName?.nonEmpty { HueChip(text: pet, hue: .grey, systemImage: "pawprint.fill") }
-                        if consent.validity == "standing" { HueChip(text: ConsentWords.validity(consent.validity, consent.validDays), hue: .grey) }
-                        if let amount = consent.amountText { HueChip(text: amount, hue: .butter, systemImage: "dollarsign.circle") }
-                    }
-                    Text(ConsentWords.line(consent)).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).fixedSize(horizontal: false, vertical: true)
-                }
+                Image(systemName: "signature").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.inkSoft).frame(width: 18).padding(.top, 2)
+                Text(consent.title).font(Theme.text(15, weight: .bold)).foregroundStyle(Theme.inkStrong).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
+            FlowLayout(spacing: 6) {
+                StatusChip(text: ConsentWords.status(consent.status), state: ConsentWords.state(consent.status), outlined: consent.status == "draft")
+                if context.pets.count > 1, let pet = consent.petName?.nonEmpty { HueChip(text: pet, hue: .grey, systemImage: "pawprint.fill") }
+                if consent.validity == "standing" { HueChip(text: ConsentWords.validity(consent.validity, consent.validDays), hue: .grey) }
+                if let amount = consent.amountText { HueChip(text: amount, hue: .butter, systemImage: "dollarsign.circle") }
+            }
+            Text(ConsentWords.line(consent)).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).fixedSize(horizontal: false, vertical: true)
             FlowLayout(spacing: 8) {
                 if canManage && consent.status == "draft" {
                     PMButton(L("Enter amount"), systemImage: "dollarsign.circle", size: .compact) { sheet = .amount(consent) }
@@ -694,12 +697,9 @@ struct ConsentsCard: View {
                     PMButton(L("Revoke"), systemImage: "arrow.uturn.backward", variant: .destructive, size: .compact) { sheet = .revoke(consent) }
                 }
             }
-            .padding(.leading, 28)
         }
-        .padding(12)
+        .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.borderSoft, lineWidth: 1))
     }
 
     // MARK: Sheets
@@ -1043,7 +1043,7 @@ struct ConsentSignSheet: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.borderSoft, lineWidth: Theme.borderWidth))
         .accessibilityLabel(L("The consent’s text"))
         FormField(label: "", key: "agree", form: form) {
             ToggleRow(title: L("I have read and agree"), isOn: Binding(get: { agree }, set: { agree = $0; form.clear("agree") }))
@@ -1196,7 +1196,7 @@ struct ConsentTypedSignature: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white)
-            RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.borderSoft, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+            RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [6, 4]))
             if text.isEmpty {
                 Text(L("Your signature shows here")).font(Theme.text(14, weight: .semibold)).foregroundStyle(Color(white: 0.55))
             } else {
@@ -1274,7 +1274,7 @@ struct ConsentViewSheet: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.borderSoft, lineWidth: Theme.borderWidth))
         ModalSection(title: L("Signature")) {
             if consent.signedAt != nil {
                 SignatureMarkView(mark: SignatureMark(kind: (consent.mark?.kind == "typed" ? consent.mark?.text : nil) != nil ? "typed" : "drawn", text: consent.mark?.kind == "typed" ? consent.mark?.text : nil, imageDataUrl: consent.signatureDataUrl ?? consent.mark?.imageDataUrl))
@@ -1372,8 +1372,8 @@ struct ConsentSendSheet: View {
                     ModalSection(title: L("Where to send it")) {
                         PMTextField(L("Client’s email"), text: $email, key: "email", form: form, prompt: L("name@example.com"),
                                     hint: L("The code goes to this email. Empty uses the email on the client’s file."), keyboard: .emailAddress, capitalization: .never, optional: true)
-                        PMTextField(L("Phone for WhatsApp (optional)"), text: $phone, key: "phone", form: form, prompt: "+52 55 1234 5678",
-                                    hint: L("With a phone you get a “Share by WhatsApp” button. The code still goes by email."), keyboard: .phonePad, capitalization: .never, optional: true)
+                        PhoneField(L("Phone for WhatsApp (optional)"), phone: $phone, key: "phone", form: form,
+                                   hint: L("With a phone you get a “Share by WhatsApp” button. The code still goes by email."))
                         FormField(label: L("The link works for")) {
                             FlowLayout(spacing: 8) {
                                 ForEach([1, 3, 7, 14, 30], id: \.self) { option in

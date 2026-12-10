@@ -137,6 +137,10 @@ private struct PlacesLocationsPage: View {
             sheet = .new
         } else {
             withAnimation { planNotice = true }
+            // The plan holds no more: the same sheet a refusal opens (PlanLimitSheet).
+            PlanLimit.show(PlanLimitRefusal(code: plan?.reason ?? (path == .upgrade ? "location_plan_required" : "location_limit_reached"),
+                                            plan: plan?.plan, limit: limit.map(Double.init), requiredPlan: plan?.requiredPlan,
+                                            talkToSales: plan?.talkToSales ?? false))
         }
     }
 
@@ -150,8 +154,8 @@ private struct PlacesLocationsPage: View {
 
             if answer == nil && loadError == nil {
                 LoadingState()
-            } else if loadError != nil, answer == nil {
-                EmptyState(systemImage: "map-pin", title: L("The locations couldn’t load."), message: L("Check your connection and try again."), actionTitle: L("Try again"), action: { Task { await load() } }, accent: Theme.mango, panel: true)
+            } else if let loadError, answer == nil {
+                ErrorState(message: loadError, title: L("The locations couldn’t load.")) { await load() }
             } else {
                 VStack(alignment: .leading, spacing: 12) {
                     // Two columns either way: several places side by side, or the one place beside what belongs to the whole business.
@@ -292,7 +296,9 @@ private struct PlacesLocationsPage: View {
             body = LF("Your plan holds %d active locations, the most you can add here. For more, Enterprise is a quote from our team.", limit ?? 1)
         default:
             title = L("Another location needs the Business plan")
-            body = L("Starter is for one place. On Business each location keeps its own hours, rooms, registers and schedule, and every location shares the same clients.")
+            body = (plan?.plan ?? workspace.current?.plan) == "free"
+                ? L("The Free plan has one location. Move to Business to add another.")
+                : L("Starter is for one place. On Business each location keeps its own hours, rooms, registers and schedule, and every location shares the same clients.")
         }
         let ask = canManagePlan || path == .talkToSales ? "" : " " + L("Ask the workspace owner to change the plan.")
         return Card(tint: Theme.pink) {
@@ -350,6 +356,9 @@ private struct PlacesLocationsPage: View {
         } catch {
             if let api = error as? APIError, api.code == "location_plan_required" || api.code == "location_limit_reached" {
                 withAnimation { planNotice = true }
+                // Past the plan's locations: the plan sheet says what to do (PlanLimitSheet).
+                PlanLimit.show(error)
+                return
             }
             Toast.error(PlacesLocationRules.errorText(error, name: location.name, limit: limit, talkToSales: plan?.talkToSales ?? false, requiredPlan: plan?.requiredPlan))
         }
@@ -492,7 +501,7 @@ private struct PlacesLocationCard: View {
         }
         .overlay {
             if here {
-                RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.blue, lineWidth: 1)
+                RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.blue, lineWidth: Theme.borderWidth)
             }
         }
         .opacity(location.isArchived || location.isPaused ? 0.85 : 1)
@@ -696,7 +705,7 @@ private struct PlacesLocationArchiveSheet: View {
             }
             .padding(12)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -734,7 +743,13 @@ private struct PlacesLocationArchiveSheet: View {
                 dismiss()
             } catch {
                 if let api = error as? APIError {
-                    if api.code == "location_plan_required" || api.code == "location_limit_reached" { onPlanRequired() }
+                    if api.code == "location_plan_required" || api.code == "location_limit_reached" {
+                        onPlanRequired()
+                        // Past the plan's locations: the plan sheet says what to do (PlanLimitSheet).
+                        dismiss()
+                        PlanLimit.show(error)
+                        return
+                    }
                     // It took something on since the page loaded: read it again, so the sheet says what.
                     if api.code == "location_in_use" { onRefresh() }
                 }

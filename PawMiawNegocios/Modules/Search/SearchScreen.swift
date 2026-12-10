@@ -26,6 +26,7 @@ struct SearchScreen: View {
     @State private var response: SearchResponse?
     /// Whose answer it is: another business's never shows.
     @State private var responseClinic: String?
+    @State private var responseQuery: String?
     @State private var fetching = false
     /// The words whose search failed (after one retry).
     @State private var failedQuery: String?
@@ -43,9 +44,8 @@ struct SearchScreen: View {
     private var debouncedQuery: String? { SearchText.searchable(debounced) }
     private var fetchKey: String { "\(clinicId ?? "")|\(debouncedQuery ?? "")|\(retries)" }
 
-    /// An answer for other words (kept while the next one loads) still shows; one for no words doesn't.
     private var results: SearchResponse? {
-        guard SearchText.searchable(text) != nil, canSearch, responseClinic == clinicId else { return nil }
+        guard let query = SearchText.searchable(text), query == responseQuery, canSearch, responseClinic == clinicId else { return nil }
         return response
     }
 
@@ -124,6 +124,7 @@ struct SearchScreen: View {
                 .focused($fieldFocused)
                 .submitLabel(.go)
                 .onSubmit {
+                    guard !waiting else { return }
                     if let option = options.first(where: { $0.id == activeID }) { choose(option) }
                 }
                 .overlay(alignment: .leading) {
@@ -281,15 +282,17 @@ struct SearchScreen: View {
             fetching = false
             return
         }
+        let clinic = clinicId
         fetching = true
         failedQuery = nil
         // One retry, as the web's query does.
         for attempt in 0..<2 {
             do {
                 let answer: SearchResponse = try await API.get("/provider-search", query: ["q": query, "limit": String(SearchText.limit)])
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, clinicId == clinic else { return }
                 response = answer
-                responseClinic = clinicId
+                responseClinic = clinic
+                responseQuery = query
                 fetching = false
                 return
             } catch {
@@ -301,6 +304,7 @@ struct SearchScreen: View {
             }
         }
         response = nil
+        responseQuery = nil
         failedQuery = query
         fetching = false
     }

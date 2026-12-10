@@ -590,7 +590,7 @@ struct ClientsHomeSection: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     /// Who to call (web: the emergency tile): the business's contact, and the family's under a dashed rule.
@@ -686,7 +686,7 @@ private struct ClientsHomeTile<Action: View, Content: View, Below: View>: View {
         .overlay {
             RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous)
                 .strokeBorder(empty ? AnyShapeStyle(Theme.mix(Theme.blue, 30, with: Theme.borderSoft)) : AnyShapeStyle(Theme.borderSoft),
-                              style: StrokeStyle(lineWidth: 1, dash: empty ? [5, 4] : []))
+                              style: StrokeStyle(lineWidth: Theme.borderWidth, dash: empty ? [5, 4] : []))
         }
     }
 }
@@ -789,23 +789,23 @@ struct ClientsAddressSheet: View {
         ProviderModal(title: address == nil ? L("Add address") : L("Edit address"), subtitle: L("The business’s own address for this client. The family’s come from PawMiaw."), systemImage: "map-pin", accent: .aqua, isDirty: dirty, form: form, primaryTitle: address == nil ? L("Add address") : L("Save address"), isWorking: saving, primaryIcon: "save") {
             save()
         } content: {
-            ModalSection(title: L("Address"), systemImage: "map-pin") {
-                PMTextField(L("Name"), text: $label, key: "label", form: form, prompt: L("Home, Office, Grandma’s…"), capitalization: .words)
-                PMTextField(L("Street and number"), text: $line1, key: "line1", form: form, prompt: L("Av. Juárez 120"), capitalization: .words, required: true)
-                PMTextField(L("Apartment, neighbourhood"), text: $line2, key: "line2", form: form, prompt: L("Int. 4, Col. Centro"), capitalization: .words)
-                HStack(alignment: .top, spacing: 10) {
-                    PMTextField(L("City"), text: $city, key: "city", form: form, capitalization: .words)
-                    PMTextField(L("State"), text: $state, key: "state", form: form, capitalization: .words)
+            FormFlow {
+                FormBlock(question: .where, title: L("Address")) {
+                    PMTextField(L("Name"), text: $label, key: "label", form: form, prompt: L("Home, Office, Grandma’s…"), capitalization: .words, icon: "tag")
+                    PMTextField(L("Street and number"), text: $line1, key: "line1", form: form, prompt: L("Av. Juárez 120"), capitalization: .words, required: true, icon: "map-pin")
+                    PMTextField(L("Apartment, neighbourhood"), text: $line2, key: "line2", form: form, prompt: L("Int. 4, Col. Centro"), capitalization: .words, icon: "building-2")
+                    FormGrid(minimum: 140) {
+                        PMTextField(L("City"), text: $city, key: "city", form: form, capitalization: .words)
+                        PMTextField(L("State"), text: $state, key: "state", form: form, capitalization: .words)
+                        PMTextField(L("Postal code"), text: $postalCode, key: "postalCode", form: form, keyboard: .numbersAndPunctuation, icon: "hash")
+                        CountryField(code: country.trimmingCharacters(in: .whitespaces).uppercased(), key: "country", form: form, icon: "earth") { country = $0 }
+                    }
+                    PMTextField(L("How to recognise it"), text: $reference, key: "reference", form: form, prompt: L("Green gate next to the pharmacy, ring twice"), multiline: true, icon: "door-open")
+                    // The default one stays the default until another is made it.
+                    ToggleRow(title: L("Default address"), subtitle: L("Home visits start from it."), isOn: $isDefault, icon: "house")
+                        .disabled(address?.isDefault == true)
                 }
-                HStack(alignment: .top, spacing: 10) {
-                    PMTextField(L("Postal code"), text: $postalCode, key: "postalCode", form: form, keyboard: .numbersAndPunctuation)
-                    PMTextField(L("Country"), text: $country, key: "country", form: form, prompt: "MX", capitalization: .characters)
-                }
-                PMTextField(L("How to recognise it"), text: $reference, key: "reference", form: form, prompt: L("Green gate next to the pharmacy, ring twice"), multiline: true)
             }
-            // The default one stays the default until another is made it.
-            ToggleRow(title: L("Default address"), subtitle: L("Home visits start from it."), isOn: $isDefault)
-                .disabled(address?.isDefault == true)
             // Not ported yet: placing the spot (a maps link or the current location); an edited address keeps its spot.
         }
     }
@@ -874,9 +874,15 @@ struct ClientsEmergencySheet: View {
         ) {
             save()
         } content: {
-            PMTextField(L("Name"), text: $name, key: "name", form: form, capitalization: .words)
-            PMTextField(L("Phone"), text: $phone, key: "phone", form: form, keyboard: .phonePad)
-            PMTextField(L("Relationship"), text: $relationship, key: "relationship", form: form, prompt: L("Sister, neighbour, friend…"))
+            FormFlow {
+                FormBlock(question: .contact, title: L("Who to call")) {
+                    FormGrid {
+                        PMTextField(L("Name"), text: $name, key: "name", form: form, capitalization: .words, icon: "user-round")
+                        PMTextField(L("Relationship"), text: $relationship, key: "relationship", form: form, prompt: L("Sister, neighbour, friend…"), icon: "users-round")
+                    }
+                    PhoneField(L("Phone"), phone: $phone, key: "phone", form: form)
+                }
+            }
         }
     }
 
