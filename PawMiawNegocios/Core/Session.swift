@@ -20,7 +20,7 @@ struct AuthUser: Codable, Equatable, Hashable {
 }
 
 private struct SignInBody: Decodable { let user: AuthUser }
-private struct SocialBody: Decodable { let token: String? }
+private struct SocialBody: Decodable {}
 private struct ValidateBody: Decodable { let valid: Bool; let user: AuthUser? }
 
 /// The token, readable from anywhere (the API client signs requests with it).
@@ -97,8 +97,10 @@ final class SessionStore: ObservableObject {
     func signIn(with provider: SocialProvider, token: String, nonce: String? = nil, name: String? = nil) async throws {
         var idToken: [String: Any?] = ["token": token]
         if let nonce { idToken["nonce"] = nonce }
-        let body: SocialBody = try await API.post("/auth/sign-in/social", body: ["provider": provider.rawValue, "idToken": idToken, "requestSignUp": true])
-        guard let session = Self.sessionCookieValue() ?? body.token, !session.isEmpty else {
+        let _: SocialBody = try await API.post("/auth/sign-in/social", body: ["provider": provider.rawValue, "idToken": idToken, "requestSignUp": true])
+        // Only the signed session cookie: the `token` in the answer is the bare session id,
+        // which the server no longer takes as a bearer (it needs the signature).
+        guard let session = Self.sessionCookieValue(), !session.isEmpty else {
             throw APIError(status: 500, message: L("The sign-in did not return a session. Try again."), code: nil, fields: [:])
         }
         SessionToken.store(session)
