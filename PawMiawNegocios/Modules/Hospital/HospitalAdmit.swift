@@ -154,7 +154,7 @@ struct HospAdmitSheet: View {
             // The web's "Why *" part: the reason, then the emergency switch with its triage.
             FormBlock(question: .health, title: L("Why"), required: true) {
                 PMTextField(L("Why"), text: $reason, key: "reason", form: form, prompt: L("e.g. Gastroenteritis, dehydrated — IV fluids and monitoring"),
-                            multiline: true, icon: "stethoscope")
+                            multiline: true, required: true, icon: "stethoscope")
                 ToggleRow(title: L("Emergency"), subtitle: L("A critical emergency is never held back by the deposit."), isOn: $emergency, icon: "siren", hue: .peach)
                 if emergency {
                     FormChoices(options: HospWords.priorities.map { OptionCard($0, title: HospWords.triage($0), icon: nil, accent: HospTone.triage($0)) },

@@ -251,7 +251,7 @@ struct SvcMoveDaySheet: View {
         ProviderModal(title: L("Move someone’s day"), subtitle: L("Someone is off: their visits today go to another person, or to whoever is free."), systemImage: "users", accent: .aqua, isDirty: !from.isEmpty, form: form, primaryTitle: L("Move visits"), isWorking: working, cancelTitle: L("Back"), onPrimary: submit) {
             FormBlock(question: .staff, title: svcCapitalized(SvcTime.dayLong(date))) {
                 FormGrid {
-                    MenuField(label: L("From"), options: fromOptions, selection: $from, key: "from", form: form, icon: "user-round-x")
+                    MenuField(label: L("From"), options: fromOptions, selection: $from, key: "from", form: form, required: true, icon: "user-round-x")
                     MenuField(label: L("To"), options: toOptions, selection: $to, icon: "user-round-check")
                 }
             }

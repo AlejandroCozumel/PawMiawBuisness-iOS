@@ -10,6 +10,7 @@
 //
 
 import SwiftUI
+import UIKit.UIGestureRecognizerSubclass
 
 struct AppShell: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -95,6 +96,11 @@ private struct PhoneShell: View {
     let section: ProviderSection
     let choose: (ProviderSection) -> Void
     @State private var open = false
+    /// While a finger moves the sidebar: how far out it is, 0 (hidden) to 1 (all out).
+    @State private var pull: CGFloat?
+
+    private static let width: CGFloat = 288
+    private var shown: CGFloat { pull ?? (open ? 1 : 0) }
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -103,44 +109,131 @@ private struct PhoneShell: View {
                     .providerRoutes()
                     .toolbar(.hidden, for: .navigationBar)
                     .safeAreaInset(edge: .top, spacing: 0) { ProviderTopBar() }
+                    // As Gmail: a section's own page opens the sidebar from the left edge too. A page
+                    // opened inside it covers this one, so there the same swipe goes back.
+                    .gesture(SidebarEdgePull(moved: { distance in
+                        pull = min(1, max(0, distance / Self.width))
+                    }, ended: { distance, speed in
+                        settle(opened: speed > 300 || (speed > -300 && distance > Self.width * 0.4))
+                    }))
                     // VoiceOver stays in the open menu. On the page: a NavigationStack ignores it.
                     .accessibilityHidden(open)
             }
             .id(section)
             .environment(\.openSidebar, OpenSidebarAction(action: show))
 
-            if open {
-                Color.black.opacity(0.1)
-                    .background(.ultraThinMaterial.opacity(0.4))
-                    .ignoresSafeArea()
-                    .onTapGesture { close() }
-                    .transition(.opacity)
-                SidebarPanel(selection: section) { chosen in
-                    close()
-                    choose(chosen)
-                }
-                .frame(width: 288)
-                .frame(maxHeight: .infinity)
-                .background(Theme.sidebarBackground.ignoresSafeArea())
-                .overlay(alignment: .trailing) { Rectangle().fill(Theme.borderSoft).frame(width: 1).ignoresSafeArea() }
-                .shadow(color: Theme.navy.opacity(0.14), radius: 24, x: 8)
-                .transition(.move(edge: .leading))
-                .simultaneousGesture(DragGesture().onEnded { drag in
-                    if -drag.translation.width > max(60, abs(drag.translation.height) * 1.5) { close() }
-                })
-                // A container: a trait or an action put on it bare would go to each of its rows.
-                .accessibilityElement(children: .contain)
-                .accessibilityAction(.escape) { close() }
+            Color.black.opacity(0.1)
+                .background(.ultraThinMaterial.opacity(0.4))
+                .ignoresSafeArea()
+                .opacity(shown)
+                .onTapGesture { close() }
+                .gesture(closingDrag)
+                .allowsHitTesting(open)
+                .accessibilityHidden(true)
+            SidebarPanel(selection: section) { chosen in
+                close()
+                choose(chosen)
             }
+            .frame(width: Self.width)
+            .frame(maxHeight: .infinity)
+            .background(Theme.sidebarBackground.ignoresSafeArea())
+            .overlay(alignment: .trailing) { Rectangle().fill(Theme.borderSoft).frame(width: 1).ignoresSafeArea() }
+            .shadow(color: Theme.navy.opacity(shown > 0 ? 0.14 : 0), radius: 24, x: 8)
+            .offset(x: (shown - 1) * (Self.width + 32))
+            .gesture(closingDrag)
+            .allowsHitTesting(open)
+            // A container: a trait or an action put on it bare would go to each of its rows.
+            .accessibilityElement(children: .contain)
+            .accessibilityAction(.escape) { close() }
+            .accessibilityHidden(!open)
         }
     }
 
-    private func show() {
-        withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.3)) { open = true }
+    /// Open, a drag to the left takes the sidebar with the finger; let go, it goes the rest of the way.
+    /// Only a sideways drag: an up-and-down one scrolls the pages, and a row under the finger isn't tapped.
+    private var closingDrag: SidebarClosingPull {
+        SidebarClosingPull(moved: { distance in
+            guard open else { return }
+            pull = max(0, 1 + min(0, distance) / Self.width)
+        }, ended: { distance, speed in
+            guard open else { return }
+            settle(opened: !(speed < -300 || (speed < 300 && distance < -Self.width * 0.4)))
+        })
     }
 
-    private func close() {
-        withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.3)) { open = false }
+    private func settle(opened: Bool) {
+        withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.3)) {
+            open = opened
+            pull = nil
+        }
+    }
+
+    private func show() { settle(opened: true) }
+
+    private func close() { settle(opened: false) }
+}
+
+/// A drag to the left that starts sideways (a pan that gives up when the finger first goes up, down or right).
+private struct SidebarClosingPull: UIGestureRecognizerRepresentable {
+    let moved: (CGFloat) -> Void
+    let ended: (CGFloat, CGFloat) -> Void
+
+    final class Sideways: UIPanGestureRecognizer {
+        private var start: CGPoint?
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            super.touchesBegan(touches, with: event)
+            if start == nil { start = touches.first?.location(in: nil) }
+        }
+
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+            if state == .possible, let start, let now = touches.first?.location(in: nil) {
+                let dx = now.x - start.x, dy = now.y - start.y
+                if hypot(dx, dy) > 4, abs(dy) > abs(dx) || dx > 0 { state = .failed; return }
+            }
+            super.touchesMoved(touches, with: event)
+        }
+
+        override func reset() {
+            super.reset()
+            start = nil
+        }
+    }
+
+    func makeUIGestureRecognizer(context: Context) -> Sideways { Sideways() }
+
+    func handleUIGestureRecognizerAction(_ recognizer: Sideways, context: Context) {
+        let distance = recognizer.translation(in: nil).x
+        switch recognizer.state {
+        case .began, .changed: moved(distance)
+        case .ended: ended(distance, recognizer.velocity(in: nil).x)
+        case .cancelled, .failed: ended(0, 1000)
+        default: break
+        }
+    }
+}
+
+/// A swipe in from the screen's left edge (UIKit's edge pan: it never takes a touch that starts
+/// elsewhere, so the page's taps and scrolling stay as they are). Reports how far the finger has come.
+private struct SidebarEdgePull: UIGestureRecognizerRepresentable {
+    let moved: (CGFloat) -> Void
+    /// How far, and how fast it was going (points a second) when let go.
+    let ended: (CGFloat, CGFloat) -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UIScreenEdgePanGestureRecognizer {
+        let recognizer = UIScreenEdgePanGestureRecognizer()
+        recognizer.edges = .left
+        return recognizer
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIScreenEdgePanGestureRecognizer, context: Context) {
+        let distance = recognizer.translation(in: nil).x
+        switch recognizer.state {
+        case .began, .changed: moved(distance)
+        case .ended: ended(distance, recognizer.velocity(in: nil).x)
+        case .cancelled, .failed: ended(0, -1000)
+        default: break
+        }
     }
 }
 

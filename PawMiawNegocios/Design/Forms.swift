@@ -170,10 +170,12 @@ extension EnvironmentValues {
 }
 
 /// A field (web `FormField`, form-kit.css `.form-tile`). Around ONE input (anything drawn with
-/// `.fieldChrome()`: a text box, a menu, a date) it is a tile: a 2 pt grey border, 16 corners, at
-/// least 64 tall; the name inside it (12 semibold, grey) above the value (15 bold); an optional
-/// mark in a hue chip at the left (`icon`, `hue`); a `suffix` after the value ("MXN", "kg"); the
-/// arrow of a field that opens a list (`picks`). A tap anywhere in it types in the box. Focused:
+/// `.fieldChrome()`: a text box, a menu, a date) it is a tile: a 2 pt grey border, 16 corners.
+/// With a mark in a hue chip at the left (`icon`, `hue`) the name is inside it (12 semibold, grey)
+/// above the value (15 bold), at least 64 tall. Without a mark it is the plain field: the name
+/// above the box (`FieldLabel`: a red * when required, "(optional)"), the value alone in it, at
+/// least 52 tall (the owner, 15 Dec 2026: a name squeezed in a box without a mark looked unfinished).
+/// A `suffix` after the value ("MXN", "kg"); the arrow of a field that opens a list (`picks`). A tap anywhere in it types in the box. Focused:
 /// a mango edge and ring; invalid: coral. Around anything else (chips, cards, several boxes) the
 /// name stays above it, as before; `below: true` puts those inside the tile too, under the name.
 /// The error and the hint both show under it.
@@ -227,12 +229,14 @@ struct FormField<Control: View>: View {
     /// One input inside: it is the tile's value.
     private var tiled: Bool { !below && report.controls == 1 }
     private var framed: Bool { tiled || below }
+    /// The name inside the tile: beside its mark, or over several controls (`below`). Otherwise above it.
+    private var labelInside: Bool { below || (tiled && icon?.nonEmpty != nil) }
     private var invalid: Bool { error != nil || report.invalid }
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if !framed, !label.isEmpty {
+            if !labelInside, !label.isEmpty {
                 FieldLabel(label, caps: caps, required: required, optional: optional).padding(.bottom, caps ? 0 : 2)
             }
             tile
@@ -255,7 +259,7 @@ struct FormField<Control: View>: View {
         return HStack(alignment: tiled && !report.multiline ? .center : .top, spacing: 12) {
             if let mark, tiled { FormMark(mark, hue: hue ?? blockHue ?? .sky) }
             VStack(alignment: .leading, spacing: below ? 12 : 3) {
-                if framed {
+                if labelInside {
                     HStack(spacing: 12) {
                         if let mark, below { FormMark(mark, hue: hue ?? blockHue ?? .sky) }
                         tileLabel
@@ -269,16 +273,16 @@ struct FormField<Control: View>: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if tiled, let suffix = suffix?.nonEmpty {
-                Text(suffix).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft).padding(.top, 14)
+                Text(suffix).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft).padding(.top, labelInside ? 14 : 0)
             }
             if tiled && picks {
-                Glyph("chevron-down", size: 16).foregroundStyle(Theme.inkSoft).padding(.top, 14)
+                Glyph("chevron-down", size: 16).foregroundStyle(Theme.inkSoft).padding(.top, labelInside ? 14 : 0)
             }
         }
         .padding(.leading, framed ? (tiled && mark != nil ? 12 : (below ? 12 : 16)) : 0)
         .padding(.trailing, framed ? (below ? 12 : 14) : 0)
         .padding(.vertical, framed ? (below ? 12 : 10) : 0)
-        .frame(maxWidth: .infinity, minHeight: tiled ? (report.multiline ? 112 : 64) : nil, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: tiled ? (report.multiline ? 112 : (labelInside ? 64 : 52)) : nil, alignment: .leading)
         .background(framed ? AnyShapeStyle(Theme.inputFill) : AnyShapeStyle(Color.clear), in: shape)
         .overlay {
             if framed {

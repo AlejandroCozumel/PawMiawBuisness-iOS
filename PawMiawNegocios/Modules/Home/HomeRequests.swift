@@ -259,7 +259,7 @@ struct HomeProgramRequestSheet: View {
         FormChoices(options: quick.map { OptionCard($0, title: $0, icon: nil, hue: .periwinkle) },
                     selection: Binding(get: { quick.contains(reason) ? reason : nil }, set: { if let picked = $0 { reason = picked; form.clear("reason") } }),
                     stacked: true)
-        PMTextField(L("Why (the family reads this)"), text: $reason, key: "reason", form: form, multiline: true, icon: "notebook-pen")
+        PMTextField(L("Why (the family reads this)"), text: $reason, key: "reason", form: form, multiline: true, required: true, icon: "notebook-pen")
     }
 
     static func minutesLabel(_ minutes: Int) -> String {

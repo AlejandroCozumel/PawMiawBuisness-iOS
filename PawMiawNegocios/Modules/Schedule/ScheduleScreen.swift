@@ -435,8 +435,8 @@ private struct SchedAgendaPage: View {
                     canCreate: canCreate && hasClients != false,
                     secondary: { block in byRooms ? block.memberName : block.room },
                     onOpen: open,
-                    onCreate: { column, minute in
-                        book(day: column.day, minute: minute, memberId: column.createMemberId, roomId: column.bookRoomId)
+                    onCreate: { column, minute, length in
+                        book(day: column.day, minute: minute, length: length, memberId: column.createMemberId, roomId: column.bookRoomId)
                     }
                 )
                 // Moving to another day fades the whole card (`glidesBetweenDays`).
@@ -474,10 +474,10 @@ private struct SchedAgendaPage: View {
 
     // MARK: Booking
 
-    private func book(day: String, minute: Int? = nil, memberId: String? = nil, roomId: String? = nil) {
+    private func book(day: String, minute: Int? = nil, length: Int? = nil, memberId: String? = nil, roomId: String? = nil) {
         guard canCreate else { return }
         let creator = !person.isEmpty && person != "none" ? person : me?.id
-        booking = SchedBookingDraft(day: day, startMinute: minute, memberId: memberId ?? creator, roomId: roomId)
+        booking = SchedBookingDraft(day: day, startMinute: minute, durationMinutes: length, memberId: memberId ?? creator, roomId: roomId)
     }
 
     // MARK: Loading

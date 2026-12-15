@@ -159,22 +159,15 @@ extension ListRow where Leading == EmptyView, Trailing == EmptyView {
     }
 }
 
-/// A dashed divider: the provider modal's "stitched" rule (2 pt), or a 1 pt `border-dashed`
-/// hairline (a tinted head's foot) with `lineWidth: 1`.
+/// The rule between a sheet's parts and inside a card (a choice's footer, a tinted head's foot): a
+/// solid hairline. It was dashed, as on the web; dots inside a card read as a broken second edge
+/// (the owner, 15 Dec 2026), so dashes are kept only for empty places to fill (a photo, a signature).
 struct StitchedDivider: View {
-    var lineWidth: CGFloat = 2
+    var lineWidth: CGFloat = 1
     var color: Color = Theme.borderSoft
 
     var body: some View {
-        Line()
-            .stroke(color, style: StrokeStyle(lineWidth: lineWidth, dash: lineWidth < 2 ? [4, 3] : [6, 5]))
-            .frame(height: lineWidth)
-    }
-
-    private struct Line: Shape {
-        func path(in rect: CGRect) -> Path {
-            Path { $0.move(to: CGPoint(x: 0, y: rect.midY)); $0.addLine(to: CGPoint(x: rect.maxX, y: rect.midY)) }
-        }
+        Rectangle().fill(color).frame(height: min(lineWidth, 1))
     }
 }
 

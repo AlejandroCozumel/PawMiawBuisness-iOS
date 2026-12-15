@@ -448,7 +448,7 @@ struct IncidentRecordSheet: View {
             }
             Group {
                 ModalSection(title: L("What kind")) {
-                    FormField(label: "", key: "type", form: form) {
+                    FormField(label: "", key: "type", form: form, required: true) {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8)], spacing: 8) {
                             ForEach(IncidentWords.types, id: \.self) { value in
                                 Button { type = value; form.clear("type") } label: {
@@ -500,7 +500,7 @@ struct IncidentRecordSheet: View {
                 }
                 PMTextField(L("What happened"), text: $whatHappened, key: "whatHappened", form: form,
                             prompt: petName.map { LF("e.g. During group play %@ was nipped on the left ear by another dog.", $0) } ?? L("e.g. During group play the dog was nipped on the left ear by another dog."),
-                            hint: L("The family reads this. Say it plainly and calmly."), multiline: true)
+                            hint: L("The family reads this. Say it plainly and calmly."), multiline: true, required: true)
                 PMTextField(L("What you did"), text: $actionsTaken, prompt: L("e.g. Separated them, cleaned the wound and the vet checked it. We will watch it tonight."), optional: true, multiline: true)
                 PMTextField(L("Who was involved or there"), text: $involved, prompt: L("e.g. Ana (walker), another guest: Rocky"), hint: L("For your team only."), optional: true)
                 ModalSection(title: L("Photos"), subtitle: L("Up to 6. They go to the family with the report.")) {
@@ -586,7 +586,7 @@ struct IncidentResolveSheet: View {
             isWorking: working,
             onPrimary: submit
         ) {
-            PMTextField(L("How it ended"), text: $note, key: "note", form: form, prompt: L("e.g. The scratch healed well. No treatment needed; we checked it at pickup."), multiline: true)
+            PMTextField(L("How it ended"), text: $note, key: "note", form: form, prompt: L("e.g. The scratch healed well. No treatment needed; we checked it at pickup."), multiline: true, required: true)
         }
         .presentationDetents([.medium, .large])
     }

@@ -9,9 +9,11 @@
 //  a block in its status colour (a 4 pt edge, washed while someone waits, is
 //  with them or is done; a requested online booking is dashed as
 //  "Por confirmar"); visits that overlap sit side by side, as photos when the
-//  column is too narrow, then "+N". Tap empty time to book there. The grid
-//  scrolls both ways inside its card with the column heads on top. No drag
-//  here: the edit sheet moves a visit.
+//  column is too narrow, then "+N". Tap empty time to book half an hour
+//  there, or press, hold and drag down or up to book that span (up to three
+//  hours, the longest the booking sheet takes; web: a drag across empty time).
+//  The grid scrolls both ways inside its card with the column heads on top.
+//  Visits aren't dragged here: the edit sheet moves a visit.
 //
 
 import SwiftUI
@@ -266,10 +268,13 @@ struct SchedAgendaGrid: View {
     /// The block's second line: its room on a person's column, its person on a room's.
     let secondary: (SchedBlock) -> String?
     let onOpen: (SchedBlock) -> Void
-    let onCreate: (SchedColumn, Int) -> Void
+    /// Book in a column: its start minute and length.
+    let onCreate: (SchedColumn, Int, Int) -> Void
 
     @State private var width: CGFloat = 0
     @State private var scrolledFor: String?
+    /// The span being drawn with a held finger: the slot it began on and the one under it now.
+    @State private var span: SchedSpan?
 
     private static let headHeight: CGFloat = 57
 
@@ -328,6 +333,10 @@ struct SchedAgendaGrid: View {
                 min(Self.headHeight + bodyHeight, max(320, min(length * 0.75, 896)))
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            // A span begun on some days never ends on others.
+            .onChange(of: columns.map(\.id)) { span = nil }
+            .onChange(of: canCreate) { span = nil }
+            .sensoryFeedback(.selection, trigger: span) { _, new in new != nil }
             .task(id: "\(range.min)|\(columns.map(\.id).joined())") {
                 let key = "\(range.min)|\(columns.map(\.id).joined())"
                 guard scrolledFor != key else { return }
@@ -391,9 +400,16 @@ struct SchedAgendaGrid: View {
                     .allowsHitTesting(false)
             }
             ForEach(range.rows, id: \.self) { minute in
-                SchedGridSlot(minute: minute, creatable: creatable) { onCreate(col, minute) }
+                SchedGridSlot(minute: minute, creatable: creatable) { onCreate(col, minute, SchedGrid.slotMinutes) }
                     .frame(width: width, height: SchedGrid.slotHeight)
                     .offset(y: SchedGrid.y(minute, range))
+            }
+            if creatable { bookingLayer(col, width: width) }
+            if let span, span.column == col.id {
+                SchedSpanMark(start: span.start, end: span.end)
+                    .frame(width: width, height: SchedGrid.y(span.end, range) - SchedGrid.y(span.start, range))
+                    .offset(y: SchedGrid.y(span.start, range))
+                    .allowsHitTesting(false)
             }
             if col.isToday {
                 TimelineView(.everyMinute) { context in
@@ -435,6 +451,113 @@ struct SchedAgendaGrid: View {
         .frame(width: width, height: bodyHeight, alignment: .topLeading)
         .clipped()
         .overlay(alignment: .trailing) { Rectangle().fill(Theme.borderSoft).frame(width: 1) }
+    }
+
+    // MARK: Booking on empty time
+
+    /// The slot under a point of a column.
+    private func slot(at y: CGFloat) -> Int {
+        let index = Int((max(0, y) / SchedGrid.slotHeight).rounded(.down))
+        return min(range.min + index * SchedGrid.slotMinutes, range.max - SchedGrid.slotMinutes)
+    }
+
+    /// Under the visits: a tap books half an hour; a held finger draws a span, booked when let go.
+    /// Held, not dragged at once, so a swipe still scrolls the grid.
+    private func bookingLayer(_ col: SchedColumn, width: CGFloat) -> some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .frame(width: width, height: bodyHeight)
+            .onTapGesture { point in
+                guard span == nil else { return }
+                onCreate(col, slot(at: point.y), SchedGrid.slotMinutes)
+            }
+            .gesture(SchedHoldAndDrag(
+                began: { y in
+                    let minute = slot(at: y)
+                    span = SchedSpan(column: col.id, anchor: minute, hover: minute)
+                },
+                moved: { y in
+                    guard var current = span, current.column == col.id else { return }
+                    current.reach(slot(at: y))
+                    if current != span { span = current }
+                },
+                ended: { letGo in
+                    guard let current = span, current.column == col.id else { return }
+                    span = nil
+                    if letGo { onCreate(col, current.start, current.end - current.start) }
+                }
+            ))
+            .accessibilityHidden(true)
+    }
+}
+
+/// A span drawn across empty time: whole slots from where the finger began to where it is.
+private struct SchedSpan: Equatable {
+    /// The longest visit the booking sheet takes (web `PROVIDER_APPOINTMENT_DURATION_OPTIONS`).
+    static let longest = 180
+
+    let column: String
+    let anchor: Int
+    var hover: Int
+
+    var start: Int { min(anchor, hover) }
+    var end: Int { max(anchor, hover) + SchedGrid.slotMinutes }
+
+    /// Follows the finger, no further than the longest visit from where it began.
+    mutating func reach(_ minute: Int) {
+        let most = Self.longest - SchedGrid.slotMinutes
+        hover = min(max(minute, anchor - most), anchor + most)
+    }
+}
+
+/// The span on the grid while it is drawn: washed, with its times at the top.
+private struct SchedSpanMark: View {
+    let start: Int
+    let end: Int
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .fill(Theme.wash(Theme.blue, 18))
+            .overlay {
+                RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.blue, lineWidth: 1.5)
+            }
+            .overlay(alignment: .topLeading) {
+                Text("\(SchedDay.timeLabel(start)) – \(SchedDay.timeLabel(end))")
+                    .font(Theme.text(12, weight: .bold))
+                    .foregroundStyle(Theme.blue)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.horizontal, 8)
+                    .padding(.top, 6)
+            }
+            .padding(2)
+    }
+}
+
+/// Press and hold, then drag: UIKit's long press, which reports where the finger is while it moves
+/// and, once it begins, keeps the scroll view from scrolling.
+private struct SchedHoldAndDrag: UIGestureRecognizerRepresentable {
+    let began: (CGFloat) -> Void
+    let moved: (CGFloat) -> Void
+    /// True when the finger was let go; false when the system took the touch away.
+    let ended: (Bool) -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let recognizer = UILongPressGestureRecognizer()
+        recognizer.minimumPressDuration = 0.3
+        recognizer.allowableMovement = 10
+        return recognizer
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        let y = context.converter.localLocation.y
+        switch recognizer.state {
+        case .began: began(y)
+        case .changed: moved(y)
+        case .ended: ended(true)
+        case .cancelled, .failed: ended(false)
+        default: break
+        }
     }
 }
 
@@ -487,18 +610,16 @@ private struct SchedColumnHead: View {
     }
 }
 
-/// A half hour of a column: the line under it (solid or dashed, as on the web) and a tap that books it.
+/// A half hour of a column: the line under it (solid or dashed, as on the web). Touches go to the
+/// column's booking layer; VoiceOver books here.
 private struct SchedGridSlot: View {
     let minute: Int
     let creatable: Bool
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Color.clear.contentShape(Rectangle())
-        }
-        .buttonStyle(SchedSlotStyle())
-        .disabled(!creatable)
+        Color.clear
+        .allowsHitTesting(false)
         .overlay(alignment: .bottom) {
             if minute % 60 == 0 {
                 RowDivider()
@@ -506,15 +627,11 @@ private struct SchedGridSlot: View {
                 SchedDashedLine().stroke(Theme.borderSoft.opacity(0.7), style: StrokeStyle(lineWidth: 1, dash: [4, 3])).frame(height: 1)
             }
         }
+        .accessibilityElement()
         .accessibilityLabel(creatable ? LF("Book at %@", SchedDay.timeLabel(minute)) : "")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { if creatable { action() } }
         .accessibilityHidden(!creatable)
-    }
-}
-
-private struct SchedSlotStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(configuration.isPressed ? Theme.wash(Theme.blue, 18) : Theme.wash(Theme.blue, 0))
     }
 }
 

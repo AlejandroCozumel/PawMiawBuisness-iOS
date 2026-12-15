@@ -546,7 +546,7 @@ private struct StaysRequestSheet: View {
         // A quick reason fills the words; they can still be changed.
         FormChoices(options: Self.quickReasons.map { OptionCard(L($0), title: L($0), icon: nil, hue: .grey) },
                     selection: Binding(get: { reason.nonEmpty }, set: { reason = $0 ?? reason; form.clear("reason") }), stacked: true)
-        PMTextField(L("Why (the family reads this)"), text: $reason, key: "reason", form: form, multiline: true, icon: "notebook-pen")
+        PMTextField(L("Why (the family reads this)"), text: $reason, key: "reason", form: form, multiline: true, required: true, icon: "notebook-pen")
     }
 
     private static let quickReasons = ["We are full on those dates.", "We can’t take this pet.", "We don’t offer that at the moment."]

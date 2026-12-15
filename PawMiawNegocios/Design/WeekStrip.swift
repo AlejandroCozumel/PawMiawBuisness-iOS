@@ -197,6 +197,7 @@ struct HeaderWeek {
 struct WeekButton: View {
     @Binding var open: Bool
     let away: Bool
+    @Environment(\.onModuleHero) private var onModuleHero
 
     var body: some View {
         let on = open || away
@@ -207,7 +208,7 @@ struct WeekButton: View {
                 .foregroundStyle(on ? Theme.blue : Theme.inkSoft)
                 .frame(width: 36, height: 36)
                 .background(on ? AnyShapeStyle(Theme.wash(Theme.blue, 10)) : AnyShapeStyle(Theme.surface), in: Circle())
-                .overlay(Circle().strokeBorder(on ? Theme.blue : Theme.borderSoft, lineWidth: Theme.borderWidth))
+                .overlay(Circle().strokeBorder(on ? Theme.blue : (onModuleHero ? Theme.heroOutline : Theme.borderSoft), lineWidth: Theme.borderWidth))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(open ? L("Hide the week") : L("Choose another day"))

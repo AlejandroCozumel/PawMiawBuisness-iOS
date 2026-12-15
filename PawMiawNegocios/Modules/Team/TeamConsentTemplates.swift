@@ -482,7 +482,7 @@ private struct TeamConsentTemplateEditor: View {
             }
             .buttonStyle(.plain)
         }
-        PMTextField(L("Title"), text: binding(\.title, in: draft, clear: "title"), key: "title", form: form, prompt: L("e.g. Consent for surgery and anesthesia"), icon: "file-text")
+        PMTextField(L("Title"), text: binding(\.title, in: draft, clear: "title"), key: "title", form: form, prompt: L("e.g. Consent for surgery and anesthesia"), required: true, icon: "file-text")
             .disabled(readOnly)
         FormField(label: L("Language")) {
             Segmented(options: [.init("es", "Español"), .init("en", "English")], selection: binding(\.language, in: draft), look: .solid, label: L("Language"))
@@ -494,7 +494,7 @@ private struct TeamConsentTemplateEditor: View {
                 previewCard(draft)
             }
         } else {
-            FormField(label: L("Text"), key: "body", hint: LF("%1$@ of %2$@ characters", draft.body.count.formatted(), TeamConsentRules.bodyMax.formatted()), form: form) {
+            FormField(label: L("Text"), key: "body", hint: LF("%1$@ of %2$@ characters", draft.body.count.formatted(), TeamConsentRules.bodyMax.formatted()), form: form, required: true) {
                 VStack(alignment: .leading, spacing: 8) {
                     if !readOnly {
                         FlowLayout(spacing: 6) {

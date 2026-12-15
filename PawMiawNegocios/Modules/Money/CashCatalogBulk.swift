@@ -388,7 +388,7 @@ struct CashCategoryManagerSheet: View {
             ], selection: Binding(get: { type }, set: { type = $0; renaming = nil; form.clear("name") }), look: .raised, label: L("Kind of category"), fill: true)
             FormFlow {
                 if canCreate {
-                    FormField(label: type == "product" ? L("New product category") : L("New service category"), key: "name", form: form, icon: "tags", below: true) {
+                    FormField(label: type == "product" ? L("New product category") : L("New service category"), key: "name", form: form, required: true, icon: "tags", below: true) {
                         HStack(spacing: 8) {
                             TextField(type == "product" ? L("New product category, e.g. Food") : L("New service category, e.g. Grooming"), text: Binding(get: { newName }, set: { newName = String($0.prefix(80)); form.clear("name") }))
                                 .fieldChrome(invalid: form.error("name") != nil)
@@ -431,7 +431,7 @@ struct CashCategoryManagerSheet: View {
         let inIt = count(category)
         let detail = [inIt == 0 ? L("No items") : LP(inIt, "%d item", "%d items"), category.active ? nil : L("Not offered for new items")].compactMap { $0 }.joined(separator: " · ")
         if renaming?.id == category.id {
-            FormField(label: LF("New name for %@", category.name), key: "rename", form: form, icon: "pencil", below: true) {
+            FormField(label: LF("New name for %@", category.name), key: "rename", form: form, required: true, icon: "pencil", below: true) {
                 HStack(spacing: 6) {
                     TextField("", text: Binding(get: { renameText }, set: { renameText = String($0.prefix(80)); form.clear("rename") }))
                         .fieldChrome(invalid: form.error("rename") != nil)

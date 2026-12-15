@@ -186,7 +186,7 @@ struct StaysReportCardSheet: View {
                 FormBlock(question: .notes, title: L("A line for the family")) {
                     PMTextField(L("Report card"), text: $message, key: "message", form: form,
                                 prompt: LF("e.g. %@ played ball all afternoon and ate everything", petName.isEmpty ? L("Luna") : petName),
-                                multiline: true, icon: "message-square-heart")
+                                multiline: true, required: true, icon: "message-square-heart")
                 }
                 FormBlock(question: .notes, title: L("Photo"), systemImage: "camera") {
                     PhotoField(label: L("Photo"), hint: L("Owners love seeing their pet mid-stay."), draft: $photo, allowsRemove: false)

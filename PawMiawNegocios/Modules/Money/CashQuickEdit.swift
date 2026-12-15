@@ -93,7 +93,7 @@ struct CashQuickEditSheet: View {
             if canEditInventory {
                 FormGrid {
                     PMTextField(L("On the shelf"), text: Binding(get: { quantity }, set: { quantity = $0.filter(\.isNumber); form.clear("quantity") }), key: "quantity", form: form,
-                                hint: owes < 0 ? LF("%d short: type what is really there to set it right.", -owes) : L("A change is recorded as a stock correction."), keyboard: .numberPad, icon: "package")
+                                hint: owes < 0 ? LF("%d short: type what is really there to set it right.", -owes) : L("A change is recorded as a stock correction."), keyboard: .numberPad, required: countsStock && canEditInventory && (item.inventory?.quantityOnHand ?? 0) >= 0, icon: "package")
                     BarcodeField(label: L("Barcode"), text: $barcode, key: "barcode", form: form, hint: L("Scan it here to save it."))
                 }
             } else {

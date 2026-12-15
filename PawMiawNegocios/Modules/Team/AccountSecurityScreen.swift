@@ -81,7 +81,7 @@ private struct TeamAccountProfileCard: View {
                 FormScroll(form: form) {
                     VStack(alignment: .leading, spacing: 16) {
                         PhotoField(label: L("Photo"), hint: L("JPG, PNG or WebP, up to 3 MB."), currentURL: profile?.image, draft: $photo, shape: .circle, allowsRemove: false)
-                        PMTextField(L("Name"), text: $name, key: "name", form: form, prompt: L("Your name"), capitalization: .words)
+                        PMTextField(L("Name"), text: $name, key: "name", form: form, prompt: L("Your name"), capitalization: .words, required: true)
                         PhoneField(L("Phone"), phone: $phone, key: "phone", form: form, optional: true)
                         FormField(label: L("Email"), hint: L("The address you sign in with.")) {
                             Text(profile?.email ?? session.user?.email ?? "—").font(Theme.bodyFont).foregroundStyle(Theme.inkSoft)
@@ -345,11 +345,11 @@ private struct TeamPasswordCard: View {
                                 if let error = form.error("code") { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
                             }
                         } else {
-                            PMTextField(L("Current password"), text: $current, key: "current", form: form, secure: true)
+                            PMTextField(L("Current password"), text: $current, key: "current", form: form, secure: true, required: !usingCode)
                             Button(L("I don’t remember it: email me a code")) { useCode = true }
                                 .font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blue)
                         }
-                        PMTextField(L("New password"), text: $next, key: "next", form: form, prompt: L("At least 8 characters"), secure: true)
+                        PMTextField(L("New password"), text: $next, key: "next", form: form, prompt: L("At least 8 characters"), secure: true, required: true)
                         VStack(spacing: 8) {
                             PMButton(hasPassword ? L("Change password") : L("Create a password"), systemImage: "key-round", fullWidth: true, isWorking: saving) { save() }
                             PMButton(L("Cancel"), variant: .outline, fullWidth: true) { reset() }

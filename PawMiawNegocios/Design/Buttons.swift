@@ -11,7 +11,8 @@
 import SwiftUI
 
 /// primary (solid PAW Blue; MIAW Yellow on Home's blue header), outline (2 pt blue edge), destructive (2 pt red edge on its
-/// wash), ghost (no edge, no fill, ink-strong: web `variant="ghost"`), link (blue bold words,
+/// wash). On a module's blue hero every filled button (primary, outline, destructive) and every round control has the
+/// same 2 pt edge, the hero's own (`Theme.heroOutline`, as its card and chips), so they read as one row. ghost (no edge, no fill, ink-strong: web `variant="ghost"`), link (blue bold words,
 /// no edge, no fill: the web's inline links, "Abrir la agenda", "Ver todo").
 enum ButtonVariant { case primary, outline, destructive, ghost, link }
 /// regular 48 pt (h-12), modal 44 pt (a sheet's footer, h-11), compact 40 pt (a toolbar's
@@ -67,16 +68,24 @@ struct PMButtonStyle: ButtonStyle {
             .foregroundStyle(foreground)
             .background(background, in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .circular))
             .overlay {
-                switch variant {
-                case .outline: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .circular).strokeBorder(onBlueHeader ? Theme.heroControlEdge : Theme.blue, lineWidth: Theme.borderWidth)
-                case .destructive: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .circular).strokeBorder(Theme.coral, lineWidth: Theme.borderWidth)
-                case .primary, .ghost, .link: EmptyView()
+                if let edge {
+                    RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .circular).strokeBorder(edge, lineWidth: Theme.borderWidth)
                 }
             }
             .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.5)
             .offset(y: configuration.isPressed ? 1 : 0)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
             .contentShape(Rectangle())
+    }
+
+    /// The 2 pt edge: on the hero, the hero's edge for every filled button.
+    private var edge: Color? {
+        switch variant {
+        case .ghost, .link: nil
+        case .primary: onBlueHeader ? Theme.heroOutline : nil
+        case .outline: onBlueHeader ? Theme.heroOutline : Theme.blue
+        case .destructive: onBlueHeader ? Theme.heroOutline : Theme.coral
+        }
     }
 
     private var foreground: Color {
@@ -194,15 +203,17 @@ struct IconCircleLabel: View {
     var tint: Color = Theme.inkSoft
     /// false: no ring and no fill (web `variant="ghost" size="icon"`, Home's ⋯).
     var bordered: Bool = true
-    var edge: Color = Theme.borderSoft
+    /// nil: the hairline, or the hero's edge on a module's blue hero (as its buttons).
+    var edge: Color? = nil
     var glyphSize: CGFloat = 16
+    @Environment(\.onModuleHero) private var onModuleHero
 
     var body: some View {
         Glyph(systemImage, size: glyphSize)
             .foregroundStyle(tint)
             .frame(width: size, height: size)
             .background(bordered ? AnyShapeStyle(Theme.surface) : AnyShapeStyle(Color.clear), in: Circle())
-            .overlay { if bordered { Circle().strokeBorder(edge, lineWidth: Theme.borderWidth) } }
+            .overlay { if bordered { Circle().strokeBorder(edge ?? (onModuleHero ? Theme.heroOutline : Theme.borderSoft), lineWidth: Theme.borderWidth) } }
             .contentShape(Circle())
     }
 }

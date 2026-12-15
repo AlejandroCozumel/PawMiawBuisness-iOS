@@ -93,7 +93,6 @@ enum Theme {
     static let heroOutline = blueFixed
     static var heroFill: some ShapeStyle { wash(heroOutline, 45) }
     static var heroChipFill: some ShapeStyle { wash(heroOutline, 15) }
-    static let heroControlEdge = Color.scheme(light: (255, 255, 255), dark: (154, 206, 250))
     /// The soft ink on a tinted ground, where `inkSoft` falls under 4.5:1.
     static let inkMuted = Color.scheme(light: (74, 90, 113), dark: (190, 190, 202))
 

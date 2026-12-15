@@ -237,7 +237,7 @@ struct ClientsVaultRevealSheet: View {
             FormFlow {
                 if emergency {
                     FormNotice(tone: .danger, title: L("There is no visit now. Open them only if something is wrong, and say why: the family is told right away, with your words."), message: L("They stay on screen for 5 minutes at most, then hide again."))
-                    PMTextField(L("What happened?"), text: $reason, key: "reason", form: form, prompt: L("Luna isn’t answering and we are on our way"), multiline: true, icon: "notebook-pen")
+                    PMTextField(L("What happened?"), text: $reason, key: "reason", form: form, prompt: L("Luna isn’t answering and we are on our way"), multiline: true, required: true, icon: "notebook-pen")
                 } else {
                     FormNotice(title: L("Opening these is recorded."), message: L("They stay on screen for 5 minutes at most, then hide again."), icon: "shield-check")
                 }

@@ -270,7 +270,7 @@ struct CashOpenShiftSheet: View {
             save()
         } content: {
             MoneyField(label: L("Starting cash"), cents: $amount, key: "amount", form: form,
-                       hint: suggested.map { LF("The last close left %@ in the drawer. Count it and change it if it isn’t there.", cashMoney($0)) } ?? L("Count what is in the drawer now; the close is checked against it."))
+                       hint: suggested.map { LF("The last close left %@ in the drawer. Count it and change it if it isn’t there.", cashMoney($0)) } ?? L("Count what is in the drawer now; the close is checked against it."), required: true)
                 .id(seed)
             if let suggested, let amount, amount != suggested {
                 // The web's mango notice: the difference, then why (optional).
@@ -322,8 +322,8 @@ struct CashMoveSheet: View {
             save()
         } content: {
             FormGrid {
-                MoneyField(label: L("Amount"), cents: $amount, key: "amount", form: form)
-                PMTextField(L("Why (required)"), text: $reason, key: "reason", form: form, prompt: out ? L("Paid the water delivery") : L("Change from the bank"), icon: "notebook-pen")
+                MoneyField(label: L("Amount"), cents: $amount, key: "amount", form: form, required: true)
+                PMTextField(L("Why (required)"), text: $reason, key: "reason", form: form, prompt: out ? L("Paid the water delivery") : L("Change from the bank"), required: true, icon: "notebook-pen")
             }
             // What the drawer should hold once this is recorded.
             if let value = amount, value > 0, !(out && value > max(0, session.expectedCash)) {
@@ -427,7 +427,7 @@ struct CashCloseShiftSheet: View {
     private var countStep: some View {
         VStack(alignment: .leading, spacing: 12) {
         if let helper {
-            FormField(label: L("Cash counted"), key: "counted", hint: L("From the bills and coins below."), form: form, icon: "banknote") {
+            FormField(label: L("Cash counted"), key: "counted", hint: L("From the bills and coins below."), form: form, required: true, icon: "banknote") {
                 Text(cashMoney(helper.total)).font(Theme.text(20, weight: .bold)).monospacedDigit().foregroundStyle(Theme.inkStrong)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fieldChrome()
@@ -525,7 +525,7 @@ struct CashCloseShiftSheet: View {
                 ToggleRow(title: L("Leave all of it in the drawer for the next shift"), subtitle: L("The next shift starts with it. Turn it off if some goes to the safe or the bank."),
                           isOn: Binding(get: { keepAll }, set: { on in withAnimation(.easeOut(duration: 0.2)) { keepAll = on } }), icon: "wallet")
                 if !keepAll {
-                    MoneyField(label: L("Left in the drawer"), cents: $left, key: "left", form: form)
+                    MoneyField(label: L("Left in the drawer"), cents: $left, key: "left", form: form, required: !keepAll)
                 }
                 if difference != 0 {
                     CashReasonField(kind: .cashDifference, text: $note, key: "note", form: form, hint: LF("The count is off by %@: the owner sees why.", cashMoney(abs(difference))))

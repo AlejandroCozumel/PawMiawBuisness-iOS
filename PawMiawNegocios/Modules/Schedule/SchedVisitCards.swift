@@ -614,7 +614,7 @@ private struct SchedVisitUpdateSheet: View {
                     }, selection: $mood, allowsClear: true, minimum: 132)
                 }
                 FormBlock(question: .notes, title: L("A line for the family"), systemImage: "message-circle") {
-                    PMTextField(L("A line for the family"), text: $message, key: "message", form: form, prompt: LF("e.g. Bath done, drying now — %@ is being a star", petName), multiline: true, icon: "message-circle")
+                    PMTextField(L("A line for the family"), text: $message, key: "message", form: form, prompt: LF("e.g. Bath done, drying now — %@ is being a star", petName), multiline: true, required: true, icon: "message-circle")
                 }
                 FormBlock(question: .notes, title: L("Photo"), systemImage: "camera") {
                     PhotoField(label: L("Photo"), hint: L("Families love a photo mid-visit."), draft: $photo, allowsRemove: false)

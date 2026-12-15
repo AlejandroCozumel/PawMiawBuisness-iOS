@@ -10,8 +10,10 @@ appearance. The web spec remains the reference for corresponding business workfl
   A section's root screen has its system navigation bar hidden: **no `.toolbar` items on a root screen** (they would not show).
   Move every root toolbar action into the page's `ModuleHeader` actions (or a card's header).
 - Use `Theme.borderWidth` for visible iOS outlines. It sets a 2 pt stroke on cards, controls, fields and focus rings.
-- The phone drawer opens only from the menu button (no left-edge swipe, keeping the navigation stack’s back gesture unobstructed).
-  Swipe left on the drawer or tap the backdrop to close it.
+- The phone drawer works as Gmail's (the owner, 15 Dec 2026): on a section's own page (every page the drawer lists) the menu
+  button or a swipe in from the left edge opens it, following the finger; on a page pushed from one the same swipe goes back
+  (the navigation stack's own gesture), and there is no menu button. A sideways drag on the drawer or its backdrop takes it back
+  with the finger (an up-and-down drag scrolls it, and the row under the finger isn't opened); a tap on the backdrop closes it.
 - A screen pushed from another (a visit, a client, a record…): `.providerPage(title)` shows the back button with the centered
   `Wordmark` on iPhone (and `<` alone on iPad, with no duplicate inline text title) above the page's own `ModuleHeader`.
 - Use `PageScroll { … }` for the page body. It supplies the warm neutral canvas (`#fafaf8` in light appearance), a 16 pt gutter,
@@ -28,6 +30,7 @@ appearance. The web spec remains the reference for corresponding business workfl
 - `stats`: `[ModuleStat("key", label:, value:, hint:, icon:, accent:, attention:, active:, muted:, action:)]` — the web's `stats`
   array one to one (labels, hints, icons, accents, attention, active, onClick).
 - Use `PMButton` for hero actions. The primary button uses MIAW Yellow with navy text. Outline buttons use a light surface.
+  On the hero every button and round control (⋯, the week, the fold) has the same 2 pt PAW Blue edge as the hero and its chips.
   Actions wrap when the available width is too narrow for one row. Content passed through `footer` sits on the card's neutral surface.
 - See the Today header in `Modules/Home/HomeBoard.swift` for a date picker, stat filters and quick actions.
 
@@ -148,7 +151,7 @@ uses a tinted header with a handle and round icon or photo, a neutral body and t
   — more footer buttons between the primary and Cancel ("Archivar", "Guardar borrador", "Copiar solo el enlace"). Never in the body.
 - Accents (`ModalAccent`): `butter` (default), `aqua`, `pink`, `mango`, `lime`, `lavender`, `mint`, `coral`, `sky` (`--brand-sky`
   #eaf4ff), `grey` (`--ink-soft`: a death, an ending), `peach` (`--hue-peach`), `.hue(Hue)` (a room's kind, a role).
-Inside: `ModalSection(title:subtitle:systemImage:tint:)` (dashed rule between parts). Small yes/no: `ConfirmSheet`. Every sheet a
+Inside: `ModalSection(title:subtitle:systemImage:tint:)` (a hairline between parts). Small yes/no: `ConfirmSheet`. Every sheet a
 business screen opens goes through these.
 
 ## Owner decisions, 2026-11-04 (also on the web)
@@ -166,7 +169,7 @@ business screen opens goes through these.
   yes/no-style radio rows (the web's `.provider-modal-toggle`). `Hue.category(id)` / `Hue.categoryIcon(id)` give a business category's colour and icon.
 - `ProviderModal(…, footerSummary: AnyView?, showsCancel: Bool, pebbleImageURL: String?, showsBody: Bool)` — a total or a status line
   over the footer buttons (web footer summaries), no Cancel where the web has none, a pet photo in the pebble, and a body-less question.
-  Two buttons share a row even without Cancel. `ModalAccent.blue` added. A swipe down on a sheet with changes shows `DiscardChangesSheet`.
+  Two buttons share a row even without Cancel. `ModalAccent.blue` added. A swipe down or Cancel on a sheet with changes shows `DiscardChangesDialog` (`.discardQuestion`): a card in the middle over the dimmed screen.
   A step change slides (web ProviderModalStage); never animate steps yourself.
 - `ModalSection(…, required: true)` — the red * after a section title ("Why *").
 - `required:` on `MenuField`, `MoneyField` (+ `caps:`), `DayField`, `DateTimeField`, `OptionalDateField`, `TimeField`.
@@ -182,11 +185,13 @@ business screen opens goes through these.
 ## Added 2026-12-01 (the web's form kit, `Design/FormKit.swift` and friends)
 - `FormQuestion` (`.who .contact .what .when .where .staff .health .price .stock .save .settings .notes`): each question's `hue`
   and Lucide `icon`, the same in every sheet. `FormMark(icon, hue:)` — the 40 pt hue chip.
-- `FormFlow { blocks }` (24 apart, dashed rule between), `FormBlock(question:hue:title:hint:systemImage:required:action:) { answers }`
+- `FormFlow { blocks }` (24 apart, a hairline between; no dashed rules inside sheets or cards: dashes only mark an empty place to fill), `FormBlock(question:hue:title:hint:systemImage:required:action:) { answers }`
   (title beside the answers from 736 pt wide), `FormGrid(minimum:) { fields }` (one column on a phone). `ModalSection(…, question:)`
   draws a `FormBlock`; an older `tint` maps to the nearest hue (`Hue.nearest`).
-- `FormField(…, icon:, hue:, suffix:, picks:, below:)`: around ONE `.fieldChrome()` control it is the web's tile (name inside,
-  mark, suffix, arrow; mango focus, coral invalid; error and hint both under it). `PMTextField`/`MoneyField`/`MenuField`/
+- `FormField(…, icon:, hue:, suffix:, picks:, below:)`: around ONE `.fieldChrome()` control it is the web's tile (mark, suffix,
+  arrow; mango focus, coral invalid; error and hint both under it). The name is inside only beside a mark (`icon:`); without one
+  the name is above the box (`FieldLabel`: red * with `required:`, "(optional)" with `optional:`), as `PhoneField` and the sign-in
+  fields. Every field the form refuses empty says `required:` (its condition when it is only sometimes needed). `PMTextField`/`MoneyField`/`MenuField`/
   `DayField`/`TimeField`/`DateTimeField`/`OptionalDateField`/`CountryField` draw through it (`icon:` on each).
 - `FormChoices(options: [OptionCard], selection: Value | Value? | Set<Value>)` (checkboxes with a `Set`), `FormChoice`, `ChoiceTick`;
   `OptionCard(…, hue:, footer:)`. `OptionCards` and `ChoiceCards` draw through them. `FormToggle` (`ToggleRow(…, icon:, hue:)`),
@@ -225,4 +230,4 @@ business screen opens goes through these.
 - `MenuField(…, none: (value, title), unavailable: [Value: String], problem:)` — the "nothing chosen" entry (first, soft in
   the tile), options shown but not choosable with why (the chosen one stays), a coral line under the tile. Money's
   `CashPrescriptionPicker` draws through it.
-- `ModalSection` inside a `FormFlow` leaves out its own dashed rule (`\.inFormFlow`): the flow draws the one between blocks.
+- `ModalSection` inside a `FormFlow` leaves out its own rule (`\.inFormFlow`): the flow draws the one between blocks.

@@ -58,7 +58,7 @@ struct HospPlacementSheet: View {
                 }
                 // The web's "Why" part: the reason, then the triage (a second tap clears it).
                 FormBlock(question: .health, title: L("Why")) {
-                    PMTextField(L("Why"), text: $reason, key: "reason", form: form, multiline: true, icon: "stethoscope")
+                    PMTextField(L("Why"), text: $reason, key: "reason", form: form, multiline: true, required: true, icon: "stethoscope")
                     FormChoices(options: HospWords.priorities.map { OptionCard($0, title: HospWords.triage($0), icon: nil, accent: HospTone.triage($0)) },
                                 selection: hospClearing($priority), minimum: 140)
                         .accessibilityElement(children: .contain)

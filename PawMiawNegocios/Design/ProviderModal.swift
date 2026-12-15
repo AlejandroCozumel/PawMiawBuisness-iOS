@@ -255,10 +255,8 @@ struct ProviderModal<Content: View>: View {
         .onChange(of: steps?.current) { old, new in
             stepDirection = (new ?? 0) >= (old ?? 0) ? 1 : -1
         }
-        // The web's discard card: pink, the eraser, "Keep editing" beside "Discard".
-        .sheet(isPresented: $confirmDiscard) {
-            DiscardChangesSheet { confirmDiscard = false; dismiss() }
-        }
+        // "Discard the changes?": a card in the middle over the dimmed screen, as on the web and Android.
+        .discardQuestion(isPresented: $confirmDiscard) { dismiss() }
     }
 
     private var scrollBody: some View {
@@ -314,23 +312,7 @@ struct ProviderModal<Content: View>: View {
     }
 
     private var titleRow: some View {
-            HStack(alignment: .center, spacing: 13.6) {
-                ZStack {
-                    Circle().fill(Theme.wash(accent.color, 72))
-                    Glyph(systemImage, size: 20.8)
-                        .foregroundStyle(accent == .coral ? Theme.destructive : Theme.inkStrong)
-                    if let url = APIConfig.assetURL(pebbleImageURL) {
-                        AsyncImage(url: url) { phase in if let image = phase.image { image.resizable().scaledToFill() } }
-                            .clipShape(Circle())
-                    }
-                }
-                .frame(width: 38.4, height: 38.4)
-                VStack(alignment: .leading, spacing: 4.8) {
-                    Text(title).font(.brandHeading(20, relativeTo: .title3)).tracking(-0.2).foregroundStyle(Theme.inkStrong).lineLimit(2)
-                    if let subtitle { Text(subtitle).font(Theme.text(13.1)).foregroundStyle(Theme.inkStrong.opacity(0.72)).lineLimit(3) }
-                }
-                Spacer(minLength: 0)
-            }
+        ModalTitleRow(title: title, subtitle: subtitle, systemImage: systemImage, accent: accent, pebbleImageURL: pebbleImageURL)
     }
 
     /// Stacked, full width, the main action on top (44 pt), then the other actions, then
@@ -409,6 +391,38 @@ struct ProviderModal<Content: View>: View {
                 if isDirty { confirmDiscard = true } else { dismiss() }
             }
             .disabled(isWorking)
+        }
+    }
+}
+
+/// A modal's title row: the pebble with its icon (or a photo), the title and the line under it.
+private struct ModalTitleRow: View {
+    let title: String
+    var subtitle: String? = nil
+    let systemImage: String
+    let accent: ModalAccent
+    var pebbleImageURL: String? = nil
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 13.6) {
+            ZStack {
+                Circle().fill(Theme.wash(accent.color, 72))
+                Glyph(systemImage, size: 20.8)
+                    .foregroundStyle(accent == .coral ? Theme.destructive : Theme.inkStrong)
+                if let url = APIConfig.assetURL(pebbleImageURL) {
+                    AsyncImage(url: url) { phase in if let image = phase.image { image.resizable().scaledToFill() } }
+                        .clipShape(Circle())
+                }
+            }
+            .frame(width: 38.4, height: 38.4)
+            VStack(alignment: .leading, spacing: 4.8) {
+                Text(title).font(.brandHeading(20, relativeTo: .title3)).tracking(-0.2).foregroundStyle(Theme.inkStrong)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let subtitle {
+                    Text(subtitle).font(Theme.text(13.1)).foregroundStyle(Theme.inkStrong.opacity(0.72)).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
         }
     }
 }
@@ -515,7 +529,7 @@ struct ConfirmSheet: View {
             }
         } content: {
             if askReason {
-                PMTextField(reasonLabel, text: $reason, key: "reason", form: form, optional: !reasonRequired, multiline: true)
+                PMTextField(reasonLabel, text: $reason, key: "reason", form: form, optional: !reasonRequired, multiline: true, required: reasonRequired)
             }
             if let confirmWord {
                 VStack(alignment: .leading, spacing: 8) {
@@ -623,18 +637,87 @@ extension EnvironmentValues {
     }
 }
 
-/// "¿Descartar los cambios?" (web `ProviderConfirmModal` for discarding): a
-/// compact pink sheet over the one being left; Keep editing closes it,
-/// Discard closes both.
-struct DiscardChangesSheet: View {
-    let discard: () -> Void
-    @Environment(\.dismiss) private var dismiss
+/// "¿Descartar los cambios?" (web `ProviderConfirmModal` for discarding): a card in the middle of
+/// the screen over everything, which goes dim and soft behind it (the owner, 15 Dec 2026: centred,
+/// so it has all the attention, on iOS, Android and the web). The pink header with the eraser,
+/// "Keep editing" beside the red "Discard". Keep editing, or a tap outside it, closes the card;
+/// Discard closes the card and the sheet under it.
+struct DiscardChangesDialog: View {
+    let onKeep: () -> Void
+    let onDiscard: () -> Void
+    @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous) }
 
     var body: some View {
-        ProviderModal(title: L("Discard the changes?"), subtitle: L("What you wrote here won't be saved."), systemImage: "eraser", accent: .pink,
-                      primaryTitle: L("Discard"), primaryVariant: .destructive, cancelTitle: L("Keep editing"), onPrimary: discard) {
-            EmptyView()
+        ZStack {
+            Rectangle().fill(.ultraThinMaterial).opacity(0.85)
+                .overlay(Theme.inkStrong.opacity(0.28))
+                .ignoresSafeArea()
+                .opacity(shown ? 1 : 0)
+                .onTapGesture { leave(onKeep) }
+                .accessibilityHidden(true)
+            VStack(spacing: 0) {
+                ModalTitleRow(title: L("Discard the changes?"), subtitle: L("What you wrote here won't be saved."), systemImage: "eraser", accent: .pink)
+                    .padding(16)
+                    .background(Rectangle().fill(Theme.rowGround(ModalAccent.pink.color, times: 2)))
+                    .overlay(alignment: .bottom) { Rectangle().fill(Theme.mix(ModalAccent.pink.color, 45, with: Theme.borderSoft)).frame(height: 1.5) }
+                HStack(spacing: 12) {
+                    PMButton(L("Keep editing"), variant: .outline, size: .modal, fullWidth: true) { leave(onKeep) }
+                    PMButton(L("Discard"), variant: .destructive, size: .modal, fullWidth: true) { leave(onDiscard) }
+                }
+                .padding(16)
+                .background(Theme.surface)
+            }
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Theme.mix(ModalAccent.pink.color, 55, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
+            .shadow(color: Theme.navy.opacity(0.22), radius: 30, y: 14)
+            .frame(maxWidth: 440)
+            .padding(.horizontal, 20)
+            .scaleEffect(shown || reduceMotion ? 1 : 0.94)
+            .opacity(shown ? 1 : 0)
+            .accessibilityElement(children: .contain)
+            .accessibilityAddTraits(.isModal)
+            .accessibilityAction(.escape) { leave(onKeep) }
         }
+        .presentationBackground(.clear)
+        .onAppear {
+            withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.3, dampingFraction: 0.78)) { shown = true }
+        }
+    }
+
+    private func leave(_ then: @escaping () -> Void) {
+        withAnimation(.easeOut(duration: 0.16)) { shown = false } completion: { then() }
+    }
+}
+
+private struct DiscardQuestion: ViewModifier {
+    @Binding var isPresented: Bool
+    let onDiscard: () -> Void
+    /// Follows `isPresented` without UIKit's slide up: the card shows itself, faded and grown in place.
+    @State private var covering = false
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: isPresented) { _, value in quietly { covering = value } }
+            .fullScreenCover(isPresented: $covering) {
+                DiscardChangesDialog(onKeep: { quietly { isPresented = false } },
+                                     onDiscard: { quietly { isPresented = false }; onDiscard() })
+            }
+    }
+
+    private func quietly(_ change: () -> Void) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction, change)
+    }
+}
+
+extension View {
+    /// "Discard the changes?" in the middle of the screen while `isPresented`; Discard runs `onDiscard`.
+    func discardQuestion(isPresented: Binding<Bool>, onDiscard: @escaping () -> Void) -> some View {
+        modifier(DiscardQuestion(isPresented: isPresented, onDiscard: onDiscard))
     }
 }
 

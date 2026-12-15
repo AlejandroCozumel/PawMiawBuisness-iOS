@@ -66,7 +66,7 @@ struct StaysHomeReassignSheet: View {
                 FormNotice(message: L("Every visit still to make passes to them. A visit under way stays with whoever is there."))
                 FormGrid {
                     MenuField(label: L("New sitter"), options: [(value: "", title: L("Choose someone"))] + sitters.map { (value: $0.id, title: $0.label) },
-                              selection: Binding(get: { memberId }, set: { memberId = $0; conflict = false; overlapOk = false }), key: "member", form: form, icon: "user-round")
+                              selection: Binding(get: { memberId }, set: { memberId = $0; conflict = false; overlapOk = false }), key: "member", form: form, required: true, icon: "user-round")
                     PMTextField(L("Why (the family reads it)"), text: $reason, prompt: L("e.g. Laura is sick"), icon: "notebook-pen")
                 }
                 if conflict { StaysHomeTeam.conflictNotice(confirmed: $overlapOk) }
@@ -272,7 +272,7 @@ struct StaysHomeKeysSheet: View {
                     if needsHolder {
                         MenuField(label: action == "received" ? L("Who has them") : L("Passed on to"),
                                   options: [(value: "", title: L("Choose someone"))] + members.filter { action != "transferred" || $0.id != home.keys?.holder?.memberId }.map { (value: $0.id, title: $0.label) },
-                                  selection: $holder, key: "holder", form: form, icon: "user-round")
+                                  selection: $holder, key: "holder", form: form, required: needsHolder, icon: "user-round")
                     }
                     PMTextField(L("Which keys"), text: $label, prompt: L("e.g. Front door + gate, blue tag"), icon: "key-round")
                     PMTextField(L("Note (optional)"), text: $note, icon: "notebook-pen")

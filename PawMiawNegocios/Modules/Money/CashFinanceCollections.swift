@@ -767,7 +767,7 @@ struct CashNoteSheet: View {
         } content: {
             FormFlow {
                 FormBlock(question: .notes, title: L("Follow up"), hint: L("What you talked about, and when they said they would pay.")) {
-                    PMTextField(L("Note"), text: $body_, key: "body", form: form, prompt: L("Called, will pay on Friday…"), optional: promising, multiline: true, icon: "notebook-pen")
+                    PMTextField(L("Note"), text: $body_, key: "body", form: form, prompt: L("Called, will pay on Friday…"), optional: promising, multiline: true, required: !promising, icon: "notebook-pen")
                     ToggleRow(title: L("They promised to pay"), isOn: $promising, icon: "handshake")
                     if promising {
                         FormGrid {

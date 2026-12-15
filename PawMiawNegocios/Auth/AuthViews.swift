@@ -337,7 +337,8 @@ struct AuthField: View {
     }
 
     var body: some View {
-        FormField(label: label, key: key, hint: hint, form: form) {
+        // Every sign-in and sign-up field is needed: the name above the box carries the red *.
+        FormField(label: label, key: key, hint: hint, form: form, required: true) {
             HStack(spacing: 10) {
                 Glyph(icon, size: 18).foregroundStyle(Theme.inkSoft).accessibilityHidden(true)
                 Group {
@@ -363,11 +364,11 @@ struct AuthField: View {
                 .submitLabel(submit)
                 .onSubmit(onSubmit)
                 .accessibilityLabel(label)
-                .frame(minHeight: 52)
+                .frame(minHeight: 36)
                 if isPassword {
                     Button { toggle() } label: {
                         Glyph(shown ? "eye-off" : "eye", size: 18).foregroundStyle(Theme.inkSoft)
-                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                            .frame(width: 44, height: 36).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .padding(.trailing, -12)

@@ -357,7 +357,7 @@ private struct StaysRoomSheet: View {
                       primaryTitle: L("Save room"), isWorking: working, primaryIcon: "save", onPrimary: save) {
             FormFlow {
                 FormBlock(question: .where, title: L("Room"), systemImage: "bed-double") {
-                    PMTextField(L("Name"), text: $name, key: "name", form: form, prompt: L("e.g. Suite 1, Kennel A"), icon: "bed-double")
+                    PMTextField(L("Name"), text: $name, key: "name", form: form, prompt: L("e.g. Suite 1, Kennel A"), required: true, icon: "bed-double")
                     FormGrid {
                         MenuField(label: L("Type"), options: StaysWords.unitKinds.map { (value: $0, title: StaysWords.unitKind($0)) }, selection: $kind, icon: "blocks")
                         MenuField(label: L("For"), options: StaysWords.speciesKeys.map { (value: $0, title: StaysWords.species($0)) }, selection: $species, icon: "paw-print")

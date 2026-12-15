@@ -803,7 +803,7 @@ struct ConsentRequestSheet: View {
                     if active.isEmpty {
                         NoticeCard(tone: .info, title: L("There are no active consents yet."), message: L("Set them up in Settings"))
                     } else {
-                        FormField(label: "", key: "template", form: form) {
+                        FormField(label: "", key: "template", form: form, required: true) {
                             ChoiceCards(options: active.map { template in
                                 (value: template.id, title: template.title,
                                  subtitle: Optional([ConsentWords.validity(template.validity, template.validDays),
@@ -825,7 +825,7 @@ struct ConsentRequestSheet: View {
             }
             if needsPet {
                 ModalSection(title: L("For which pet")) {
-                    FormField(label: "", key: "pet", form: form) {
+                    FormField(label: "", key: "pet", form: form, required: needsPet) {
                         FlowLayout(spacing: 8) {
                             ForEach(context.pets) { pet in
                                 FilterChip(title: pet.name, isSelected: petId == pet.id) { petId = pet.id; form.clear("pet") }
@@ -1048,7 +1048,7 @@ struct ConsentSignSheet: View {
         FormField(label: "", key: "agree", form: form) {
             ToggleRow(title: L("I have read and agree"), isOn: Binding(get: { agree }, set: { agree = $0; form.clear("agree") }))
         }
-        PMTextField(L("Full name of who signs"), text: $signer, key: "signer", form: form, prompt: L("First and last name"), capitalization: .words)
+        PMTextField(L("Full name of who signs"), text: $signer, key: "signer", form: form, prompt: L("First and last name"), capitalization: .words, required: true)
         FormField(label: L("Signature"), key: "signature", form: form) {
             VStack(alignment: .leading, spacing: 10) {
                 Picker(L("Signature"), selection: Binding(get: { mode }, set: { value in

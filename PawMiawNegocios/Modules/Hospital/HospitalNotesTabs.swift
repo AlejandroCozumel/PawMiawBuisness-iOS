@@ -44,7 +44,7 @@ struct HospUpdatesTab: View {
                     if !onApp { HospHint(text: L("The family isn’t on PawMiaw: updates stay with the team. Call them.")) }
                     PMTextField(L("Message"), text: $message, key: "message", form: form,
                                 prompt: toFamily ? LF("e.g. %@ ate a little and is resting. Fluids continue tonight.", detail.patient?.name ?? L("the patient")) : L("e.g. Watch the IV line; restless after 22:00"),
-                                multiline: true)
+                                multiline: true, required: true)
                     FormField(label: L("Condition (optional)"), icon: "heart-pulse", hue: .teal, below: true) {
                         // A second tap on the chosen one clears it.
                         FormChoices(options: HospWords.conditions.map { OptionCard($0, title: HospWords.condition($0), icon: nil, accent: HospTone.condition($0)) },

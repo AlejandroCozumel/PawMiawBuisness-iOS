@@ -2,10 +2,10 @@
 //  PhoneField.swift
 //  PawMiawNegocios
 //
-//  A phone number with its country (web components/ui/phone-input.tsx, laid
-//  out as form-kit.css's phone tile): the country is the tile's tinted left
-//  part (its flag and "+52", a tap opens a searchable list of dialing codes),
-//  the name and the number beside it, on the phone pad.
+//  A phone number with its country (web components/ui/phone-input.tsx): the
+//  name above the box, as every field without a mark (`FormField`); in the
+//  box the country is the tinted left part (its flag and "+52", a tap opens a
+//  searchable list of dialing codes) and the number beside it, on the phone pad.
 //
 //  The value is E.164 ("+525512345678") or "" — the one shape the server
 //  stores and every screen can format. An older free-text number is read in
@@ -123,8 +123,8 @@ enum PhoneText {
     }
 }
 
-/// A phone number with its country as one tile (web `PhoneInput` in a `FormField`): the flag and
-/// "+52" on the tinted left part, the name and the number beside it. `phone` is E.164 or "".
+/// A phone number with its country (web `PhoneInput` in a `FormField`): the name above, the flag
+/// and "+52" on the box's tinted left part and the number beside it. `phone` is E.164 or "".
 struct PhoneField: View {
     let label: String
     @Binding var phone: String
@@ -167,14 +167,11 @@ struct PhoneField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            FieldLabel(label, required: required, optional: optional).padding(.bottom, 2)
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
                     countryButton
-                    VStack(alignment: .leading, spacing: 3) {
-                        (Text(label).font(Theme.text(12, weight: .semibold)).foregroundColor(Theme.inkSoft)
-                         + Text(required ? " *" : "").font(Theme.text(12, weight: .bold)).foregroundColor(Theme.coral)
-                         + Text(optional ? " · \(L("optional"))" : "").font(Theme.text(12)).foregroundColor(Theme.inkSoft))
-                            .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 0) {
                         TextField(prompt ?? "", text: numberText)
                             .keyboardType(.phonePad)
                             .textContentType(.telephoneNumber)
@@ -189,7 +186,7 @@ struct PhoneField: View {
                     .contentShape(Rectangle())
                     .onTapGesture { typing = true }
                 }
-                .frame(minHeight: 64)
+                .frame(minHeight: 52)
                 if unreadable {
                     VStack(alignment: .leading, spacing: 0) {
                         StitchedDivider()
@@ -241,7 +238,8 @@ struct PhoneField: View {
             .foregroundStyle(Theme.inkStrong)
             .frame(width: 116)
             .frame(maxHeight: .infinity)
-            .background(Theme.wash(hue.color, 22))
+            // A rectangle, square where it meets the number: a bare style would be drawn in the tile's rounded shape.
+            .background { Rectangle().fill(Theme.wash(hue.color, 22)) }
             .overlay(alignment: .trailing) { Rectangle().fill(Theme.borderSoft).frame(width: Theme.borderWidth) }
             .contentShape(Rectangle())
         }

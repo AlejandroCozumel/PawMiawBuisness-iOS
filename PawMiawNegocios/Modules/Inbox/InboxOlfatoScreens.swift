@@ -576,7 +576,7 @@ struct InboxRenameChatSheet: View {
         } content: {
             FormFlow {
                 FormBlock(question: .what, title: L("Name of the chat"), systemImage: "pencil") {
-                    PMTextField(L("Name of the chat"), text: $value, key: "title", form: form, icon: "pencil")
+                    PMTextField(L("Name of the chat"), text: $value, key: "title", form: form, required: true, icon: "pencil")
                 }
             }
         }

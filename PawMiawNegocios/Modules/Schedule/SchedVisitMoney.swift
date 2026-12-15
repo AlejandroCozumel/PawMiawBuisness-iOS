@@ -104,7 +104,7 @@ struct SchedAdmitSheet: View {
     @ViewBuilder private var whyStep: some View {
         FormFlow {
             FormBlock(question: .health, title: L("Why"), required: true) {
-                PMTextField(L("Why"), text: $reason, key: "reason", form: form, prompt: L("e.g. Gastroenteritis, dehydrated — IV fluids and monitoring"), multiline: true, icon: "stethoscope")
+                PMTextField(L("Why"), text: $reason, key: "reason", form: form, prompt: L("e.g. Gastroenteritis, dehydrated — IV fluids and monitoring"), multiline: true, required: true, icon: "stethoscope")
                 // An emergency is a switch; the triage opens under it.
                 ToggleRow(title: L("Emergency"), subtitle: L("A critical emergency is never held back by the deposit."), isOn: $emergency, icon: "siren", hue: .peach)
                 if emergency {

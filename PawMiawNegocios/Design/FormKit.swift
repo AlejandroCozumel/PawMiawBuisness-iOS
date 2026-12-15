@@ -5,7 +5,7 @@
 //  What goes inside a sheet (web form-kit.tsx / form-kit.css). Every sheet is
 //  made of these and draws none of its own:
 //
-//    FormFlow      the body: one gap between its blocks, a dashed rule between them
+//    FormFlow      the body: one gap between its blocks, a hairline between them
 //    FormBlock     one question (who, what, when…): its colour and icon, its title, its answers
 //    FormGrid      equal columns, as many as fit (one on a phone)
 //    FormField     a field as a tile (Forms.swift): its mark, its name inside, its value
@@ -129,7 +129,7 @@ struct FormMark: View {
 
 // MARK: - Flow, block, grid
 
-/// The body of a sheet (web `FormFlow`): its blocks 24 apart with a 2 pt dashed rule between them.
+/// The body of a sheet (web `FormFlow`): its blocks 24 apart with a hairline between them.
 struct FormFlow<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
@@ -290,7 +290,8 @@ struct ChoiceTick: View {
 
 /// One of several as a card (web `FormChoice`): its mark, a Fredoka title, a line under it and the
 /// tick; chosen = a PAW Blue edge on its hue at 12%. A card that can't be chosen is dashed on the
-/// muted ground, its mark grey, and says why in its footer.
+/// muted ground, its mark grey, and says why in its footer. Only a card with a footer has the
+/// footer's row (`FormChoices` gives one only when there is something to say).
 struct FormChoice<Footer: View>: View {
     let title: String
     var detail: String? = nil
@@ -304,7 +305,7 @@ struct FormChoice<Footer: View>: View {
     var multiple: Bool = false
     var disabled: Bool = false
     var invalid: Bool = false
-    /// Under a dashed rule: a price, whether it is free, why it can't be chosen.
+    /// Under a hairline: a price, whether it is free, why it can't be chosen.
     let footer: Footer
     let onSelect: () -> Void
     @Environment(\.formHue) private var blockHue
@@ -452,14 +453,24 @@ struct FormChoices<Value: Hashable>: View {
             ForEach(options) { option in
                 let on = isOn(option.value)
                 let reason = option.unavailableReason?.nonEmpty
-                FormChoice(title: option.title, detail: option.description, icon: option.icon, emoji: option.emoji, photoURL: option.photoURL,
-                           hue: option.hue, badge: option.badge,
-                           selected: on, multiple: multiple, disabled: reason != nil && !on, invalid: invalid && !on, onSelect: { pick(option.value) }) {
-                    if let reason {
-                        Glyph("info", size: 13)
-                        Text(reason).fixedSize(horizontal: false, vertical: true)
-                    } else if let footer = option.footer?.nonEmpty {
-                        Text(footer)
+                let footer = option.footer?.nonEmpty
+                Group {
+                    if reason != nil || footer != nil {
+                        FormChoice(title: option.title, detail: option.description, icon: option.icon, emoji: option.emoji, photoURL: option.photoURL,
+                                   hue: option.hue, badge: option.badge,
+                                   selected: on, multiple: multiple, disabled: reason != nil && !on, invalid: invalid && !on, onSelect: { pick(option.value) }) {
+                            if let reason {
+                                Glyph("info", size: 13)
+                                Text(reason).fixedSize(horizontal: false, vertical: true)
+                            } else if let footer {
+                                Text(footer)
+                            }
+                        }
+                    } else {
+                        // No footer: no empty row under a rule at the card's foot.
+                        FormChoice(title: option.title, detail: option.description, icon: option.icon, emoji: option.emoji, photoURL: option.photoURL,
+                                   hue: option.hue, badge: option.badge,
+                                   selected: on, multiple: multiple, invalid: invalid && !on, onSelect: { pick(option.value) })
                     }
                 }
                 .accessibilityHint(reason ?? (on && clears ? L("Tap again to clear") : ""))

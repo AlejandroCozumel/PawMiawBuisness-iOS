@@ -278,6 +278,7 @@ struct ModuleHeader<Actions: View, Footer: View>: View {
             if let tool { tool }
             if canCollapse { toggleButton }
         }
+        .environment(\.onModuleHero, true)
     }
 
     private var toggleButton: some View {

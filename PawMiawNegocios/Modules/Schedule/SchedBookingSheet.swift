@@ -211,14 +211,14 @@ struct SchedBookingSheet: View {
                     FormNotice(message: L("Loading services…"), icon: "loader-circle")
                 } else if choosingCategory {
                     // The web's option cards: each kind of service with its icon and colour.
-                    FormField(label: "", key: "category", form: form) {
+                    FormField(label: "", key: "category", form: form, required: true) {
                         FormChoices(options: categories.map {
                             OptionCard($0.id, title: $0.label, description: $0.description, icon: Hue.categoryIcon($0.id), hue: Hue.category($0.id))
                         }, selection: Binding(get: { category.nonEmpty }, set: { if let value = $0 { pickCategory(value) } }), invalid: form.error("category") != nil)
                     }
                 } else {
                     let options = services.filter { $0.category == category }
-                    FormField(label: "", key: "service", form: form) {
+                    FormField(label: "", key: "service", form: form, required: !serviceOptional) {
                         if options.isEmpty {
                             FormNotice(tone: .info, title: LF("No %@ services are switched on", categoryMeta?.label ?? ""), message: workspace.can(.workspaceEdit) ? L("Turn services on in Settings › Services, then book.") : L("Ask an owner or admin to turn services on in Settings."))
                         } else {

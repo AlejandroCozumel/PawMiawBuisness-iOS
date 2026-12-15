@@ -752,7 +752,7 @@ struct SchedMissedSheet: View {
                                 Text(LF("The family asked to cancel on %@.", DateText.dayTime(DateText.parse(asked))))
                                     .font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
                             }
-                            FormField(label: "", key: "who", form: form) {
+                            FormField(label: "", key: "who", form: form, required: cancelling && asksWho) {
                                 FormChoices(options: whoOptions, selection: Binding(get: { who.nonEmpty }, set: { if let next = $0 { choose(next) } }), invalid: form.error("who") != nil)
                             }
                         }

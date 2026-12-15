@@ -173,7 +173,7 @@ struct RecordsWaiveSheet: View {
                     }
                     .id("reason")
                     if reason == "other" {
-                        PMTextField(L("What happened"), text: $note, key: "note", form: form, prompt: L("What happened"), multiline: true, icon: "notebook-pen")
+                        PMTextField(L("What happened"), text: $note, key: "note", form: form, prompt: L("What happened"), multiline: true, required: reason == "other", icon: "notebook-pen")
                     }
                 }
             }

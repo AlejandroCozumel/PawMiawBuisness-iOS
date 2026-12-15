@@ -622,7 +622,7 @@ struct StockLogRefillSheet: View {
                 ContextPills(client: chosen.clientName?.nonEmpty, pets: [chosen.petName?.nonEmpty].compactMap { $0 })
                 FormFlow {
                     FormBlock(question: .health, title: L("Which medicine?"), systemImage: "pill") {
-                        FormField(label: "", key: "item", form: form) {
+                        FormField(label: "", key: "item", form: form, required: true) {
                             FormChoices(options: chosen.items.map { item in
                                 OptionCard(item.id, title: [item.medicineName, item.strength].compactMap { $0?.nonEmpty }.joined(separator: " · "),
                                            description: (item.fill?.remaining ?? 0) > 0
