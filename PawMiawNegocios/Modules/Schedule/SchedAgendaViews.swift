@@ -312,8 +312,9 @@ struct SchedAgendaGrid: View {
                     Section {
                         HStack(alignment: .top, spacing: 0) {
                             gutter
+                            let firstToday = columns.firstIndex(where: \.isToday)
                             ForEach(Array(columns.enumerated()), id: \.element.id) { index, col in
-                                columnBody(col, width: widths[index])
+                                columnBody(col, width: widths[index], showNowDot: index == firstToday)
                             }
                         }
                     } header: {
@@ -372,7 +373,7 @@ struct SchedAgendaGrid: View {
 
     // MARK: A column
 
-    private func columnBody(_ col: SchedColumn, width: CGFloat) -> some View {
+    private func columnBody(_ col: SchedColumn, width: CGFloat, showNowDot: Bool) -> some View {
         let inColumn = blocks.filter { col.holds($0) }
         let lanes = SchedGrid.lanes(inColumn)
         var fits: [Int: SchedGrid.Fit] = [:]
@@ -416,8 +417,10 @@ struct SchedAgendaGrid: View {
                     let now = SchedDay.minuteOfDay(context.date)
                     if now >= range.min && now < range.max {
                         HStack(spacing: 0) {
-                            Circle().fill(Theme.destructive).frame(width: 8, height: 8).offset(x: -4)
-                            Rectangle().fill(Theme.destructive).frame(height: 1).padding(.leading, -4)
+                            if showNowDot {
+                                Circle().fill(Theme.destructive).frame(width: 8, height: 8)
+                            }
+                            Rectangle().fill(Theme.destructive).frame(height: 1.5)
                         }
                         .frame(width: width, height: 8)
                         .offset(y: SchedGrid.y(now, range) - 4)

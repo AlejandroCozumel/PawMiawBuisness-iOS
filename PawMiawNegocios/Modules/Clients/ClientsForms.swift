@@ -223,13 +223,13 @@ private struct ClientsContactFields: View {
         } content: {
             FormGrid {
                 PMTextField(L("First name"), text: $firstName, key: "ownerFirstName", form: form, prompt: L("e.g. Alejandro"), capitalization: .words, required: true, icon: "user-round")
-                PMTextField(L("Last name"), text: $lastName, prompt: L("Optional last name"), capitalization: .words, icon: "user-round")
+                PMTextField(L("Last name"), text: $lastName, prompt: L("Last name"), capitalization: .words, optional: true, icon: "user-round")
             }
         }
         FormBlock(question: .contact, title: L("Contact details"), systemImage: "message-square-text") {
             FormGrid {
-                PMTextField(L("Client email"), text: $email, key: "ownerEmail", form: form, prompt: "azamora@example.com", keyboard: .emailAddress, icon: "mail")
-                PhoneField(L("Client phone"), phone: $phone, key: "ownerPhone", form: form)
+                PMTextField(L("Client email"), text: $email, key: "ownerEmail", form: form, prompt: L("name@business.com"), keyboard: .emailAddress, optional: true, icon: "mail")
+                PhoneField(L("Client phone"), phone: $phone, key: "ownerPhone", form: form, optional: true)
             }
             // Someone on file already has this phone or email: open them instead of adding a second.
             // In its own stack, so an empty notice leaves no gap (its search needs a view to run on).
@@ -241,7 +241,7 @@ private struct ClientsContactFields: View {
                       hint: L("Emails and ready-made messages to this client go out in it. Automatic uses the business’s language; someone with a PawMiaw account gets emails in their account’s language."))
         }
         FormBlock(question: .notes, title: L("Client notes"), systemImage: "notebook-pen") {
-            PMTextField(L("Client notes"), text: $notes, prompt: L("Anything the clinic should remember about this client contact."), multiline: true, icon: "notebook-pen")
+            PMTextField(L("Client notes"), text: $notes, prompt: L("Anything the clinic should remember about this client contact."), optional: true, multiline: true, icon: "notebook-pen")
         }
     }
 }
@@ -414,7 +414,7 @@ struct ClientsCreateSheet: View {
             isWorking: saving,
             steps: ModalSteps(steps: [(L("Client"), "users-round"), (L("Pet"), "paw-print")], current: step),
             onBack: step == 1 ? { step = 0 } : nil,
-            primaryIcon: step == 0 ? "paw-print" : "users-round",
+            primaryIcon: step == 0 ? nil : "users-round",
             // The family is asked "¿Eres tú?" first: nothing is saved until they answer.
             onPrimary: step == 1 && selfLinkAsk ? nil : { if step == 0 { next() } else { save(selfLink: nil) } }
         ) {

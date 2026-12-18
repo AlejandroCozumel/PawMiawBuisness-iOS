@@ -197,18 +197,9 @@ struct TeamNotificationsSection: View {
         .reloadsOnScope { await load(); await loadMarketing() }
     }
 
-    /// "9/9 en la app": a count pill on the channel's colour.
+    /// "9/9 en la app": a read-only count chip on the channel's wash (never mistaken for a button).
     private func countPill(_ text: String, icon: String, accent: Color) -> some View {
-        HStack(spacing: 6) {
-            Glyph(icon, size: 14)
-            Text(text)
-        }
-        .font(Theme.text(14, weight: .semibold))
-        .foregroundStyle(Theme.inkOnBright)
-        .padding(.horizontal, 12)
-        .frame(height: 32)
-        .background(accent, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.blue, lineWidth: Theme.borderWidth))
+        Chip(text: text, tone: .custom(accent), icon: icon, percent: 24, border: 55, size: .large)
     }
 
     /// The time zone reminders are scheduled in (read-only, as on the web).

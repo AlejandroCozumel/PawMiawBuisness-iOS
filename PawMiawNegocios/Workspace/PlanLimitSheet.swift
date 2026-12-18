@@ -192,22 +192,21 @@ struct PlanLimitSheet: View {
     private var acts: Bool { manages || sales }
 
     var body: some View {
-        ProviderModal(title: refusal.title, systemImage: refusal.icon, accent: .butter,
+        ProviderModal(title: refusal.title, subtitle: acts ? refusal.message : nil, systemImage: refusal.icon, accent: .butter,
                       primaryTitle: acts ? (sales ? L("Talk to us") : L("See plans")) : nil,
                       cancelTitle: acts ? L("Not now") : L("OK@planLimit"),
                       primaryIcon: sales ? "mail" : "sparkles",
+                      showsBody: !acts,
                       onPrimary: acts ? { go() } : nil) {
             VStack(alignment: .leading, spacing: 10) {
                 Text(refusal.message).font(Theme.text(15)).foregroundStyle(Theme.inkStrong)
                     .fixedSize(horizontal: false, vertical: true)
-                if !acts {
-                    Text(ownerName.map { LF("Ask %@ to choose a plan.", $0) } ?? L("Ask the owner to choose a plan."))
-                        .font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkSoft)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text(ownerName.map { LF("Ask %@ to choose a plan.", $0) } ?? L("Ask the owner to choose a plan."))
+                    .font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkSoft)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .presentationDetents([.medium, .large])
+        .modifier(PlanLimitDetent(fits: acts))
         .task { await loadOwner() }
     }
 
@@ -227,6 +226,13 @@ struct PlanLimitSheet: View {
         guard !acts, !refusal.notYours, let clinicId = workspace?.clinicId else { return }
         let members: [TeamMember]? = try? await API.get("/provider-workspaces/\(clinicId)/members")
         ownerName = members?.first(where: { $0.roleKey == "owner" })?.shownName
+    }
+}
+
+private struct PlanLimitDetent: ViewModifier {
+    let fits: Bool
+    func body(content: Content) -> some View {
+        if fits { content } else { content.presentationDetents([.height(300), .medium]) }
     }
 }
 

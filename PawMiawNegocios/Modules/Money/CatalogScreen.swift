@@ -458,6 +458,16 @@ struct CatalogScreen: View {
                         .accessibilityLabel(L("Sort"))
                     }
                     .padding(.vertical, 2)
+                    .padding(.trailing, 12)
+                }
+                .mask(
+                    HStack(spacing: 0) {
+                        Color.black
+                        LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 14)
+                    }
+                )
+                if (canEdit && !wide && !items.isEmpty) || hasFilters {
+                    ChipRule()
                 }
                 if canEdit && !wide && !items.isEmpty {
                     textLink(selecting ? L("Done@select") : L("Select")) {

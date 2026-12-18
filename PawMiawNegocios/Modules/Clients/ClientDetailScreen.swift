@@ -325,7 +325,7 @@ struct ClientDetailScreen: View {
         if let whatsapp {
             PMButton(L("WhatsApp"), systemImage: "message-circle", variant: .outline) { openURL(whatsapp) }
         }
-        if tel != nil || whatsapp != nil { ChipRule() }
+        if wide && (tel != nil || whatsapp != nil) { ChipRule() }
         if workspace.can(.petsCreate) && !client.isArchived {
             PMButton(L("Add pet"), systemImage: "paw-print", variant: .outline) { addingPet = true }
         }

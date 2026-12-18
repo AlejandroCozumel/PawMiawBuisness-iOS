@@ -65,58 +65,48 @@ struct TeamCardHeader<Aside: View>: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
-        Group {
-            if sizeClass == .regular {
-                HStack(alignment: .top, spacing: 12) { lead; Spacer(minLength: 8); aside() }
+        VStack(alignment: .leading, spacing: 8) {
+            if Aside.self == EmptyView.self {
+                titleRow
             } else {
-                VStack(alignment: .leading, spacing: 12) { lead; aside() }
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: 12) {
+                        titleRow.fixedSize(horizontal: true, vertical: false)
+                        Spacer(minLength: 8)
+                        aside().fixedSize(horizontal: true, vertical: false)
+                    }
+                    VStack(alignment: .leading, spacing: 10) {
+                        titleRow
+                        aside()
+                    }
+                }
+            }
+            if let subtitle = subtitle?.nonEmpty {
+                Text(subtitle).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, sizeClass == .regular ? (look == .settings ? 24 : 20) : 16)
         .padding(.vertical, 16)
         .sectionBand(tint)
         .overlay(alignment: .bottom) { RowDivider(color: tint) }
     }
 
-    @ViewBuilder
-    private var lead: some View {
-        if look == .settings {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 12) {
-                    Group {
-                        // Olfato AI wears its corgi in a vet coat, as on the web.
-                        if systemImage == "olfato" {
-                            Image("OlfatoFace").resizable().scaledToFit().padding(4)
-                        } else {
-                            Glyph(systemImage, size: 20)
-                        }
-                    }
-                    .foregroundStyle(Theme.inkStrong)
-                    .frame(width: 40, height: 40)
-                    .background(Theme.wash(tint, 24), in: Circle())
-                    Text(title).font(.brandHeading(20, relativeTo: .title3)).foregroundStyle(Theme.inkStrong).lineLimit(2)
-                    if let saveState { TeamSaveStateChip(state: saveState) }
-                }
-                if let subtitle = subtitle?.nonEmpty { Text(subtitle).font(Theme.text(14)).foregroundStyle(Theme.inkSoft) }
-            }
-        } else {
-            HStack(alignment: .top, spacing: 12) {
-                Group {
-                    if systemImage == "olfato" {
-                        // Olfato AI wears its corgi in a vet coat, on its colour.
-                        Image("OlfatoFace").resizable().scaledToFit().padding(5)
-                            .frame(width: 40, height: 40)
-                            .background(tint, in: Circle())
-                    } else {
-                        IconBadge(icon: systemImage, accent: tint, size: 40, iconSize: 16, ink: tint == Theme.blue ? .onAccent : .strong)
-                    }
-                }
-                .overlay(Circle().strokeBorder(Theme.blue, lineWidth: Theme.borderWidth))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.brandHeading(20, relativeTo: .title3)).foregroundStyle(Theme.inkStrong)
-                    if let subtitle = subtitle?.nonEmpty { Text(subtitle).font(Theme.text(14)).foregroundStyle(Theme.inkSoft) }
+    private var titleRow: some View {
+        HStack(spacing: 12) {
+            Group {
+                // Olfato AI wears its corgi in a vet coat, as on the web.
+                if systemImage == "olfato" {
+                    Image("OlfatoFace").resizable().scaledToFit().padding(4)
+                } else {
+                    Glyph(systemImage, size: 20)
                 }
             }
+            .foregroundStyle(Theme.inkStrong)
+            .frame(width: 40, height: 40)
+            .background(Theme.wash(tint, 24), in: Circle())
+            Text(title).font(.brandHeading(20, relativeTo: .title3)).foregroundStyle(Theme.inkStrong).lineLimit(2)
+            if let saveState { TeamSaveStateChip(state: saveState) }
         }
     }
 }

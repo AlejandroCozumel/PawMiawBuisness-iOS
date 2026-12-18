@@ -117,7 +117,7 @@ private struct SegmentLabel<Value: Hashable>: View {
             }
         }
         .font(.brandText(14, weight: .bold))
-        .padding(.leading, option.tone != nil && option.icon != nil && wide ? 8 : gutter)
+        .padding(.leading, option.tone != nil && option.icon != nil ? 6 : gutter)
         .padding(.trailing, gutter)
         .frame(maxWidth: stretches ? .infinity : nil)
         .frame(minHeight: 32)
@@ -202,6 +202,12 @@ struct ToneTabs<Value: Hashable>: View {
         }
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .fixedSize(horizontal: false, vertical: true)
+        .mask(
+            HStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 14)
+            }
+        )
         // Every tab says its name; the bar slides, and the chosen one is always in view.
         .onAppear { scroll.scrollTo(selection, anchor: .center) }
         .onChange(of: selection) { _, value in withAnimation(.easeOut(duration: 0.2)) { scroll.scrollTo(value, anchor: .center) } }

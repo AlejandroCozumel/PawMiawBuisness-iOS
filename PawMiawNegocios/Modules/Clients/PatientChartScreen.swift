@@ -273,19 +273,25 @@ struct ClientsChartView: View {
             accent: Theme.aqua,
             media: AnyView(PetAvatar(name: chart.pet.name, species: chart.pet.species, photoURL: chart.pet.photoUrl, size: wide ? 56 : 36)),
             titleAccessory: chart.isArchived ? AnyView(Chip(text: chart.died ? L("Deceased") : L("Archived"), tone: .muted)) : nil,
+            tool: (!reading && opensClient) ? AnyView(moreMenu(chart)) : nil,
             stats: stats(chart),
-            actionsOnRow: true,
-            storageKey: "patient-chart"
-        ) {
-            if reading {
-                Text(chart.client.name).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                ClientsLinkBadge(linked: chart.pet.linked == true)
-            } else {
-                ownerLine(chart)
-                // All of it is done on the client, or on the pet as the client's.
-                if opensClient { moreMenu(chart) }
+            storageKey: "patient-chart",
+            actions: { EmptyView() },
+            footer: {
+                RowDivider()
+                FlowLayout(spacing: 10, lineSpacing: 8) {
+                    if reading {
+                        Text(chart.client.name).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
+                        ClientsLinkBadge(linked: chart.pet.linked == true)
+                    } else {
+                        ownerLine(chart)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-        }
+        )
     }
 
     /// "Perro · Beagle · Hembra · 3 años · 12.4 kg" and, while the family shares, their latest home weight.

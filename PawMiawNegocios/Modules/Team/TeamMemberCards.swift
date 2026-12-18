@@ -70,7 +70,7 @@ struct TeamMemberProfileCard: View {
             PMTextField(L("Name shown"), text: $draft.displayName, prompt: member.userName.nonEmpty ?? L("Their account name"), hint: LF("Leave empty to use their account name (%@).", member.userName.nonEmpty ?? member.email.nonEmpty ?? "—"), capitalization: .words)
                 .disabled(!canEdit || saving)
             FormField(label: L("Email"), hint: L("Their sign-in email; only they can change it.")) {
-                Text(member.email ?? "—").font(Theme.bodyFont).foregroundStyle(Theme.inkSoft)
+                Text(member.email ?? "—").font(Theme.text(15, weight: .semibold)).foregroundStyle(Theme.inkSoft)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fieldChrome()
             }

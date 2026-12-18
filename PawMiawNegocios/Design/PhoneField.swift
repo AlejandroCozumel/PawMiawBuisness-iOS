@@ -311,33 +311,51 @@ struct PhoneCountryPicker: View {
                 || country.code.lowercased() == needle
                 || (!digits.isEmpty && PhoneText.code(country.code).hasPrefix(digits))
         }
-        NavigationStack {
-            let first = needle.isEmpty ? shown.filter { Self.known.contains($0.code) } : []
-            let rest = needle.isEmpty ? shown.filter { !Self.known.contains($0.code) } : shown
-            List {
+        let first = needle.isEmpty ? shown.filter { Self.known.contains($0.code) } : []
+        let rest = needle.isEmpty ? shown.filter { !Self.known.contains($0.code) } : shown
+        ProviderModal(title: L("Phone country"), systemImage: "phone", accent: .aqua) {
+            VStack(alignment: .leading, spacing: 14) {
+                SearchField(prompt: L("Search country or code"), text: $query, height: 44, shape: .field)
                 if shown.isEmpty {
-                    Text(L("No country found.")).foregroundStyle(Theme.inkSoft)
+                    EmptyState(systemImage: "phone", title: L("No country found."), accent: Theme.aqua)
+                } else {
+                    if !first.isEmpty {
+                        ListCard(style: .box) { rows(first) }
+                    }
+                    if !rest.isEmpty {
+                        ListCard(style: .box) { rows(rest) }
+                    }
                 }
-                if !first.isEmpty { Section { rows(first) } }
-                Section { rows(rest) }
             }
-            .searchable(text: $query, prompt: L("Search country or code"))
-            .navigationTitle(L("Phone country"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { dismiss() } } }
         }
     }
 
     private func rows(_ countries: [(code: String, name: String)]) -> some View {
-        ForEach(countries, id: \.code) { country in
-            Button { onPick(country.code); dismiss() } label: {
-                HStack(spacing: 10) {
-                    Text(PhoneText.flag(country.code))
-                    Text(country.name).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                    Spacer()
-                    Text("+\(PhoneText.code(country.code))").font(Theme.text(13)).monospacedDigit().foregroundStyle(Theme.inkSoft)
-                    if country.code == selection { Glyph("check", size: 16).foregroundStyle(Theme.blue) }
+        VStack(spacing: 0) {
+            ForEach(Array(countries.enumerated()), id: \.element.code) { index, country in
+                if index > 0 { RowDivider() }
+                let picked = country.code == selection
+                Button { onPick(country.code); dismiss() } label: {
+                    HStack(spacing: 12) {
+                        Text(PhoneText.flag(country.code)).font(.system(size: 20))
+                        Text(country.name)
+                            .font(Theme.text(15, weight: picked ? .bold : .medium))
+                            .foregroundStyle(Theme.inkStrong)
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
+                        Text("+\(PhoneText.code(country.code))")
+                            .font(Theme.text(14, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.inkSoft)
+                        if picked { Glyph("check", size: 16).foregroundStyle(Theme.blue) }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .background(picked ? AnyShapeStyle(Theme.wash(Theme.blue, 8)) : AnyShapeStyle(Color.clear))
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(picked ? .isSelected : [])
             }
         }
     }

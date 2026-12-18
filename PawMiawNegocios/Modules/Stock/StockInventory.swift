@@ -367,29 +367,24 @@ struct StockInventoryPage: View {
                 }
                 LoadMoreRow(hasMore: visible.count < listed.count) { shownCount += stockPageSize }
             }
-        }
-    }
-
-    /// The count and the value go under the list, as on Home.
-    @ViewBuilder
-    private var footer: some View {
-        if whole != nil && !listed.isEmpty {
-            let shownRows = min(shownCount, listed.count)
-            HStack(alignment: .firstTextBaseline) {
-                Text(shownRows < listed.count ? LF("Showing %d of %d", shownRows, listed.count) : (listed.count == 1 ? L("1 product") : LF("%d products", listed.count)))
-                Spacer(minLength: 16)
-                if seesCost, let listedValue = value(listed) {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(L("At cost"))
-                        Text(Money.format(listedValue)).font(.brandHeading(16)).foregroundStyle(Theme.inkStrong)
+            if whole != nil && !listed.isEmpty {
+                let shownRows = min(shownCount, listed.count)
+                let countText = shownRows < listed.count ? LF("Showing %d of %d", shownRows, listed.count) : (listed.count == 1 ? L("1 product") : LF("%d products", listed.count))
+                ListFooter(count: countText) {
+                    if seesCost, let listedValue = value(listed) {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text(L("At cost")).font(Theme.text(13)).foregroundStyle(Theme.inkSoft)
+                            Text(Money.format(listedValue)).font(.brandHeading(16)).monospacedDigit().foregroundStyle(Theme.inkStrong)
+                        }
                     }
                 }
             }
-            .font(Theme.text(14))
-            .foregroundStyle(Theme.inkSoft)
-            .padding(.horizontal, 4)
-            .padding(.top, -10)
         }
+    }
+
+    @ViewBuilder
+    private var footer: some View {
+        EmptyView()
     }
 
     private var emptyTitle: String {
@@ -446,24 +441,25 @@ private struct StockLineRow: View {
         let pack = row.packs.first { $0.stockUnits > 1 }
         VStack(alignment: .leading, spacing: 12) {
             Button(action: onOpen) {
-                HStack(alignment: .center, spacing: 12) {
-                    StockProductThumb(photoUrl: row.photoUrl, productKind: row.productKind)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(row.name).font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                        Text(StockText.detail(row).nonEmpty ?? L("No SKU")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
-                        if !row.lots.isEmpty {
-                            FlowLayout(spacing: 6) {
-                                ForEach(row.lots.prefix(3)) { lot in
-                                    stockLotChip(code: lot.lotCode, quantity: lot.quantityOnHand, expiresOn: lot.expiresOn, today: today)
-                                }
-                                if row.lots.count > 3 {
-                                    Text(LF("+%d more", row.lots.count - 3)).font(.brandText(11.2, weight: .bold)).foregroundStyle(Theme.inkSoft)
-                                }
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .center, spacing: 12) {
+                        StockProductThumb(photoUrl: row.photoUrl, productKind: row.productKind)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(row.name).font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
+                            Text(StockText.detail(row).nonEmpty ?? L("No SKU")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    if !row.lots.isEmpty {
+                        FlowLayout(spacing: 6) {
+                            ForEach(row.lots.prefix(3)) { lot in
+                                stockLotChip(code: lot.lotCode, quantity: lot.quantityOnHand, expiresOn: lot.expiresOn, today: today)
                             }
-                            .padding(.top, 4)
+                            if row.lots.count > 3 {
+                                Text(LF("+%d more", row.lots.count - 3)).font(.brandText(11.2, weight: .bold)).foregroundStyle(Theme.inkSoft)
+                            }
                         }
                     }
-                    Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
             }

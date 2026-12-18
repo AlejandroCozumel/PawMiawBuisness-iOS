@@ -479,13 +479,17 @@ struct AppointmentDetailScreen: View {
                         }
                     }
                 }
-                if !(a.assignedMember?.name.map { schedSameName($0, a.clientName) } ?? false) {
-                    Text("· " + (a.assignedMember?.name.map { LF("with %@", $0) } ?? L("Whoever is free"))).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                let details: [String] = [
+                    !(a.assignedMember?.name.map { schedSameName($0, a.clientName) } ?? false)
+                        ? (a.assignedMember?.name.map { LF("with %@", $0) } ?? L("Whoever is free")) : nil,
+                    a.room,
+                    a.movedFromStartsAt.map { LF("You moved it from %@", DateText.time($0)) },
+                ].compactMap { $0?.nonEmpty }
+                if !details.isEmpty {
+                    Text(details.joined(separator: " · ")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
                 }
-                if let room = a.room { Text("· " + room).font(Theme.text(14)).foregroundStyle(Theme.inkSoft) }
                 if a.isRequested { SchedPendingMark() } else if a.rescheduleProposal != nil { SchedRescheduleMark() }
                 if a.bookedOnline == true { SchedOnlineMark() }
-                if let moved = a.movedFromStartsAt { Text("· " + LF("You moved it from %@", DateText.time(moved))).font(Theme.text(14)).foregroundStyle(Theme.inkSoft) }
                 if a.hoursOverride == true { Chip(text: L("After hours"), icon: "moon-star") }
                 if a.seriesId != nil { Chip(text: L("Repeats"), icon: "repeat") }
                 if a.doubleBooked == true { Chip(text: L("Double booked"), tone: .danger, icon: "triangle-alert") }

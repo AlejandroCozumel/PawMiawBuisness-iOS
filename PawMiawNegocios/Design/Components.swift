@@ -336,6 +336,7 @@ struct Chip: View {
     var size: Size = .small
     /// Faint words after the text (a source's day and page). They stay whole; the text truncates first.
     var detail: String? = nil
+    @Environment(\.onModuleHero) private var onModuleHero
 
     init(text: String, tone: Tone = .muted, icon: String? = nil, pending: Bool = false, dot: Color? = nil, count: Int? = nil, percent: Double? = nil, ink: Color? = nil, iconInk: AnyShapeStyle? = nil, iconSize: CGFloat? = nil, weight: Font.Weight = .bold, border: Double? = nil, outlined: Bool = false, ring: Bool = false, size: Size = .small, detail: String? = nil) {
         self.text = text
@@ -399,6 +400,7 @@ struct Chip: View {
 
     private var edge: AnyShapeStyle? {
         if pending { return AnyShapeStyle(ProviderState.waiting.color) }
+        if onModuleHero && size == .header { return AnyShapeStyle(Theme.heroOutline) }
         if outlined { return AnyShapeStyle(Theme.borderSoft) }
         if ring { return AnyShapeStyle(color) }
         return border.map { AnyShapeStyle(Theme.mix(color, $0, with: Theme.borderSoft)) }
@@ -882,7 +884,7 @@ struct PetHistoryButton: View {
 /// The one empty state (web `ProviderEmptyState`): a round tinted well with
 /// the icon, a heading, a line of help and the actions. `panel` is a dashed
 /// card for a page or section that is all empty; `inline` sits inside a card.
-struct EmptyState: View {
+struct EmptyState<Actions: View>: View {
     var systemImage: String = "tray"
     let title: String
     var message: String? = nil
@@ -890,6 +892,18 @@ struct EmptyState: View {
     var action: (() -> Void)? = nil
     var accent: Color = Theme.aqua
     var panel: Bool = false
+    @ViewBuilder var extraActions: () -> Actions
+
+    init(systemImage: String = "tray", title: String, message: String? = nil, actionTitle: String? = nil, action: (() -> Void)? = nil, accent: Color = Theme.aqua, panel: Bool = false, @ViewBuilder extraActions: @escaping () -> Actions) {
+        self.systemImage = systemImage
+        self.title = title
+        self.message = message
+        self.actionTitle = actionTitle
+        self.action = action
+        self.accent = accent
+        self.panel = panel
+        self.extraActions = extraActions
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -904,8 +918,14 @@ struct EmptyState: View {
                     .frame(maxWidth: 512)
                     .padding(.top, 4)
             }
-            if let actionTitle, let action {
-                PMButton(actionTitle, size: .header, action: action).padding(.top, 16)
+            if (actionTitle != nil && action != nil) || Actions.self != EmptyView.self {
+                FlowLayout(spacing: 10, lineSpacing: 10, centered: true) {
+                    if let actionTitle, let action {
+                        PMButton(actionTitle, size: .header, action: action)
+                    }
+                    extraActions()
+                }
+                .padding(.top, 16)
             }
         }
         .padding(.horizontal, 16)
@@ -917,6 +937,12 @@ struct EmptyState: View {
                 RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [6, 5]))
             }
         }
+    }
+}
+
+extension EmptyState where Actions == EmptyView {
+    init(systemImage: String = "tray", title: String, message: String? = nil, actionTitle: String? = nil, action: (() -> Void)? = nil, accent: Color = Theme.aqua, panel: Bool = false) {
+        self.init(systemImage: systemImage, title: title, message: message, actionTitle: actionTitle, action: action, accent: accent, panel: panel, extraActions: { EmptyView() })
     }
 }
 

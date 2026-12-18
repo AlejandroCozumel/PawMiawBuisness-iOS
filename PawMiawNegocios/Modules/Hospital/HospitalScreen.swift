@@ -183,11 +183,10 @@ private struct HospBoardView: View {
             }
 
             if admitted.isEmpty && rooms.isEmpty {
-                VStack(spacing: 12) {
-                    EmptyState(systemImage: "bed-double", title: L("No patients in the hospital"),
-                               message: L("Admit one from a visit or with “Admit a patient”. Add wards and cages in Settings → Rooms."),
-                               actionTitle: canManage ? L("Admit a patient") : nil, action: canManage ? onAdmit : nil,
-                               accent: Theme.pink, panel: true)
+                EmptyState(systemImage: "bed-double", title: L("No patients in the hospital"),
+                           message: L("Admit one from a visit or with “Admit a patient”. Add wards and cages in Settings → Rooms."),
+                           actionTitle: canManage ? L("Admit a patient") : nil, action: canManage ? onAdmit : nil,
+                           accent: Theme.pink, panel: true) {
                     if canSetUpRooms {
                         RouteLink(ProviderRoute.section(.rooms)) {
                             HStack(spacing: 6) {
@@ -195,7 +194,7 @@ private struct HospBoardView: View {
                                 Text(L("Add wards and cages"))
                             }
                         }
-                        .buttonStyle(.pm(.outline, size: .compact))
+                        .buttonStyle(.pm(.outline, size: .header))
                     }
                 }
             } else {

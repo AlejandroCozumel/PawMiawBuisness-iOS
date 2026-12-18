@@ -47,6 +47,7 @@ private final class PassThroughWindow: UIWindow {
 
 private struct ToastOverlay: View {
     @ObservedObject var center = ToastCenter.shared
+    @AppStorage("pawmiaw.negocios.theme") private var theme = "light"
     var body: some View {
         VStack {
             if let item = center.current {
@@ -73,6 +74,7 @@ private struct ToastOverlay: View {
         }
         .padding(.top, 8)
         .animation(.spring(duration: 0.3), value: center.current)
+        .preferredColorScheme(theme == "dark" ? .dark : .light)
     }
 }
 

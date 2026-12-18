@@ -39,7 +39,7 @@ struct IconBadge: View {
     private var inkColor: Color {
         switch ink {
         case .onAccent: Theme.onBlue
-        case .strong: Theme.inkOnBright
+        case .strong: washPercent != nil ? Theme.inkStrong : Theme.inkOnBright
         case .accent: accent
         }
     }
@@ -331,6 +331,13 @@ struct ModuleHeader<Actions: View, Footer: View>: View {
                     HStack(spacing: 8) { ForEach(stats) { StatChip(stat: $0) } }
                         .padding(.horizontal, 16)
                 }
+                .mask(
+                    HStack(spacing: 0) {
+                        LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: 14)
+                        Color.black
+                        LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 14)
+                    }
+                )
                 .movesWithDay()
                 .padding(.horizontal, -16)
             }

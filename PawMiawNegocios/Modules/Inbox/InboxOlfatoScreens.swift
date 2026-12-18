@@ -618,21 +618,17 @@ struct InboxOlfatoGatePage: View {
         PageScroll {
             ModuleHeader(icon: ProviderSection.olfato.headerIcon, title: ProviderSection.olfato.title,
                          media: AnyView(Image("OlfatoFace").resizable().scaledToFit().accessibilityHidden(true)))
-            Card(spacing: 12) {
-                if gate == .privateSession { SectionHeading(title: L("Chats are private.")) }
-                if let plan = gate.planRefusal { SectionHeading(title: plan.title) }
-                Text(gate.sentence).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).multilineTextAlignment(.center)
-                if gate.planRefusal != nil { InboxOlfatoPlanAction().padding(.top, 8) }
+            let heading = gate == .privateSession ? L("Chats are private.") : (gate.planRefusal?.title ?? "Olfato AI")
+            EmptyState(systemImage: gate == .privateSession ? "lock" : "sparkles", title: heading, message: gate.sentence, accent: Theme.aqua, panel: true) {
+                if gate.planRefusal != nil { InboxOlfatoPlanAction() }
                 if gate == .off && canEditWorkspace {
                     RouteLink(ProviderRoute.section(.settings)) {
                         HStack(spacing: 6) { Glyph("settings", size: 16); Text(L("Turn it on in Settings")) }
                     }
-                    .buttonStyle(.pm(.primary))
-                    .padding(.top, 8)
+                    .buttonStyle(.pm(.primary, size: .header))
                 }
                 if gate == .error, let retry {
-                    PMButton(L("Try again"), variant: .outline) { Task { await retry() } }
-                        .padding(.top, 8)
+                    PMButton(L("Try again"), variant: .outline, size: .header) { Task { await retry() } }
                 }
             }
         }

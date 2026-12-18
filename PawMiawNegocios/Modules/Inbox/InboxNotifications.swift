@@ -452,6 +452,11 @@ private struct InboxNotificationsList: View {
             title: L("Notifications"),
             subtitle: L("Everything your workspace needs to know, newest first: what needs you, what changed, and what is coming up."),
             accent: Theme.aqua,
+            tool: AnyView(
+                IconCircleButton(systemImage: "settings", label: L("Notification preferences")) {
+                    pushed = .section(.notificationSettings)
+                }
+            ),
             stats: [
                 ModuleStat("unread", label: L("Unread@stat"), value: summary?.unreadCount.map(String.init) ?? "—",
                            hint: urgent > 0 ? (urgent == 1 ? L("1 urgent") : LF("%d urgent", urgent)) : L("Not opened yet"),
@@ -470,9 +475,6 @@ private struct InboxNotificationsList: View {
                     }
                 }
             }
-            Button { pushed = .section(.notificationSettings) } label: { Glyph("settings", size: 16) }
-                .buttonStyle(.pm(.outline, size: .header))
-                .accessibilityLabel(L("Notification preferences"))
         }
     }
 

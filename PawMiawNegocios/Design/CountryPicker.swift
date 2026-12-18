@@ -36,31 +36,49 @@ struct CountryPicker: View {
     var body: some View {
         let needle = query.trimmingCharacters(in: .whitespaces).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .app)
         let shown = Self.all.filter { needle.isEmpty || $0.name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .app).contains(needle) || $0.code.lowercased() == needle }
-        NavigationStack {
-            // Not searching, the ones PawMiaw knows come first.
-            let first = needle.isEmpty ? shown.filter { Self.known.contains($0.code) } : []
-            let rest = needle.isEmpty ? shown.filter { !Self.known.contains($0.code) } : shown
-            List {
-                if !first.isEmpty { Section { rows(first) } }
-                Section { rows(rest) }
+        let first = needle.isEmpty ? shown.filter { Self.known.contains($0.code) } : []
+        let rest = needle.isEmpty ? shown.filter { !Self.known.contains($0.code) } : shown
+        ProviderModal(title: L("Country"), systemImage: "globe", accent: .aqua) {
+            VStack(alignment: .leading, spacing: 14) {
+                SearchField(prompt: L("Search"), text: $query, height: 44, shape: .field)
+                if shown.isEmpty {
+                    EmptyState(systemImage: "globe", title: L("No country found."), accent: Theme.aqua)
+                } else {
+                    if !first.isEmpty {
+                        ListCard(style: .box) { rows(first) }
+                    }
+                    if !rest.isEmpty {
+                        ListCard(style: .box) { rows(rest) }
+                    }
+                }
             }
-            .searchable(text: $query)
-            .navigationTitle(L("Country"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { dismiss() } } }
         }
     }
 
     private func rows(_ countries: [(code: String, name: String)]) -> some View {
-            ForEach(countries, id: \.code) { country in
+        VStack(spacing: 0) {
+            ForEach(Array(countries.enumerated()), id: \.element.code) { index, country in
+                if index > 0 { RowDivider() }
+                let picked = country.code == selection
                 Button { onPick(country.code); dismiss() } label: {
-                    HStack {
-                        Text(country.name).foregroundStyle(Theme.inkStrong)
-                        Spacer()
-                        if country.code == selection { Image(systemName: "checkmark").foregroundStyle(Theme.blue) }
+                    HStack(spacing: 12) {
+                        Text(PhoneText.flag(country.code)).font(.system(size: 20))
+                        Text(country.name)
+                            .font(Theme.text(15, weight: picked ? .bold : .medium))
+                            .foregroundStyle(Theme.inkStrong)
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
+                        if picked { Glyph("check", size: 16).foregroundStyle(Theme.blue) }
                     }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .background(picked ? AnyShapeStyle(Theme.wash(Theme.blue, 8)) : AnyShapeStyle(Color.clear))
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(picked ? .isSelected : [])
             }
+        }
     }
 }
 

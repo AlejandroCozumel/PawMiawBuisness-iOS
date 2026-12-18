@@ -84,7 +84,7 @@ private struct TeamAccountProfileCard: View {
                         PMTextField(L("Name"), text: $name, key: "name", form: form, prompt: L("Your name"), capitalization: .words, required: true)
                         PhoneField(L("Phone"), phone: $phone, key: "phone", form: form, optional: true)
                         FormField(label: L("Email"), hint: L("The address you sign in with.")) {
-                            Text(profile?.email ?? session.user?.email ?? "—").font(Theme.bodyFont).foregroundStyle(Theme.inkSoft)
+                            Text(profile?.email ?? session.user?.email ?? "—").font(Theme.text(15, weight: .semibold)).foregroundStyle(Theme.inkSoft)
                                 .frame(maxWidth: .infinity, alignment: .leading).fieldChrome()
                         }
                     }

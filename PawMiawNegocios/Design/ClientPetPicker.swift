@@ -155,7 +155,7 @@ struct ClientPetPicker: View {
                     .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .top)), removal: .opacity))
             } else {
                 VStack(alignment: .leading, spacing: 24) {
-                    FormField(label: label, key: key, form: form, required: true) {
+                    FormField(label: label, key: key, form: form) {
                         SearchField(prompt: L("Search by name, email, phone, or pet"), text: $search, shape: .field)
                     }
                     clientList

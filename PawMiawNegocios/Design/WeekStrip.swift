@@ -376,7 +376,7 @@ struct WeekStrip: View {
         }
         .background {
             if wholeWeek, start == weekOf(day) {
-                RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.wash(Theme.blue, 10))
+                RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).fill(Theme.wash(Theme.blue, 10))
             }
         }
     }
@@ -387,7 +387,7 @@ struct WeekStrip: View {
         let chosen = key == day && !wholeWeek, isToday = key == today
         let can = limits.contains(key)
         let ink = chosen ? Theme.onBlue : (visits || stays || isToday ? Theme.inkStrong : Theme.inkSoft)
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous)
         return Button { choose(key) } label: {
             VStack(spacing: 3) {
                 Text(isToday ? L("Today") : WeekDays.text(key, "EEE").replacingOccurrences(of: ".", with: ""))

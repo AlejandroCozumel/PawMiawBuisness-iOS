@@ -25,6 +25,7 @@ struct PMButtonStyle: ButtonStyle {
     var variant: ButtonVariant = .primary
     var size: ButtonSize = .regular
     var fullWidth: Bool = false
+    var tint: Color? = nil
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.headerButtons) private var inHeader
     @Environment(\.onModuleHero) private var onModuleHero
@@ -83,7 +84,7 @@ struct PMButtonStyle: ButtonStyle {
         switch variant {
         case .ghost, .link: nil
         case .primary: onBlueHeader ? Theme.heroOutline : nil
-        case .outline: onBlueHeader ? Theme.heroOutline : Theme.blue
+        case .outline: onBlueHeader ? Theme.heroOutline : (tint ?? Theme.blue)
         case .destructive: onBlueHeader ? Theme.heroOutline : Theme.coral
         }
     }
@@ -91,10 +92,10 @@ struct PMButtonStyle: ButtonStyle {
     private var foreground: Color {
         switch variant {
         case .primary: onBlueHeader ? Theme.inkOnBright : Theme.onBlue
-        case .outline: Theme.blue
-        case .link: onBlueHeader ? Theme.inkStrong : Theme.blue
+        case .outline: onBlueHeader ? Theme.blue : (tint ?? Theme.blue)
+        case .link: onBlueHeader ? Theme.inkStrong : (tint ?? Theme.blue)
         case .destructive: onBlueHeader ? .white : Theme.coral
-        case .ghost: Theme.inkStrong
+        case .ghost: tint ?? Theme.inkStrong
         }
     }
 
@@ -109,8 +110,8 @@ struct PMButtonStyle: ButtonStyle {
 }
 
 extension ButtonStyle where Self == PMButtonStyle {
-    static func pm(_ variant: ButtonVariant = .primary, size: ButtonSize = .regular, fullWidth: Bool = false) -> PMButtonStyle {
-        PMButtonStyle(variant: variant, size: size, fullWidth: fullWidth)
+    static func pm(_ variant: ButtonVariant = .primary, size: ButtonSize = .regular, fullWidth: Bool = false, tint: Color? = nil) -> PMButtonStyle {
+        PMButtonStyle(variant: variant, size: size, fullWidth: fullWidth, tint: tint)
     }
 }
 
@@ -145,7 +146,7 @@ struct PMButton: View {
         Button(action: action) {
             PMButtonContent(title: title, icon: systemImage, trailingIcon: trailingIcon, isWorking: isWorking, variant: variant, size: size, tint: tint)
         }
-        .buttonStyle(.pm(variant, size: inHeader && (variant != .link && variant != .ghost) ? .header : size, fullWidth: fullWidth))
+        .buttonStyle(.pm(variant, size: inHeader && (variant != .link && variant != .ghost) ? .header : size, fullWidth: fullWidth, tint: tint))
         .disabled(isWorking)
     }
 }

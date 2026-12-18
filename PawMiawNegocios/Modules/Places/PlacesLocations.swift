@@ -406,7 +406,7 @@ private struct PlacesLocationCard: View {
 
     var body: some View {
         Card(padding: 16, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
                 PlacesLocationThumb(photoUrl: location.photoUrl, isPrimary: location.primary, size: location.photoUrl == nil ? 44 : 56)
                     .accessibilityLabel(LF("Photo of %@", location.name))
                 VStack(alignment: .leading, spacing: 4) {
@@ -419,11 +419,12 @@ private struct PlacesLocationCard: View {
                             if location.isPaused { Chip(text: L("Paused"), tone: .warn) }
                         }
                     }
-                    // A long address wraps, three lines at most; the whole of it is in the sheet.
-                    Text(location.address?.nonEmpty ?? L("No address yet")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).lineLimit(3)
                 }
                 Spacer(minLength: 0)
             }
+
+            // A long address wraps, three lines at most; the whole of it is in the sheet.
+            Text(location.address?.nonEmpty ?? L("No address yet")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).lineLimit(3)
 
             FlowLayout(spacing: 16, lineSpacing: 4) {
                 fact("earth", PlacesTimeZones.cityName(location.zone) + (open ? " · " + LF("%@ now", PlacesLocationRules.clock(location.zone)) : ""))
