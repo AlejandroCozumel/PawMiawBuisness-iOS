@@ -189,24 +189,8 @@ private struct SvcHomeVisitsContent: View {
         .onDisappear { if pushed == nil && sessionPushed == nil && sheet == nil { tracker.stop() } }
     }
 
-    /// The tabs, and on a phone the page's overflow with "New visit" (the header keeps to its three numbers there).
     private var tabRow: some View {
-        HStack(spacing: 12) {
-            ToneTabs(tabs: tabs, selection: $tab, look: .solid, height: 44)
-            Spacer(minLength: 0)
-            if canBook && sizeClass != .regular {
-                Menu {
-                    Button { pushed = newVisit() } label: { GlyphLabel(L("New visit"), icon: "plus") }
-                } label: {
-                    Glyph("ellipsis", size: 20)
-                        .foregroundStyle(Theme.inkStrong)
-                        .frame(width: 48, height: 48)
-                        .background(Theme.surface, in: Circle())
-                        .overlay(Circle().strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
-                }
-                .accessibilityLabel(L("More options"))
-            }
-        }
+        ToneTabs(tabs: tabs, selection: $tab, look: .solid, height: 44)
     }
 
     // MARK: Header
@@ -249,8 +233,7 @@ private struct SvcHomeVisitsContent: View {
             ],
             storageKey: "home-visits"
         ) {
-            // Phones keep the header to the three numbers: "New visit" is in the page's overflow there.
-            if canBook && sizeClass == .regular {
+            if canBook {
                 PMButton(L("New visit"), systemImage: "plus") { pushed = newVisit() }
             }
         }

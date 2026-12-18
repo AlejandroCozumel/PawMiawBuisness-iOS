@@ -330,6 +330,10 @@ struct CatalogScreen: View {
             ],
             storageKey: "catalog"
         ) {
+            if canCreate {
+                // The editor's first step asks what it is: a service or a product.
+                PMButton(L("New item"), systemImage: "plus") { creating = "ask" }
+            }
             if canViewInventory {
                 PMButton(L("Inventory"), systemImage: "warehouse", variant: .outline) { pushed = .section(.inventory) }
             }
@@ -354,10 +358,6 @@ struct CatalogScreen: View {
                 .buttonStyle(.pm(.outline, size: .header))
                 .accessibilityLabel(L("Import or export the catalog"))
             }
-            if canCreate {
-                // The editor's first step asks what it is: a service or a product.
-                PMButton(L("New item"), systemImage: "plus") { creating = "ask" }
-            }
         }
     }
 
@@ -379,40 +379,40 @@ struct CatalogScreen: View {
 
     private var listCard: some View {
         let rows = listed
-        return ListCard {
-            CardToolbar {
-                kindSwitch
-                SearchField(prompt: L("Name, SKU, barcode or category"), text: $search)
-                    .accessibilityLabel(L("Search the catalog"))
-            }
+        return VStack(alignment: .leading, spacing: 12) {
+            kindSwitch
+            SearchField(prompt: L("Name, SKU, barcode or category"), text: $search)
+                .accessibilityLabel(L("Search the catalog"))
             filterRow
-            if focusItem != nil {
-                band(fill: Theme.wash(Theme.butter, 22)) {
-                    Text(L("Showing the item you opened.")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                    Spacer(minLength: 8)
-                    linkButton(L("Show the whole catalog")) { focusId = nil }
-                }
-            }
-            if !selected.isEmpty { bulkBar }
-            if lowOnly && !rows.isEmpty {
-                band(fill: Theme.wash(Theme.mango, 12)) {
-                    Text(L("Products at or below their reorder point")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                    Spacer(minLength: 8)
-                    if canViewInventory { linkButton(L("See them in Inventory")) { pushed = .section(.inventory) } }
-                }
-            }
-            if total > items.count {
-                band(fill: Theme.wash(Theme.lime, 14)) {
-                    Text(LF("Showing the first %d of %d items.", items.count, total)).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                    Spacer(minLength: 0)
-                }
-            }
             if loading && items.isEmpty {
-                LoadingState()
+                ListCard { LoadingState() }
             } else if rows.isEmpty {
                 emptyState
             } else {
-                rowsList(rows)
+                ListCard {
+                    if focusItem != nil {
+                        band(fill: Theme.wash(Theme.butter, 22)) {
+                            Text(L("Showing the item you opened.")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
+                            Spacer(minLength: 8)
+                            linkButton(L("Show the whole catalog")) { focusId = nil }
+                        }
+                    }
+                    if !selected.isEmpty { bulkBar }
+                    if lowOnly && !rows.isEmpty {
+                        band(fill: Theme.wash(Theme.mango, 12)) {
+                            Text(L("Products at or below their reorder point")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
+                            Spacer(minLength: 8)
+                            if canViewInventory { linkButton(L("See them in Inventory")) { pushed = .section(.inventory) } }
+                        }
+                    }
+                    if total > items.count {
+                        band(fill: Theme.wash(Theme.lime, 14)) {
+                            Text(LF("Showing the first %d of %d items.", items.count, total)).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
+                            Spacer(minLength: 0)
+                        }
+                    }
+                    rowsList(rows)
+                }
             }
         }
     }
@@ -479,9 +479,7 @@ struct CatalogScreen: View {
                     textLink(L("Clear filters")) { clearFilters() }
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            RowDivider()
+            .padding(.vertical, 2)
         }
     }
 
@@ -663,44 +661,38 @@ struct CatalogScreen: View {
         if let error {
             ErrorState(message: error, title: L("The catalog did not load")) { await load() }
         } else if items.isEmpty {
-            VStack(spacing: 0) {
-                EmptyState(systemImage: "package", title: L("Your catalog is empty"),
-                           message: L("Add what you charge for — consults, grooms, nights — and what you sell, so visits, invoices and the store start from the same prices."),
-                           accent: Theme.mango)
+            EmptyState(systemImage: "package", title: L("Your catalog is empty"),
+                       message: L("Add what you charge for — consults, grooms, nights — and what you sell, so visits, invoices and the store start from the same prices."),
+                       accent: Theme.mango, panel: true) {
                 if canCreate {
-                    FlowLayout(spacing: 8, centered: true) {
-                        PMButton(L("New service"), systemImage: "briefcase-medical", size: .header) { creating = "service" }
-                        PMButton(L("New product"), systemImage: "package", variant: .outline, size: .header) { creating = "product" }
-                        PMButton(L("Import from a CSV file"), systemImage: "file-up", variant: .outline, size: .header) { importing = true }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 28)
-                    .padding(.top, -12)
+                    PMButton(L("New service"), systemImage: "briefcase-medical", size: .header) { creating = "service" }
+                    PMButton(L("New product"), systemImage: "package", variant: .outline, size: .header) { creating = "product" }
+                    PMButton(L("Import from a CSV file"), systemImage: "file-up", variant: .outline, size: .header) { importing = true }
                 }
             }
         } else if !needle.isEmpty {
             EmptyState(systemImage: "search", title: LF("Nothing matches “%@”", search.trimmingCharacters(in: .whitespaces)), message: L("Try a name, SKU or barcode, or clear the filters."),
-                       actionTitle: L("Clear filters"), action: { clearFilters() }, accent: Theme.mango)
+                       actionTitle: L("Clear filters"), action: { clearFilters() }, accent: Theme.mango, panel: true)
         } else if lowOnly {
             EmptyState(systemImage: "package-check", title: L("Nothing needs restocking"), message: L("Every tracked product is above its reorder point."),
-                       actionTitle: L("Show all products"), action: { toggleRestock() }, accent: Theme.lime)
+                       actionTitle: L("Show all products"), action: { toggleRestock() }, accent: Theme.lime, panel: true)
         } else if noPrice {
             EmptyState(systemImage: "tag", title: L("Everything has a price"), message: L("No item on sale is waiting for one."),
-                       actionTitle: L("Show every item"), action: { toggleNoPrice() }, accent: Theme.lime)
+                       actionTitle: L("Show every item"), action: { toggleNoPrice() }, accent: Theme.lime, panel: true)
         } else if archived {
             EmptyState(systemImage: "archive", title: L("Nothing archived"), message: L("Archived items stay on past invoices but are not offered for new ones."),
-                       actionTitle: L("Show active items"), action: { toggleArchived() }, accent: Theme.mango)
+                       actionTitle: L("Show active items"), action: { toggleArchived() }, accent: Theme.mango, panel: true)
         } else if category == nil && view == "services" {
             EmptyState(systemImage: "briefcase-medical", title: L("No services yet"),
                        message: L("A service is what you charge for a visit: a consult, a groom, a night. Each kind of visit can start its bill with one."),
-                       actionTitle: canCreate ? L("New service") : nil, action: canCreate ? { creating = "service" } : nil, accent: Theme.aqua)
+                       actionTitle: canCreate ? L("New service") : nil, action: canCreate ? { creating = "service" } : nil, accent: Theme.aqua, panel: true)
         } else if category == nil && view == "products" {
             EmptyState(systemImage: "package", title: L("No products yet"),
                        message: L("A product is what you sell over the counter or use on a visit: food, medicine, supplies. Its stock can be counted."),
-                       actionTitle: canCreate ? L("New product") : nil, action: canCreate ? { creating = "product" } : nil, accent: Theme.mango)
+                       actionTitle: canCreate ? L("New product") : nil, action: canCreate ? { creating = "product" } : nil, accent: Theme.mango, panel: true)
         } else {
             EmptyState(systemImage: "layout-grid", title: L("No items match these filters"), message: L("Try another category or view, or clear the filters."),
-                       actionTitle: L("Clear filters"), action: { clearFilters() }, accent: Theme.mango)
+                       actionTitle: L("Clear filters"), action: { clearFilters() }, accent: Theme.mango, panel: true)
         }
     }
 
@@ -997,11 +989,13 @@ struct CashCatalogRow: View {
 
     private var phoneBody: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .top, spacing: 8) {
                 if let selected { tick(selected).padding(.top, 12) }
                 identity
-                Spacer(minLength: 8)
+                    .layoutPriority(1)
+                Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 0) { price }
+                    .fixedSize(horizontal: true, vertical: false)
             }
             HStack(alignment: .center, spacing: 12) {
                 categoryText
@@ -1045,6 +1039,7 @@ struct CashCatalogRow: View {
                     .font(Theme.text(16, weight: .bold))
                     .foregroundStyle(item.active ? Theme.inkStrong : Theme.inkSoft)
                     .lineLimit(wide ? 1 : 2)
+                    .minimumScaleFactor(0.92)
                     .multilineTextAlignment(.leading)
                 let second = item.description?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
                 if code != nil || second != nil {

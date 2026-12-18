@@ -567,7 +567,10 @@ struct TeamMemberRow: View {
     var body: some View {
         let suspended = member.isSuspended
         let place = locations.count >= 2 ? (TeamText.locationNames(role: member.role, ids: member.locationIds, locations: locations) ?? L("Every location")) : nil
-        VStack(alignment: .leading, spacing: 8) {
+        let accessNote = suspended ? L("No access while suspended") : TeamPermissions.accessLine(member)
+        let capacity = suspended ? L("Not booked while suspended") : (member.takesVisits ? (member.atOnce > 1 ? LF("%d pets at once", member.atOnce) : L("One pet at a time")) : L("Doesn’t take visits"))
+        let activity = member.isMe ? L("Now") : TeamText.lastActive(member.lastActiveAt)
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 Avatar(name: member.shownName, imageURL: member.image, size: 40, tint: TeamRole.hue(member.role).color)
                     .opacity(suspended ? 0.6 : 1)
@@ -575,33 +578,33 @@ struct TeamMemberRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     FlowLayout(spacing: 8) {
                         Text(member.shownName).font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                        if member.isMe { Chip(text: L("You"), tone: .custom(Theme.blue), percent: 14, ink: Theme.inkOnBright) }
+                        if member.isMe { Chip(text: L("You"), tone: .custom(Theme.blue), percent: 14, ink: Theme.inkStrong) }
                         if suspended { teamSuspendedChip() }
                         if member.overSeatLimit == true { Chip(text: L("Over the plan"), tone: .custom(Theme.mango), percent: 24, ink: Theme.inkOnBright) }
                     }
-                    Text(member.titleLine.nonEmpty ?? member.email.nonEmpty ?? L("No email")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                    Text(member.titleLine.nonEmpty ?? member.email.nonEmpty ?? L("No email")).font(Theme.text(13)).foregroundStyle(Theme.inkSoft).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 Glyph("chevron-right", size: 16).foregroundStyle(Theme.inkSoft)
             }
-            VStack(alignment: .leading, spacing: 4) {
+            FlowLayout(spacing: 8, lineSpacing: 6) {
                 teamRoleChip(member.role)
-                Text(suspended ? L("No access while suspended") : TeamPermissions.accessLine(member))
+                if let place {
+                    Chip(text: place, tone: .muted, icon: "map-pin", size: .medium)
+                }
+                Text(accessNote)
                     .font(Theme.text(12, weight: member.hasCustomAccess ? .semibold : .regular))
                     .foregroundStyle(member.hasCustomAccess ? Theme.inkStrong : Theme.inkSoft)
                     .lineLimit(1)
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(suspended ? L("Not booked while suspended") : (member.takesVisits ? (member.atOnce > 1 ? LF("%d pets at once", member.atOnce) : L("One pet at a time")) : L("Doesn’t take visits")))
-                    .font(Theme.text(14, weight: member.takesVisits && !suspended ? .semibold : .regular))
+            HStack(spacing: 6) {
+                Text(capacity)
+                    .font(Theme.text(13, weight: member.takesVisits && !suspended ? .semibold : .regular))
                     .foregroundStyle(member.takesVisits && !suspended ? Theme.inkStrong : Theme.inkSoft)
-                if let place {
-                    HStack(spacing: 4) { Glyph("map-pin", size: 12); Text(place).lineLimit(1) }
-                        .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-                }
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                Text(member.isMe ? L("Now") : TeamText.lastActive(member.lastActiveAt)).font(Theme.text(14)).foregroundStyle(Theme.inkStrong).lineLimit(1)
+                    .lineLimit(1)
+                Text("·").foregroundStyle(Theme.inkSoft)
+                Text(activity).font(Theme.text(13)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                Spacer(minLength: 4)
                 Text(LF("Joined %@", TeamText.shortDate(member.createdAt))).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
             }
         }

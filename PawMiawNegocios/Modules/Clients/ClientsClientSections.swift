@@ -65,7 +65,24 @@ struct ClientsLinkCard: View {
                         }
                     }
                     Spacer(minLength: 8)
-                    PMButton(L("Invitation history"), variant: .outline, size: .compact, action: onOpenInvitations)
+                    HStack(spacing: 8) {
+                        PMButton(L("Invitation history"), variant: .outline, size: .compact, action: onOpenInvitations)
+                        if client.isLinked && canManage, let onUnlink {
+                            let linked = client.allPets.filter { $0.isActive && $0.isLinked }
+                            if !linked.isEmpty {
+                                Menu {
+                                    ForEach(linked) { pet in
+                                        Button(role: .destructive) { onUnlink(pet) } label: {
+                                            GlyphLabel(LF("Unlink %@", pet.petName), icon: "link-2-off")
+                                        }
+                                    }
+                                } label: {
+                                    IconCircleLabel(systemImage: "ellipsis")
+                                }
+                                .accessibilityLabel(L("More options"))
+                            }
+                        }
+                    }
                 }
                 // "Puede reservar en línea": a family that connected by itself books only once you allow it (docs/online-booking.md §1).
                 if client.isLinked && !client.isArchived {
@@ -79,16 +96,6 @@ struct ClientsLinkCard: View {
                         .disabled(!canManage || savingBooking != nil)
                         if !canManage {
                             Text(L("Only someone who edits clients changes this.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-                        }
-                    }
-                }
-                if client.isLinked && canManage, let onUnlink {
-                    let linked = client.allPets.filter { $0.isActive && $0.isLinked }
-                    if !linked.isEmpty {
-                        FlowLayout(spacing: 8) {
-                            ForEach(linked) { pet in
-                                PMButton(LF("Unlink %@", pet.petName), systemImage: "link-2-off", variant: .outline, size: .compact) { onUnlink(pet) }
-                            }
                         }
                     }
                 }

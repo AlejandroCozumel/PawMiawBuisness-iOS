@@ -158,11 +158,11 @@ private struct ClientsDirectory: View {
             stats: headerStats,
             storageKey: "clients"
         ) {
-            if canEditClients && !noClientsYet {
-                PMButton(L("Invite to PawMiaw"), systemImage: "mail-plus", variant: .outline) { bulkInviting = true }
-            }
             if canCreate {
                 PMButton(L("Add client and pet"), systemImage: "users-round") { creating = true }
+            }
+            if canEditClients && !noClientsYet {
+                PMButton(L("Invite to PawMiaw"), systemImage: "mail-plus", variant: .outline) { bulkInviting = true }
             }
         }
     }
@@ -204,19 +204,19 @@ private struct ClientsDirectory: View {
         return stats
     }
 
-    // MARK: The card: toolbar, filters, rows, count
+    // MARK: Toolbar, filters, and list card
 
     private var directoryCard: some View {
-        Card(padding: 0, spacing: 0) {
+        VStack(alignment: .leading, spacing: 12) {
             toolbarRow
-            RowDivider()
             filterRow
-            RowDivider()
             if filter == .due && view == .clients {
                 dueStrip
-                RowDivider()
+                    .cardSurface(box: true, elevated: false)
             }
-            list
+            ListCard {
+                list
+            }
         }
     }
 
@@ -226,16 +226,18 @@ private struct ClientsDirectory: View {
             .init(ClientsDirectoryView.clients, L("Clients"), icon: "users-round"),
             .init(ClientsDirectoryView.patients, L("Patients"), icon: "paw-print"),
         ], selection: Binding(get: { view }, set: { switchView($0) }), look: .raised, label: L("View"))
-        let field = SearchField(prompt: view == .clients ? L("Client, pet, email or phone") : L("Pet, owner, phone or microchip"), text: $query, height: 40)
+        let field = SearchField(prompt: view == .clients ? L("Client, pet, email or phone") : L("Pet, owner, phone or microchip"), text: $query, height: 44)
         return Group {
             if sizeClass == .regular {
                 HStack(spacing: 12) { tabs; field; sortMenu }
             } else {
-                VStack(alignment: .leading, spacing: 12) { tabs; field; sortMenu }
+                VStack(alignment: .leading, spacing: 10) {
+                    tabs
+                    field
+                    sortMenu
+                }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
     }
 
     private var sortMenu: some View {
@@ -271,7 +273,7 @@ private struct ClientsDirectory: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 2)
         }
-        .padding(.vertical, 10)
+        .padding(.horizontal, -16)
     }
 
     private var chipRule: some View {

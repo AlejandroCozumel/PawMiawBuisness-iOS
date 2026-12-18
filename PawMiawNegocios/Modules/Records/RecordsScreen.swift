@@ -173,38 +173,27 @@ struct RecordsScreen: View {
     }
 
     private var listCard: some View {
-        Card(padding: 0, spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 12) {
-                    if viewOptions.count > 1 {
-                        Segmented(options: viewOptions, selection: Binding(get: { model.view }, set: { model.switchView($0) }), look: .raised, label: L("View"), fill: true)
-                    }
-                    if model.view != .toComplete {
-                        SearchField(prompt: model.view == .records ? L("Pet, client or record") : L("Pet, client or task"), text: $query, height: 40)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                RowDivider()
-
-                if model.view == .records && workspace.multiLocation {
-                    HStack { LocationMenu(); Spacer(minLength: 0) }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                    RowDivider()
-                }
-                if model.view != .toComplete {
-                    filters
-                    RowDivider()
-                }
-
+        VStack(alignment: .leading, spacing: 12) {
+            if viewOptions.count > 1 {
+                Segmented(options: viewOptions, selection: Binding(get: { model.view }, set: { model.switchView($0) }), look: .raised, label: L("View"), fill: true)
+            }
+            if model.view != .toComplete {
+                SearchField(prompt: model.view == .records ? L("Pet, client or record") : L("Pet, client or task"), text: $query, height: 44)
+            }
+            if model.view == .records && workspace.multiLocation {
+                LocationMenu()
+            }
+            if model.view != .toComplete {
+                filters
+                    .padding(.horizontal, -16)
+            }
+            ListCard {
                 switch model.view {
                 case .toComplete: toComplete
                 case .records: recordsList
                 case .followUps: followUpsList
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         }
     }
 
@@ -301,7 +290,6 @@ struct RecordsScreen: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 2)
         }
-        .padding(.vertical, 10)
     }
 
     @ViewBuilder

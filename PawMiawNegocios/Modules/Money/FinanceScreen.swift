@@ -977,7 +977,9 @@ private struct CashFinTile: View {
                         Glyph("arrow-right", size: 16).foregroundStyle(Theme.inkSoft)
                     }
                 }
-                Text(label.uppercased()).font(.brandText(10.9, weight: .heavy)).tracking(1.09).foregroundStyle(Theme.inkSoft).lineLimit(2)
+                Text(label.uppercased()).font(.brandText(10.9, weight: .heavy)).tracking(1.09).foregroundStyle(Theme.inkSoft)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 12)
                 Text(value).font(.brandHeading(sizeClass == .regular ? 24 : 18)).monospacedDigit()
                     .foregroundStyle(attention ? Theme.destructive : Theme.inkStrong)

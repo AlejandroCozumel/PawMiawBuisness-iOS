@@ -181,7 +181,7 @@ struct AuthShapes: View {
             ZStack {
                 AuthHero.sky
                 // White over the blue: a warm colour see-through on it turns grey. The warm ones are solid, and small.
-                Circle().fill(.white.opacity(0.08)).frame(width: 230).position(x: w * 0.03, y: h * 0.12)
+                Circle().fill(.white.opacity(0.08)).frame(width: 230).position(x: w * 0.03, y: h * 0.34)
                 Circle().fill(.white.opacity(0.07)).frame(width: 150).position(x: w * 0.99, y: h * 0.7)
                 Glyph("paw-print", size: 84).foregroundStyle(.white.opacity(0.1)).rotationEffect(.degrees(-20)).position(x: w * 0.12, y: h * 0.66)
                 Circle().fill(Theme.lime).frame(width: 12).position(x: w * 0.8, y: h * 0.42)

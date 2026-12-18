@@ -410,10 +410,10 @@ struct StockIconButton: View {
     var body: some View {
         Button(action: action) {
             Glyph(icon, size: 16)
-                .foregroundStyle(destructive ? Theme.destructive : Theme.blue)
+                .foregroundStyle(destructive ? Theme.destructive : Theme.inkStrong)
                 .frame(width: size, height: size)
                 .background(Theme.surface, in: Circle())
-                .overlay(Circle().strokeBorder(destructive ? Theme.destructive : Theme.blue, lineWidth: Theme.borderWidth))
+                .overlay(Circle().strokeBorder(destructive ? Theme.destructive.opacity(0.45) : Theme.borderSoft, lineWidth: Theme.borderWidth))
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -493,7 +493,7 @@ private struct StockLineRow: View {
                         let size: CGFloat = wide ? 40 : 44
                         if let onReceive { StockIconButton(icon: "package-plus", label: LF("Receive %@", row.name), size: size, action: onReceive) }
                         if let onCount { StockIconButton(icon: "clipboard-list", label: LF("Count %@", row.name), size: size, action: onCount) }
-                        if let onWaste { StockIconButton(icon: "trash-2", label: LF("Write off %@", row.name), size: size, action: onWaste) }
+                        if let onWaste { StockIconButton(icon: "trash-2", label: LF("Write off %@", row.name), size: size, destructive: true, action: onWaste) }
                         if let onSettings { StockIconButton(icon: "sliders-horizontal", label: LF("Stock settings of %@", row.name), size: size, action: onSettings) }
                     }
                 }

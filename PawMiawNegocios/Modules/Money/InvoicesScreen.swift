@@ -684,20 +684,23 @@ struct InvoicesScreen: View {
     }
 
     @ViewBuilder private func billsCard(_ pager: Pager<CashInvoice>) -> some View {
-        ListCard {
-            if model.outsideDays {
-                EmptyState(systemImage: "triangle-alert", title: L("Only the last 7 days: older days are for business finances."), actionTitle: L("Clear filters"), action: { clear() }, accent: Theme.pink)
-            } else {
+        if model.outsideDays {
+            EmptyState(systemImage: "triangle-alert", title: L("Only the last 7 days: older days are for business finances."), actionTitle: L("Clear filters"), action: { clear() }, accent: Theme.pink, panel: true)
+        } else if pager.loadedOnce && pager.error == nil && pager.items.isEmpty {
+            let needle = model.search.nonEmpty
+            let empty = needle == nil ? model.filter.map(\.empty) : nil
+            let listFiltered = model.filter != nil || model.kind != nil || needle != nil || model.period != nil
+            EmptyState(systemImage: "receipt",
+                       title: needle.map { LF("Nothing matches “%@”", $0) } ?? empty?.0 ?? (listFiltered ? L("No bills match these filters") : L("No bills yet")),
+                       message: needle != nil ? L("Try another folio, client or pet, or clear the filters.") : empty?.1 ?? (listFiltered ? L("Try another search, or clear the filters.") : L("Visit bills, store sales and deposits land here. Start one by hand, or finish a visit and send it to the desk.")),
+                       actionTitle: listFiltered ? L("Show every bill") : canCreate ? L("New bill") : nil,
+                       action: listFiltered ? { clear() } : canCreate ? { creating = true } : nil,
+                       accent: Theme.lime,
+                       panel: true)
+        } else {
+            ListCard {
                 CashBillRowsView(pager: pager, today: model.today, byDebt: model.filter?.byDebt ?? false, sendingId: sendingId, onAction: act) {
-                    let needle = model.search.nonEmpty
-                    let empty = needle == nil ? model.filter.map(\.empty) : nil
-                    let listFiltered = model.filter != nil || model.kind != nil || needle != nil || model.period != nil
-                    EmptyState(systemImage: "receipt",
-                               title: needle.map { LF("Nothing matches “%@”", $0) } ?? empty?.0 ?? (listFiltered ? L("No bills match these filters") : L("No bills yet")),
-                               message: needle != nil ? L("Try another folio, client or pet, or clear the filters.") : empty?.1 ?? (listFiltered ? L("Try another search, or clear the filters.") : L("Visit bills, store sales and deposits land here. Start one by hand, or finish a visit and send it to the desk.")),
-                               actionTitle: listFiltered ? L("Show every bill") : canCreate ? L("New bill") : nil,
-                               action: listFiltered ? { clear() } : canCreate ? { creating = true } : nil,
-                               accent: Theme.lime)
+                    EmptyView()
                 }
             }
         }

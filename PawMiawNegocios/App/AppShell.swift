@@ -522,12 +522,14 @@ struct BusinessMarkView: View {
 }
 
 /// The place this device works at, on a page's toolbar: the business's one
-/// switcher (`PlacesSwitcherMenu`), shown when there is more than one place.
+/// switcher (`PlacesSwitcherMenu`), shown when there is more than one place
+/// and the docked iPad sidebar is in use (phones already show it in `ProviderTopBar`).
 struct LocationMenu: View {
     @EnvironmentObject private var workspace: Workspace
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
-        if workspace.multiLocation {
+        if sizeClass == .regular && workspace.multiLocation {
             PlacesSwitcherMenu()
         }
     }

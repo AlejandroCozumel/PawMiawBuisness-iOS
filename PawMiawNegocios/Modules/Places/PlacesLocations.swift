@@ -483,19 +483,30 @@ private struct PlacesLocationCard: View {
             Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: 12) {
                 RowDivider()
-                FlowLayout(spacing: 8) {
+                HStack(spacing: 8) {
                     PMButton(L("Edit"), systemImage: "pencil", variant: .outline, size: .compact, action: onEdit)
                     if open {
                         PMButton(L("Opening hours"), systemImage: "clock-3", variant: .outline, size: .compact) { onGo(.hours) }
                     }
-                    if let onMakePrimary {
-                        PMButton(L("Make main"), systemImage: "star", variant: .outline, size: .compact, action: onMakePrimary)
-                    }
-                    if let onArchive {
-                        PMButton(L("Archive"), systemImage: "archive", variant: .outline, size: .compact, action: onArchive)
-                    }
-                    if let onReactivate {
+                    if let onReactivate, !open {
                         PMButton(L("Make active again"), systemImage: "rotate-ccw", variant: .outline, size: .compact, isWorking: busy, action: onReactivate)
+                    }
+                    Spacer(minLength: 0)
+                    if onMakePrimary != nil || onArchive != nil || (onReactivate != nil && open) {
+                        Menu {
+                            if let onMakePrimary {
+                                Button(action: onMakePrimary) { GlyphLabel(L("Make main"), icon: "star") }
+                            }
+                            if let onReactivate, open {
+                                Button(action: onReactivate) { GlyphLabel(L("Make active again"), icon: "rotate-ccw") }
+                            }
+                            if let onArchive {
+                                Button(role: .destructive, action: onArchive) { GlyphLabel(L("Archive"), icon: "archive") }
+                            }
+                        } label: {
+                            IconCircleLabel(systemImage: "ellipsis")
+                        }
+                        .accessibilityLabel(L("More options"))
                     }
                 }
             }
@@ -519,8 +530,11 @@ private struct PlacesLocationCard: View {
     /// A number of something a location has, that opens it (or just says it, when the place takes nothing new).
     @ViewBuilder
     private func countLink(_ icon: String, _ text: String, to: PlacesDestination, enabled: Bool) -> some View {
-        FilterChip(title: text, isSelected: false, tone: Theme.inkSoft, icon: icon) { if enabled { onGo(to) } }
-            .allowsHitTesting(enabled)
+        Button { if enabled { onGo(to) } } label: {
+            Chip(text: text, tone: .muted, icon: icon, ink: Theme.inkStrong, border: 35, size: .large)
+        }
+        .buttonStyle(.plain)
+        .allowsHitTesting(enabled)
     }
 
     private func holdText(_ blocker: PlacesLocationBlocker, _ count: Int) -> String {

@@ -908,7 +908,7 @@ struct EmptyState<Actions: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             IconBadge(icon: systemImage, accent: accent, size: 56, iconSize: 28, ink: .strong, washPercent: 22)
-            Text(title)
+            Text(title.hasSuffix(".") && !title.hasSuffix("..") ? String(title.dropLast()) : title)
                 .font(.brandHeading(20, relativeTo: .title3))
                 .foregroundStyle(Theme.inkStrong)
                 .multilineTextAlignment(.center)

@@ -447,12 +447,15 @@ private struct TeamSettingsSectionPage: View {
     let section: TeamSettingsSection
     @ObservedObject var model: TeamSettingsModel
     @EnvironmentObject private var workspace: Workspace
+    @Environment(\.horizontalSizeClass) private var sizeClass
     /// The cards on this page with changes that aren't saved (their titles).
     @State private var unsaved: [String] = []
 
     var body: some View {
         PageScroll(refresh: { await model.load(workspace) }) {
-            TeamSettingsHeader(model: model, open: section)
+            if sizeClass == .regular {
+                TeamSettingsHeader(model: model, open: section)
+            }
             if !workspace.can(.workspaceEdit) {
                 TeamReadOnlyBanner()
             }

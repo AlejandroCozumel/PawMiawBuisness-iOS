@@ -127,7 +127,7 @@ enum Theme {
 
     // MARK: Shape (styles/radius.css; --organic is 0, so every corner is even)
     static let cardRadius: CGFloat = 28      // --radius-card: cards, panels, modals, the module header
-    static let cardOutline = Theme.blue.opacity(0.65)
+    static let cardOutline = Theme.borderSoft
     static let borderWidth: CGFloat = 2
     static let boxRadius: CGFloat = 16       // --radius-box: a bordered box or row inside a card, a menu
     static let fieldRadius: CGFloat = 16     // --radius-field: inputs, selects, switch cards

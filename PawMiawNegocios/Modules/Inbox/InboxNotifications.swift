@@ -481,8 +481,8 @@ private struct InboxNotificationsList: View {
     // MARK: Filters & grouped feed
 
     private var filterCard: some View {
-        Card(padding: 14, spacing: 12) {
-            SearchField(prompt: L("Client, pet or text"), text: $query)
+        VStack(alignment: .leading, spacing: 10) {
+            SearchField(prompt: L("Client, pet or text"), text: $query, height: 44)
                 .accessibilityLabel(L("Search notifications"))
             HStack(spacing: 8) {
                 Menu {
@@ -492,7 +492,7 @@ private struct InboxNotificationsList: View {
                         Text(L("All, including dismissed")).tag(InboxShow.all)
                     }
                 } label: {
-                    PillField(text: showTitle, height: 44)
+                    PillField(text: showTitle, height: 40)
                 }
                 .accessibilityLabel(L("Show"))
                 Menu {
@@ -502,7 +502,7 @@ private struct InboxNotificationsList: View {
                         Text(L("Team queue")).tag(InboxFor.workspaceQueue)
                     }
                 } label: {
-                    PillField(text: forTitle, height: 44)
+                    PillField(text: forTitle, height: 40)
                 }
                 .accessibilityLabel(L("For"))
                 Spacer(minLength: 0)
@@ -574,7 +574,6 @@ private struct InboxNotificationsList: View {
             ErrorState(message: L("Could not load notifications.") + " " + error) { await reload() }
         } else if pager.items.isEmpty {
             empty
-                .listCard()
         } else {
             let now = Date()
             let groups = InboxNotificationText.TimeGroup.allCases.compactMap { group -> (InboxNotificationText.TimeGroup, [InboxNotification])? in
@@ -616,15 +615,15 @@ private struct InboxNotificationsList: View {
             return unreadOnly ? L("Nothing unread") : L("You’re all caught up")
         }()
         let body: String = typed != nil ? L("Try another word, or clear the filters.") : (area != nil ? L("Nothing here needs you right now.") : (unreadOnly ? L("Everything here has been read.") : L("New reminders and updates will show up here.")))
-        return VStack(spacing: 0) {
-            EmptyState(systemImage: "check-check", title: title, message: body, accent: Theme.aqua)
-            if filtered {
-                PMButton(L("Show everything"), variant: .outline, size: .compact, action: clearFilters)
-                    .padding(.top, -12)
-                    .padding(.bottom, 28)
-            }
-        }
-        .frame(maxWidth: .infinity)
+        return EmptyState(
+            systemImage: "check-check",
+            title: title,
+            message: body,
+            actionTitle: filtered ? L("Show everything") : nil,
+            action: filtered ? { clearFilters() } : nil,
+            accent: Theme.aqua,
+            panel: true
+        )
     }
 
     // MARK: Loading
