@@ -91,9 +91,17 @@ private struct CashStorePage: View {
                     label: L("Store")
                 )
                 if let settings {
-                    switch current {
-                    case .sell:
+                    // Keep the current sale when checking a different Store tab.
+                    if canSell {
                         CashCounter(settings: settings, device: device, cartBar: cartBar, openRegister: { tab = .register })
+                            .id([workspace.current?.clinicId, workspace.locationId])
+                            .frame(height: current == .sell ? nil : 0)
+                            .clipped()
+                            .allowsHitTesting(current == .sell)
+                            .accessibilityHidden(current != .sell)
+                    }
+                    switch current {
+                    case .sell: EmptyView()
                     case .sales:
                         CashSalesTab(owingOnly: $owingOnly).id(salesView)
                     case .register:

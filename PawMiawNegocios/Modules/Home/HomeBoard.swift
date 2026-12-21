@@ -345,7 +345,7 @@ struct HomeBoard: View {
                        action: { pickFilter(filter == .waiting ? nil : .waiting) }),
             ModuleStat("in", label: HomeText.inServiceTitle(categories), value: "\(filterTabCount(.inService))", icon: "stethoscope", accent: Theme.blue,
                        active: filter == .inService, action: { pickFilter(filter == .inService ? nil : .inService) }),
-            ModuleStat("pay", label: L("To pay"), value: "\(filterTabCount(.toPay))",
+            ModuleStat("pay", label: L("Unpaid visits"), value: "\(filterTabCount(.toPay))",
                        hint: today.collectedToday.map { LF("%@ collected today", Money.format($0, currency: today.currency)) },
                        icon: "hand-coins", accent: Theme.pink, active: filter == .toPay,
                        action: { pickFilter(filter == .toPay ? nil : .toPay) }),
@@ -356,7 +356,7 @@ struct HomeBoard: View {
 
     private var boardTitle: String {
         if !hubHeader, let filter {
-            return filter == .inService ? HomeText.inServiceTitle(categories) : (filter == .waiting ? L("Waiting@home") : L("To pay"))
+            return filter == .inService ? HomeText.inServiceTitle(categories) : (filter == .waiting ? L("Waiting@home") : L("Unpaid visits"))
         }
         return activity == .all || activity == .appointments ? L("Schedule@home") : activity.label
     }
@@ -408,7 +408,7 @@ struct HomeBoard: View {
                     (value: HomeLaneFilter.all, title: L("Everything"), count: filterTabCount(nil)),
                     (value: HomeLaneFilter.waiting, title: L("Waiting@home"), count: filterTabCount(.waiting)),
                     (value: HomeLaneFilter.inService, title: HomeText.inServiceTitle(categories), count: filterTabCount(.inService)),
-                    (value: HomeLaneFilter.toPay, title: L("To pay"), count: filterTabCount(.toPay)),
+                    (value: HomeLaneFilter.toPay, title: L("Unpaid visits"), count: filterTabCount(.toPay)),
                 ], selection: Binding(get: { HomeLaneFilter(filter) }, set: { filter = $0.lane }),
                            tones: [.waiting: .waiting, .inService: .active, .toPay: .toPay])
                 .modifier(BleedingTabs(bleeds: !sideBySide))
@@ -487,7 +487,7 @@ struct HomeBoard: View {
         }
         let definitions: [(String, String, Color, [HomeLane])] = [
             ("now", L("Now@home"), Theme.blue, [.inService, .waiting]),
-            ("to_pay", L("To pay"), Theme.pink, [.toPay]),
+            ("to_pay", L("Unpaid visits"), Theme.pink, [.toPay]),
             ("upcoming", L("Upcoming@home"), Theme.aqua, [.upcoming]),
         ]
         return definitions.compactMap { key, title, color, lanes in

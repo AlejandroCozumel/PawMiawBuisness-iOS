@@ -854,3 +854,15 @@
 "Grooming details" = "Detalles de estética";
 
 "Tell them it’s ready" = "Avisar que está listo";
+
+"This pet cannot receive pickup alerts. Check the pet’s PawMiaw link or use WhatsApp." = "Esta mascota no puede recibir avisos de recogida. Revisa su vínculo con PawMiaw o usa WhatsApp.";
+
+"WhatsApp message prepared. Send it in WhatsApp." = "Mensaje preparado. Envíalo en WhatsApp.";
+
+"Ready · WhatsApp prepared %@" = "Listo · WhatsApp preparado %@";
+
+"Notify" = "Avisar";
+
+"Why did this visit end early?" = "¿Por qué terminó antes esta visita?";
+
+"This visit was shorter than planned. Explain why before finishing." = "La visita fue más corta de lo previsto. Explica el motivo antes de terminar.";

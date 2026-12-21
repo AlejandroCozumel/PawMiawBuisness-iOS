@@ -279,6 +279,10 @@ enum InboxNotificationText {
         let generic: Set<String> = ["/app/notifications", "/provider/notifications"]
         let knownFallback: Set<String> = ["provider_appointment", "visit_dispute", "provider_follow_up", "provider_record", "records_documentation", "provider_invoice", "invoice", "billing", "client_message"]
         let source = n.sourceType ?? ""
+        if source == "provider_invoice", let id = n.sourceId?.nonEmpty,
+           n.actionUrl == nil || generic.contains(n.actionUrl ?? "") || n.actionUrl == "/provider/invoices" || n.actionUrl?.hasPrefix("/provider/invoices?invoice=") == true {
+            return .invoice(id)
+        }
         if source.hasPrefix("hospital"), let url = n.actionUrl, !url.hasPrefix("/provider") {
             if let route = InboxRoutes.route(url) { return route }
             if source == "hospital_missed_treatment" { return .section(.hospital) }

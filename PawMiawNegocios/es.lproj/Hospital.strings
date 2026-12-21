@@ -782,3 +782,13 @@
 "Family" = "Familia";
 
 "Medicine name" = "Nombre del medicamento";
+
+"Active orders stopped. No new bill was created. Check available credit in Finance to keep or refund it." = "Se suspendieron las indicaciones. No se creó otra cuenta. Revisa el saldo a favor en Finanzas para conservarlo o devolverlo.";
+
+"Active orders stopped. Ask reception to check billing." = "Se suspendieron las indicaciones. Pide a recepción que revise la cuenta.";
+
+"Reserved for this stay. Apply the credit at checkout after discharge." = "Reservado para esta estancia. Aplica el saldo a favor al cobrar después del alta.";
+
+"Deposits are listed for reference. Check available credit before collecting payment." = "Los anticipos son informativos. Revisa el saldo a favor disponible antes de cobrar.";
+
+"No current charges. Any remaining deposit becomes client credit after discharge." = "Sin cargos por ahora. Al dar el alta, el anticipo restante pasa a saldo a favor.";

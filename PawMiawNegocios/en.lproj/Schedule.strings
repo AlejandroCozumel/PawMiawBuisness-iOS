@@ -1,3 +1,5 @@
 /* Schedule (English): only the keys whose English differs from the key. */
 
 "Expires %@@ask" = "Expires %@";
+
+"WhatsApp prepared %@" = "WhatsApp prepared %@";

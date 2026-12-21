@@ -458,7 +458,7 @@ struct SchedBookingSheet: View {
     }
 
     @ViewBuilder private var timeSection: some View {
-        FormBlock(question: .when, title: L("When"), hint: L("The day, how long and the time.")) {
+        FormBlock(question: .when, title: L("When"), hint: L("The day, how long and the time.") + " · " + SchedDay.zone.identifier) {
             FormGrid {
                 DateTimeField(label: L("Date"), date: Binding(get: { date }, set: { changeDate($0) }), zone: SchedDay.zone,
                               min: editing == nil ? SchedDay.start(SchedDay.today) : nil, components: [.date], key: "date", form: form, required: true, icon: "calendar-days")

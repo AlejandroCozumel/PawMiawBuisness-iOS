@@ -202,7 +202,7 @@ struct HospBillTab: View {
             let currency = bill.currency ?? detail.money
             let total = bill.totalAmount ?? 0
             let deposits = bill.depositsPaid ?? 0
-            let balance = max(0, total - deposits)
+            let balance = bill.balanceDueAmount ?? max(0, total - ((detail.isAdmitted || detail.isPending) ? deposits : 0))
             let taxOnTop = bill.pricesIncludeTax == false
             let againstEstimate = taxOnTop ? total - (bill.taxAmount ?? 0) : total
             let open = detail.isAdmitted || detail.isPending
@@ -259,7 +259,8 @@ struct HospBillTab: View {
                 }
                 Card(spacing: 12) {
                     amountRow(L("Total so far"), Money.format(total, currency: currency), strong: true)
-                    amountRow(L("Deposits paid"), "− \(Money.format(deposits, currency: currency))")
+                    amountRow(L("Deposits paid"), Money.format(deposits, currency: currency))
+                    if deposits > 0 { Text(open ? L("Reserved for this stay. Apply the credit at checkout after discharge.") : L("Deposits are listed for reference. Check available credit before collecting payment.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft) }
                     amountRow(L("Still to pay"), Money.format(balance, currency: currency), strong: true)
                     if let estimate = detail.estimateAmount, estimate > 0 {
                         amountRow(taxOnTop ? L("Estimate (before tax)") : L("Estimate (tax included)"), Money.format(estimate, currency: currency))
@@ -302,7 +303,7 @@ struct HospBillTab: View {
                             .buttonStyle(.plain)
                         }
                     }
-                    if !open && bill.invoiceId != nil { Text(L("The bill stays a draft for the desk to check and send.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft) }
+                    if !open && bill.status == "draft" && bill.invoiceId != nil { Text(L("The bill stays a draft for the desk to check and send.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft) }
                 }
             }
         } else {

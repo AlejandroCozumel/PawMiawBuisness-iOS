@@ -374,6 +374,7 @@ struct HomeFollowUp: Decodable, Identifiable {
 
 /// "Por cobrar" (hooks/use-charging-queue.ts): the front desk's queue, or what this person prices.
 struct HomeChargingSummary: Decodable {
+    let byState: [String: Int]?
     let scope: String?
     let count: Int?
     let amount: Int?

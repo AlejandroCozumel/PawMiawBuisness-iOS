@@ -42,3 +42,11 @@
 "%d item@bill" = "%d item";
 "%d items@bill" = "%d items";
 "Paid %@@date" = "Paid %@";
+
+"Email requested for %@." = "Email requested for %@.";
+
+"Email queued for %@." = "Email queued for %@.";
+
+"Email accepted for delivery to %@." = "Email accepted for delivery to %@.";
+
+"Document totals include deposits. See Finance for collections." = "Document totals include deposits. See Finance for collections.";

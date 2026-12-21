@@ -312,6 +312,7 @@ struct HospBill: Codable, Hashable {
     let pricesIncludeTax: Bool?
     let earlierBills: [HospEarlierBill]?
     let depositsPaid: Int?
+    let balanceDueAmount: Int?
     let currency: String?
     let dailyFee: HospDailyFee?
 }

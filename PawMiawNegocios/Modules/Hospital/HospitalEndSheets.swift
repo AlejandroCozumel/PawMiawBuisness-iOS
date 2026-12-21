@@ -33,7 +33,7 @@ private struct HospDischargeDone {
     let prescription: HospPrescriptionResult?
     let records: Int
     let cabinetItems: Int
-    let billAtDesk: Bool
+    let billStatus: String?
 }
 
 struct HospDischargeSheet: View {
@@ -92,7 +92,7 @@ struct HospDischargeSheet: View {
             FormNotice(tone: .good, message: [
                 done.records == 0 ? nil : done.records == 1 ? L("1 medicine is on the chart.") : LF("%d medicines are on the chart.", done.records),
                 done.cabinetItems == 0 ? nil : done.cabinetItems == 1 ? L("1 is in the family’s cabinet.") : LF("%d are in the family’s cabinet.", done.cabinetItems),
-                done.billAtDesk ? L("Active orders stopped, and the bill is at the front desk to be charged.") : L("Active orders stopped, and the bill stays a draft for the desk."),
+                done.billStatus == "none" ? L("Active orders stopped. No new bill was created. Check available credit in Finance to keep or refund it.") : done.billStatus == "ready_for_payment" ? L("Active orders stopped, and the bill is at the front desk to be charged.") : done.billStatus == "draft" ? L("Active orders stopped, and the bill stays a draft for the desk.") : L("Active orders stopped. Ask reception to check billing."),
             ].compactMap { $0 }.joined(separator: " "))
             if !onApp { FormNotice(message: L("The family isn’t on PawMiaw: print the summary or send them the PDF.")) }
             if let prescription = done.prescription {
@@ -155,7 +155,9 @@ struct HospDischargeSheet: View {
                 }
             }
             // Only whoever sees the bill (money level 1) chooses where it goes; a $0 line keeps it a draft.
-            if detail.bill != nil {
+            if let bill = detail.bill, bill.lines?.isEmpty != false, bill.dailyFee == nil {
+                Text(L("No current charges. Any remaining deposit becomes client credit after discharge.")).font(Theme.text(14))
+            } else if detail.bill != nil {
                 FormBlock(question: .price, title: L("The bill")) {
                     ToggleRow(
                         title: L("Keep it a draft to adjust"),
@@ -216,7 +218,7 @@ struct HospDischargeSheet: View {
                 ])
                 Toast.show(onApp ? LF("%@ is discharged. The family has been told.", detail.petName) : LF("%@ is discharged.", detail.petName))
                 done = HospDischargeDone(prescription: answer.discharge?.prescription, records: answer.discharge?.records ?? 0,
-                                         cabinetItems: answer.discharge?.cabinetItems ?? 0, billAtDesk: answer.bill?.status == "ready_for_payment")
+                                         cabinetItems: answer.discharge?.cabinetItems ?? 0, billStatus: answer.bill.map { $0.status ?? "none" })
             } catch {
                 Toast.error(hospError(error, fallback: "Could not discharge."))
             }

@@ -1025,9 +1025,9 @@ struct CashSendReceiptSheet: View {
         Task {
             defer { working = false }
             do {
-                struct Sent: Decodable { let sentTo: String }
+                struct Sent: Decodable { let sentTo: String; let deliveryStatus: String? }
                 let sent: Sent = try await API.post("/provider-invoices/\(bill.id)/send-receipt", body: ["email": to, "save": clientEmail?.nonEmpty == nil && !CashBillRules.isWalkIn(bill)])
-                Toast.show(LF("Receipt sent to %@.", sent.sentTo))
+                Toast.show(sent.deliveryStatus == "queued" ? LF("Email queued for %@.", sent.sentTo) : LF("Email accepted for delivery to %@.", sent.sentTo))
                 dismiss()
             } catch {
                 form.apply(error, known: ["email": "email"])

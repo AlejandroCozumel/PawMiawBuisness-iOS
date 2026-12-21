@@ -185,7 +185,7 @@ private struct SvcGroomingPage: View {
         }
     }
 
-    /// "Ready" told to the family once per Ready (the server keeps the stamp): in PawMiaw, or WhatsApp opened with the message.
+    /// "Ready" told to the family once per Ready (the server keeps the stamp): in PawMiaw, or WhatsApp prepared with the message.
     private func tell(_ item: SvcGroomItem, _ channel: String) async {
         busyId = item.id
         defer { busyId = nil }
@@ -193,7 +193,7 @@ private struct SvcGroomingPage: View {
             let result: SvcGroomReadyResult = try await SvcAPI.send("POST", "/provider-appointments/\(item.id)/groom-ready", body: ["channel": channel, "locale": svcLocale])
             if channel == "whatsapp", let link = result.link {
                 svcOpen(link)
-                Toast.show(L("WhatsApp is open with the message: send it from there."))
+                Toast.show(L("WhatsApp message prepared. Send it in WhatsApp."))
             } else {
                 Toast.show(LF("%@ was told in PawMiaw that %@ is ready.", item.client.shortName, item.pet.name))
             }
@@ -376,7 +376,7 @@ private struct SvcGroomCard: View {
                         // WhatsApp only opens with the message written — sending it is the person's.
                         Chip(text: item.readyChannel == "app"
                                     ? LF("Ready · told %@ · %@", stamp(told), "PawMiaw")
-                                    : LF("Ready · WhatsApp opened %@", stamp(told)), tone: .custom(ProviderState.done.color), icon: "check-check", percent: 16)
+                                    : LF("Ready · WhatsApp prepared %@", stamp(told)), tone: .custom(ProviderState.done.color), icon: "check-check", percent: 16)
                     } else {
                         Chip(text: L("Not told yet"), tone: .custom(Theme.mango), percent: 28)
                     }

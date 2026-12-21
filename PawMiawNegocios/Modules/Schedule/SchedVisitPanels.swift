@@ -1132,7 +1132,7 @@ struct SchedGroomStageBar: View {
                     if let at = appointment.groomReadyNotifiedAtValue ?? sent?.at {
                         // Already told: so nobody messages the family twice.
                         let channel = sent?.channel ?? appointment.groomReadyChannel
-                        Chip(text: channel == "whatsapp" ? LF("WhatsApp opened %@", DateText.time(at)) : LF("Notified %@ · %@", DateText.time(at), "PawMiaw"), tone: .good, icon: "check-check")
+                        Chip(text: channel == "whatsapp" ? LF("WhatsApp prepared %@", DateText.time(at)) : LF("Notified %@ · %@", DateText.time(at), "PawMiaw"), tone: .good, icon: "check-check")
                             .frame(minHeight: 40)
                     }
                 }
@@ -1186,7 +1186,7 @@ struct SchedGroomStageBar: View {
                 if let at = result.groomReadyNotifiedAt { sent = (at, result.groomReadyChannel) }
                 if channel == "whatsapp", let link = result.link.flatMap(URL.init(string:)) {
                     openURL(link)
-                    Toast.show(L("WhatsApp is open with the message."))
+                    Toast.show(L("WhatsApp message prepared. Send it in WhatsApp."))
                 } else {
                     Toast.show(L("The family was told in PawMiaw."))
                 }

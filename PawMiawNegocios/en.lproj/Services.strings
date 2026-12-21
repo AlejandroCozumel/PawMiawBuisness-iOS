@@ -25,3 +25,15 @@
 "Stay visit · Planned" = "Planned";
 "Stay visit · Visit" = "Visit";
 "Due window · Next" = "Next";
+
+"This pet cannot receive pickup alerts. Check the pet’s PawMiaw link or use WhatsApp." = "This pet cannot receive pickup alerts. Check the pet’s PawMiaw link or use WhatsApp.";
+
+"WhatsApp message prepared. Send it in WhatsApp." = "WhatsApp message prepared. Send it in WhatsApp.";
+
+"Ready · WhatsApp prepared %@" = "Ready · WhatsApp prepared %@";
+
+"Notify" = "Notify";
+
+"Why did this visit end early?" = "Why did this visit end early?";
+
+"This visit was shorter than planned. Explain why before finishing." = "This visit was shorter than planned. Explain why before finishing.";

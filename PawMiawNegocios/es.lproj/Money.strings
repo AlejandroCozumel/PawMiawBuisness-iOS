@@ -1920,3 +1920,11 @@
 "2 locations · 10 users · extra locations" = "2 sedes · 10 usuarios · sedes adicionales";
 "Extra locations, up to 4 in total" = "Sedes adicionales, hasta 4 en total";
 "4 locations · 30 users" = "4 sedes · 30 usuarios";
+
+"Email requested for %@." = "Se solicitó el envío a %@.";
+
+"Email queued for %@." = "Correo en cola para %@.";
+
+"Email accepted for delivery to %@." = "Correo aceptado para envío a %@.";
+
+"Document totals include deposits. See Finance for collections." = "Los totales de documentos incluyen anticipos. Consulta los cobros en Finanzas.";

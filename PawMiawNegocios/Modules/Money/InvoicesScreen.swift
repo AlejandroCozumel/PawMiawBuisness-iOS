@@ -714,6 +714,7 @@ struct InvoicesScreen: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(LP(total, "%d bill", "%d bills")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
             if level >= .finances, let totals = model.totals, totals.standingCount > 0 {
+                Text(L("Document totals include deposits. See Finance for collections.")).font(Theme.text(13)).foregroundStyle(Theme.inkSoft)
                 FlowLayout(spacing: 12, lineSpacing: 4) {
                     footerFigure(L("Billed"), totals.billedAmount)
                     footerFigure(L("Paid@amount"), totals.paidAmount)

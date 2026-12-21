@@ -67,6 +67,8 @@ struct SvcFinishSheet: View {
 
     @EnvironmentObject private var workspace: Workspace
     @Environment(\.dismiss) private var dismiss
+    @State private var shortReason = ""
+    @State private var asksShortReason = false
     @State private var mode: SchedChargeMode = .desk
     @State private var reason = ""
     @State private var sign = true
@@ -102,9 +104,12 @@ struct SvcFinishSheet: View {
     }
 
     var body: some View {
-        ProviderModal(title: L("Finish the visit"), subtitle: "\(target.petName) · \(target.serviceLabel)", systemImage: "badge-check", accent: .lime, isDirty: !reason.isEmpty || comeBack.touched, form: form, primaryTitle: mode.actionTitle(record: false, signs: willSign), isWorking: working, cancelTitle: L("Back"),
+        ProviderModal(title: L("Finish the visit"), subtitle: "\(target.petName) · \(target.serviceLabel)", systemImage: "badge-check", accent: .lime, isDirty: !shortReason.isEmpty || !reason.isEmpty || comeBack.touched, form: form, primaryTitle: mode.actionTitle(record: false, signs: willSign), isWorking: working, cancelTitle: L("Back"),
                       primaryIcon: mode == .collect ? "hand-coins" : mode == .price ? "tag" : "badge-check", onPrimary: submit) {
             FormFlow {
+                if asksShortReason {
+                    PMTextField(L("Why did this visit end early?"), text: $shortReason, key: "shortVisitReason", form: form, icon: "notebook-pen")
+                }
                 SchedChargeChoice(modes: modes, mode: $mode, reason: $reason, invoice: invoice, form: form)
                 if drafts > 0 {
                     FormBlock(question: .save, title: L("Signature"), systemImage: "pen-line") { signature }
@@ -194,6 +199,7 @@ struct SvcFinishSheet: View {
     private func submit() {
         guard form.check([("noChargeReason", SchedChargeChoice.missingReason(mode, reason))]) else { return }
         var body = mode.body(reason: reason)
+        body["shortVisitReason"] = shortReason
         if willSign { body["sign"] = true }
         if asksReturn, case .some(let value) = comeBack.input(category: target.serviceCategory, availability: availability, closures: closures, familyOnApp: target.familyOnApp) {
             body["comeBack"] = value
@@ -217,6 +223,9 @@ struct SvcFinishSheet: View {
                 }
             } catch {
                 switch svcCode(error) {
+                case "short_visit_reason":
+                    asksShortReason = true
+                    Toast.error(L("This visit was shorter than planned. Explain why before finishing."))
                 case "reason_required":
                     _ = form.check([("noChargeReason", L("Write why it is finished without charging."))])
                 case "no_charge_paid":

@@ -357,6 +357,9 @@ struct HomeChargingBlock: View {
         let currency = (charging.items ?? []).compactMap(\.currency).first
         let oldest = charging.earlierDays?.oldestDay.flatMap { DateText.parse($0) }.map { DateText.date($0) }
         return [
+            charging.byState?["needs_price"].flatMap { $0 > 0 ? "\(HomeText.billStageLabel("needs_price")) · \($0)" : nil },
+            charging.byState?["ready"].flatMap { $0 > 0 ? "\(HomeText.billStageLabel("ready")) · \($0)" : nil },
+            desk ? L("Excludes partially paid bills") : nil,
             desk && charging.amount != nil && currency != nil ? LF("%@ in all", Money.format(charging.amount, currency: currency)) : nil,
             late && oldest != nil ? LF("%d from earlier days, since %@", charging.earlierDays?.count ?? 0, oldest ?? "") : nil,
             desk ? nil : L("Price them so the desk can charge them."),
@@ -397,7 +400,7 @@ struct HomeChargingBlock: View {
     var body: some View {
         let items = charging.items ?? []
         let more = (charging.count ?? 0) - items.count
-        NeedsCard(title: desk ? L("To charge") : L("Yours to bill"), icon: "receipt", count: charging.count, hint: hint.nonEmpty,
+        NeedsCard(title: desk ? L("Checkout tasks") : L("Yours to bill"), icon: "receipt", count: charging.count, hint: hint.nonEmpty,
                   tone: late ? Theme.destructive : Theme.mango, attention: late ? .red : .amber, more: desk ? 0 : max(0, more)) {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 let amount = item.amount.map { Money.format($0, currency: item.currency) }

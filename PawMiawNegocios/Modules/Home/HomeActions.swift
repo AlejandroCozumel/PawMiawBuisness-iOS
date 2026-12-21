@@ -392,7 +392,7 @@ final class HomeActions {
         }
     }
 
-    /// "Ready" told to the family once per Ready: in PawMiaw, or WhatsApp opened with the message.
+    /// "Ready" told to the family once per Ready: in PawMiaw, or WhatsApp prepared with the message.
     func tellReady(_ id: String, petName: String, clientName: String?, channel: String) {
         quickAction = QuickConfirmation(title: L("Notify"), message: [petName, clientName, channel == "whatsapp" ? "WhatsApp" : "PawMiaw"].compactMap { $0?.nonEmpty }.joined(separator: " · "), icon: "smartphone") { [weak self] in
             self?.tellReadyConfirmed(id, petName: petName, clientName: clientName, channel: channel)
@@ -408,7 +408,7 @@ final class HomeActions {
                 let result: SvcGroomReadyResult = try await SvcAPI.send("POST", "/provider-appointments/\(id)/groom-ready", body: ["channel": channel, "locale": LocalizationManager.shared.currentLanguage.rawValue])
                 if channel == "whatsapp", let link = result.link {
                     svcOpen(link)
-                    Toast.show(L("WhatsApp is open with the message: send it from there."))
+                    Toast.show(L("WhatsApp message prepared. Send it in WhatsApp."))
                 } else {
                     Toast.show(LF("%@ was told in PawMiaw that %@ is ready.", NameText.firstName(clientName), petName))
                 }

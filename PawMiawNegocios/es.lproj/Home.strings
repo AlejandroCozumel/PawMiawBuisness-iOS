@@ -895,3 +895,9 @@
 "Region" = "Región";
 "Money" = "Moneda e impuestos";
 "Details" = "Datos";
+
+"Checkout tasks" = "Tareas de cobro";
+
+"Excludes partially paid bills" = "No incluye cuentas con pagos parciales";
+
+"Unpaid visits" = "Visitas pendientes de cobro";

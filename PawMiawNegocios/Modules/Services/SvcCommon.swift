@@ -57,7 +57,7 @@ enum SvcRefusals {
     ]
     static let grooming: [String: String] = [
         "no_phone": "This client has no phone. Add one to write on WhatsApp, or tell them in PawMiaw.",
-        "not_on_app": "This family isn’t on PawMiaw yet. Tell them by WhatsApp, or invite them.",
+        "not_on_app": "This pet cannot receive pickup alerts. Check the pet’s PawMiaw link or use WhatsApp.",
         "not_a_groom": "This visit isn’t a groom.",
         "visit_not_open": "This visit isn’t open: check the pet in first, or it was already finished.",
     ]

@@ -1960,7 +1960,7 @@ struct CashReceiptReady: View {
                         .background(Theme.wash(Theme.butter, 55), in: Circle())
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L("Receipt ready")).font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                        Text(sentTo.map { LF("Emailed to %@.", $0) } ?? (clientEmail?.nonEmpty != nil ? L("Not emailed.") : L("The client has no email.")))
+                        Text(sentTo.map { LF("Email requested for %@.", $0) } ?? (clientEmail?.nonEmpty != nil ? L("Not emailed.") : L("The client has no email.")))
                             .font(Theme.text(12, weight: sentTo != nil ? .semibold : .regular)).foregroundStyle(sentTo != nil ? Theme.blue : Theme.inkSoft)
                     }
                 }
@@ -2009,12 +2009,15 @@ struct CashReceiptReady: View {
         Task {
             defer { sending = false }
             do {
+                struct Delivery: Decodable { let deliveryStatus: String? }
+                var queued = false
                 for document in documents {
-                    try await API.send("POST", "/provider-invoices/\(document.id)/send-receipt", body: ["email": to, "save": clientEmail?.nonEmpty == nil])
+                    let result: Delivery = try await API.post("/provider-invoices/\(document.id)/send-receipt", body: ["email": to, "save": clientEmail?.nonEmpty == nil])
+                    if result.deliveryStatus == "queued" { queued = true }
                 }
                 sentTo = to
                 composing = false
-                Toast.show(LF("Receipt sent to %@.", to))
+                Toast.show(queued ? LF("Email queued for %@.", to) : LF("Email accepted for delivery to %@.", to))
             } catch {
                 Toast.error(error, fallback: L("The receipt couldn’t be sent."))
             }

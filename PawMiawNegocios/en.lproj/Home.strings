@@ -45,3 +45,9 @@
 "%d late@dose" = "%d late";
 "%d due@dose" = "%d due";
 "Expires %@@ask" = "Expires %@";
+
+"Checkout tasks" = "Checkout tasks";
+
+"Excludes partially paid bills" = "Excludes partially paid bills";
+
+"Unpaid visits" = "Unpaid visits";

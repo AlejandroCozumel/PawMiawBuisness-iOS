@@ -34,7 +34,7 @@ enum HomeText {
         case .waiting: return L("Waiting@home")
         case .inService:
             return categories.isEmpty || categories.contains("vet") || categories.contains("emergency") ? L("In the visit") : L("In service")
-        case .toPay: return L("To pay")
+        case .toPay: return L("Unpaid visits")
         case .done: return L("Done@home")
         case .missed: return L("Missed@home")
         }
