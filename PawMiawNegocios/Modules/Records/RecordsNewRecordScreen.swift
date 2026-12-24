@@ -7,8 +7,8 @@
 //  (RecordsRecordSheet) with what that screen knows already chosen, as the web
 //  opens it there: a client and its pet skip "Client + pet", a type skips
 //  "Record type", a visit is saved with the record and lends its client, pet
-//  and the person it is with. Pushed rather than presented; Cancel and saving
-//  go back, and the save is announced to every screen.
+//  and the person it is with. A drawer over that screen, as from Records; the
+//  save is announced to every screen.
 //
 
 import SwiftUI
@@ -24,6 +24,7 @@ struct NewRecordScreen: View {
     let prefill: RecordPrefill
 
     @EnvironmentObject private var workspace: Workspace
+    @Environment(\.modalAsPage) private var asPage
     @State private var context: RecordsSheetContext?
     @State private var members: [RecordsMember] = []
 
@@ -32,16 +33,12 @@ struct NewRecordScreen: View {
     var body: some View {
         Group {
             if !access.writeRecords {
-                PageScroll { NoAccessState(message: L("Ask the workspace owner to let your role write records.")) }
-                    .providerPage(L("New record"))
+                DrawerPage(title: L("New record")) { PageScroll { NoAccessState(message: L("Ask the workspace owner to let your role write records.")) } }
             } else if let context {
                 RecordsRecordSheet(context: context, members: members, access: access)
-                    // The sheet opened as a page: its header is the top, no bar, no back swipe.
-                    .environment(\.modalAsPage, true)
-                    .navigationBarBackButtonHidden(true)
+                    .navigationBarBackButtonHidden(asPage)
             } else {
-                PageScroll { LoadingState() }
-                    .providerPage(L("New record"))
+                DrawerPage(title: L("New record")) { PageScroll { LoadingState() } }
             }
         }
         .task {

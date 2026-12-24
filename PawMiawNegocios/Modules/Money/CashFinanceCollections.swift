@@ -281,12 +281,43 @@ struct CashPromiseChip: View {
     }
 }
 
+// MARK: - Collect, from any screen
+
+private struct CashCollectTarget: Identifiable {
+    let account: CashAccount
+    let id = UUID()
+}
+
+private struct CashCollects: ViewModifier {
+    @Binding var clientId: String?
+    @State private var target: CashCollectTarget?
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: clientId) {
+                guard let id = clientId else { return }
+                do {
+                    let account: CashAccount = try await API.get("/provider-finance/clients/\(id)/account")
+                    if account.owed > 0 { target = CashCollectTarget(account: account) } else { Toast.show(L("They owe nothing now.")) }
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    Toast.error(error, fallback: L("This account could not be loaded."))
+                }
+                clientId = nil
+            }
+            .sheet(item: $target) { CashCollectSheet(account: $0.account) { announceDataChanged() } }
+    }
+}
+
+extension View {
+    /// "Collect" on a row: the client's collecting drawer over this screen, not their account's page.
+    func collectsFrom(_ clientId: Binding<String?>) -> some View { modifier(CashCollects(clientId: clientId)) }
+}
+
 // MARK: - One client's account (level 1)
 
 struct CashAccountScreen: View {
     let clientId: String
-    /// Opened from a row's "Collect": straight to collecting.
-    var collect: Bool = false
     @EnvironmentObject private var workspace: Workspace
     @Environment(\.openURL) private var openURL
     @StateObject private var loader: Loader<CashAccount>
@@ -296,12 +327,10 @@ struct CashAccountScreen: View {
     @State private var limiting = false
     @State private var reminding: String?
     @State private var allMovements = false
-    @State private var focusTaken = false
     @State private var openClient = false
 
-    init(clientId: String, collect: Bool = false) {
+    init(clientId: String) {
         self.clientId = clientId
-        self.collect = collect
         _loader = StateObject(wrappedValue: Loader<CashAccount> { try await API.get("/provider-finance/clients/\(clientId)/account") })
     }
 
@@ -317,12 +346,6 @@ struct CashAccountScreen: View {
         }
         .providerPage(loader.value.map { $0.client.walkIn == true ? L("Walk-in sales") : $0.client.name } ?? L("Account"))
         .reloadsOnScope { await loader.load() }
-        .onChange(of: loader.value?.client.id) { _, _ in
-            // A row's "Collect": once the account is here, collecting opens.
-            guard collect, !focusTaken, let account = loader.value else { return }
-            focusTaken = true
-            if account.owed > 0 && canRecord { collecting = true }
-        }
         .sheet(isPresented: $collecting) { if let account = loader.value { CashCollectSheet(account: account) { Task { await loader.load() } } } }
         .sheet(isPresented: $depositing) { if let account = loader.value { DepositSheet(clientId: account.client.id, clientName: account.client.name, onTaken: { await loader.load() }) } }
         .sheet(isPresented: $noting) { if let account = loader.value { CashNoteSheet(account: account) { Task { await loader.load() } } } }
@@ -662,7 +685,7 @@ struct CashCollectSheet: View {
 
     var body: some View {
         let pets = Array(Set(account.open.compactMap { $0.petName?.nonEmpty })).sorted()
-        ProviderModal(title: L("Collect a payment"), subtitle: L("One payment, applied to the oldest debt first."), systemImage: "hand-coins", accent: .pink, isDirty: amount != account.owed || method != "cash", form: form, primaryTitle: L("Collect"), isWorking: working, cancelTitle: L("Back"), primaryIcon: "hand-coins") {
+        ProviderModal(title: L("Collect a payment"), subtitle: L("One payment, applied to the oldest debt first."), systemImage: "hand-coins", accent: .pink, isDirty: amount != account.owed || !reference.isEmpty, form: form, primaryTitle: L("Collect"), isWorking: working, cancelTitle: L("Back"), primaryIcon: "hand-coins") {
             submit()
         } content: {
             // Who pays and what they owe (web `ModalContextPills` with the "Owes" pill).

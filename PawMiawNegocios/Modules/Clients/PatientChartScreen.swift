@@ -137,7 +137,7 @@ struct ClientsChartView: View {
     @State private var movingPet: ClientsMoveTarget?
     @State private var unlinkingPet: ClientsUnlinkTarget?
     @State private var prescribing = false
-    @State private var collectingOnAccount = false
+    @State private var collectingFrom: String?
     @State private var hospitalStays: [HospSummary] = []
 
     /// Whose history opens is the server's to say (docs/patient-access.md).
@@ -178,8 +178,8 @@ struct ClientsChartView: View {
         .sheet(item: $closing) { target in ClientsClosingSheet(target: target) }
         .sheet(item: $restoring) { target in ClientsRestoreSheet(target: target) }
         .navigationDestination(item: $pushed) { push in push.view }
-        .navigationDestination(item: $route) { RouteView(route: $0) }
-        .navigationDestination(isPresented: $collectingOnAccount) { CashAccountScreen(clientId: clientId) }
+        .opensRoute($route)
+        .collectsFrom($collectingFrom)
         .sheet(item: $mergingPet) { source in
             ClientsMergePetSheet(source: source, ownPets: client?.allPets ?? [], canSearchOthers: canView) { clientId, petId in
                 Task { try? await Task.sleep(for: .milliseconds(400)); route = .clientPet(clientId: clientId, petId: petId) }
@@ -460,9 +460,9 @@ struct ClientsChartView: View {
                     PMButton(L("Start a visit"), systemImage: "zap", variant: .outline, size: .compact) { route = .bookVisit(BookingPrefill(clientId: clientId, petId: petId, walkIn: true)) }
                 }
                 if canCollect, let balance {
-                    // The Store's checkout collects a client's open bills; without the Store, the client's account takes the payment.
+                    // The Store's checkout collects a client's open bills; without the Store, the account's own drawer takes the payment.
                     PMButton(LF("Collect %@", Money.format(balance.client, currency: balance.currency)), systemImage: "circle-dollar-sign", size: .compact) {
-                        if workspace.can(.salesSell) { route = .storeCheckout(StorePrefill(clientId: clientId, petId: petId)) } else { collectingOnAccount = true }
+                        if workspace.can(.salesSell) { route = .storeCheckout(StorePrefill(clientId: clientId, petId: petId)) } else { collectingFrom = clientId }
                     }
                 }
             }

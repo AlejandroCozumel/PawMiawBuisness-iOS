@@ -186,7 +186,7 @@ struct InvitationsScreen: View {
             search = trimmed
             await reloadList()
         }
-        .navigationDestination(item: $route) { RouteView(route: $0) }
+        .opensRoute($route)
         .quickConfirmation($quickAction)
         .sheet(isPresented: $bulkOpen) {
             ClientsBulkInviteSheet { client in

@@ -203,6 +203,9 @@ struct SchedAppointment: Codable, Identifiable, Hashable {
     var familyAsking: Bool {
         status == "scheduled" && (confirmationStatus == "reschedule_requested" || confirmationStatus == "cancellation_requested")
     }
+    /// Asked to confirm, and the visit's start went by with no answer: the family can't answer any more.
+    var neverAnswered: Bool { confirmationStatus == "pending" && startPassed }
+    var startPassed: Bool { start.map { $0 <= Date() } ?? false }
     /// A clinical visit (a vet's or an emergency), as the web reads it.
     var isClinical: Bool { serviceCategory == nil || serviceCategory == "vet" || serviceCategory == "emergency" }
     /// The family's other pets booked with it (household) still in the same state.
@@ -270,7 +273,7 @@ enum SchedStatus {
 
 // MARK: - People, rooms, hours
 
-struct SchedMember: Codable, Identifiable, Hashable {
+struct SchedMember: Codable, Identifiable, Hashable, StaffPerson {
     let id: String
     let name: String?
     let userName: String?
@@ -286,6 +289,7 @@ struct SchedMember: Codable, Identifiable, Hashable {
     let status: String?
 
     var label: String { displayName?.nonEmpty ?? name?.nonEmpty ?? email?.nonEmpty ?? L("Someone") }
+    var staffName: String { isMe ? LF("%@ (You)", label) : label }
     var takesVisits: Bool { (effectivePermissions ?? []).contains(Permission.appointmentsComplete.rawValue) }
     var isMe: Bool { isCurrentMember == true }
     func worksAt(_ locationId: String?) -> Bool {

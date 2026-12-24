@@ -1928,3 +1928,6 @@
 "Email accepted for delivery to %@." = "Correo aceptado para envío a %@.";
 
 "Document totals include deposits. See Finance for collections." = "Los totales de documentos incluyen anticipos. Consulta los cobros en Finanzas.";
+
+"They owe nothing now." = "Ya no debe nada.";
+"This account could not be loaded." = "No se pudo cargar esta cuenta.";

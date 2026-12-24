@@ -8,7 +8,7 @@
 //  then the details — the person, the day, the start times the day's hours
 //  leave (taken ones marked), "Outside opening hours", the room, the
 //  family's confirmation and notes. A double booking or a time outside the
-//  hours is booked only once confirmed, as the server's rule.
+//  hours is said beside the time and booked only once confirmed (`ClashQuestion`), as the server's rule.
 //
 
 import SwiftUI
@@ -47,7 +47,8 @@ struct SchedBookingSheet: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var form = FormState()
 
-    @State private var step = 0
+    @State private var step = 0 { didSet { if step != oldValue { stepShownAt = Date() } } }
+    @State private var stepShownAt = Date.distantPast
     @State private var client: SchedClient?
     @State private var petIds: [String] = []
     @State private var catalog: SchedCatalog?
@@ -70,6 +71,9 @@ struct SchedBookingSheet: View {
     @State private var serverHours: SchedHoursProblem?
     @State private var hoursConfirmed = false
     @State private var togetherConfirmed = false
+    @State private var question: ClashQuestion?
+    /// Chosen by hand: the service no longer suggests another person.
+    @State private var assigneeTouched = false
     @State private var walkInStart = false
     @State private var walkInWeight = ""
     @State private var walkInRequestId = schedRequestId()
@@ -126,7 +130,8 @@ struct SchedBookingSheet: View {
             subtitle: walkIn ? L("Here now without an appointment, or an emergency. They go straight to the waiting room.") : L("Choose the client, the pet, the service and the time."),
             systemImage: walkIn ? "zap" : "calendar-days",
             accent: walkIn ? .pink : .butter,
-            isDirty: editing == nil && (client != nil || slotTouched || roomTouched),
+            // What the asking screen filled in isn't theirs to lose.
+            isDirty: editing == nil && (client?.id != nil && client?.id != draft.clientId || serviceId != (draft.serviceId ?? "") || notes != (draft.notes ?? "") || slotTouched || roomTouched),
             form: form,
             primaryTitle: primaryTitle,
             isWorking: working,
@@ -156,7 +161,9 @@ struct SchedBookingSheet: View {
         .onChange(of: duration) { _, _ in resetChecks() }
         .onChange(of: startMinute) { _, _ in resetChecks() }
         .onChange(of: roomId) { _, _ in resetChecks() }
-        .onChange(of: serviceId) { _, _ in applyService() }
+        .onChange(of: petIds) { _, _ in togetherConfirmed = false }
+        .onChange(of: serviceId) { _, _ in applyService(); suggestAssignee() }
+        .clashQuestion($question)
     }
 
     private var petNames: String? {
@@ -263,7 +270,9 @@ struct SchedBookingSheet: View {
             }
             FormBlock(question: .staff, title: L("With whom")) {
                 if canAssignAnyone {
-                    MenuField(label: L("Assignee"), options: assigneeOptions, selection: $assignee, key: "assignee", form: form, required: true, icon: "user-round")
+                    StaffField(label: L("Assignee"), people: assignable, serviceId: serviceId.nonEmpty, category: category.nonEmpty,
+                               selection: Binding(get: { assignee }, set: { assignee = $0; assigneeTouched = true }),
+                               empty: walkIn ? L("Whoever is free") : (assignee.isEmpty ? L("Choose assignee") : nil), key: "assignee", form: form, required: true)
                 } else {
                     FormFacts([FormFact(L("Assignee"), value: editing?.assignedMember?.name ?? me.map { LF("%@ (You)", $0.label) } ?? L("You"), icon: "user-round")])
                     Text(editing?.assignedMember?.id != nil && editing?.assignedMember?.id != me?.id ? L("Only admins or scheduling staff can reassign this visit.") : L("Your current role books this visit under your own seat."))
@@ -282,8 +291,10 @@ struct SchedBookingSheet: View {
                             .onChange(of: walkInTriage) { _, _ in triageInvalid = nil }
                     }
                 }
+                clashes
             } else {
                 timeSection
+                clashes
             }
             if !homeVisit || askAddress || canBeAtClientHome {
                 FormBlock(question: .where, title: homeVisit ? L("Where") : L("Room"), systemImage: homeVisit ? "map-pin" : "door-open") {
@@ -303,18 +314,6 @@ struct SchedBookingSheet: View {
             }
             if groomBooking && !bookedPets.isEmpty {
                 SchedBookingGroomRequests(pets: bookedPets, values: $groomRequests, familyOnApp: client?.householdId != nil)
-            }
-            if (shownHoursProblem != nil && !afterHours) || (takenTogether != nil && shownConflicts.isEmpty) || !shownConflicts.isEmpty {
-                VStack(alignment: .leading, spacing: 12) {
-                    if let problem = shownHoursProblem, !afterHours {
-                        SchedHoursWarning(problem: problem, personName: members.first { $0.id == (problem.memberId ?? assignee) }?.label, confirmed: $hoursConfirmed)
-                    }
-                    if let together = takenTogether, shownConflicts.isEmpty {
-                        FormNotice(tone: .warn, title: LF("%@ takes %@ at once", together.person, String(together.capacity)), message: LF("You are booking %@ together.", schedNames(together.pets)))
-                        ToggleRow(title: LF("Confirm that %@ takes the %@ pets together.", together.person, String(together.pets.count)), isOn: $togetherConfirmed)
-                    }
-                    SchedConflictWarning(conflicts: shownConflicts, confirmed: $doubleBookConfirmed)
-                }
             }
             if editing == nil && !walkIn {
                 FormBlock(question: .save, title: L("Confirmation"), systemImage: "mail-check") {
@@ -339,11 +338,49 @@ struct SchedBookingSheet: View {
     /// Only a walk, sitting, class or daycare repeats (web lib/visit-repeat.ts).
     private var bookingRepeats: Bool { ["walker", "sitter", "trainer", "daycare"].contains(category) }
 
-    private var assigneeOptions: [(value: String, title: String)] {
+    /// What the time or the person clashes with, right under the time. The save asks about it.
+    @ViewBuilder private var clashes: some View {
+        let hours = afterHours ? nil : shownHoursProblem
+        let together = shownConflicts.isEmpty ? takenTogether : nil
+        if hours != nil || together != nil || !shownConflicts.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                SchedConflictWarning(conflicts: shownConflicts)
+                if let together {
+                    FormNotice(tone: .warn, title: LF("%@ takes %@ at once", together.person, String(together.capacity)), message: LF("You are booking %@ together.", schedNames(together.pets)))
+                }
+                if let hours { SchedHoursWarning(problem: hours, personName: personName(hours)) }
+            }
+        }
+    }
+
+    private func personName(_ problem: SchedHoursProblem) -> String? { members.first { $0.id == (problem.memberId ?? assignee) }?.label }
+
+    private var assignable: [SchedMember] {
         let takers = SchedData.visitTakers(members, locationId: locationId)
-        let list = takers.contains(where: { $0.id == assignee }) || assignee.isEmpty ? takers : takers + members.filter { $0.id == assignee }
-        let people = list.map { ($0.id, $0.isMe ? LF("%@ (You)", $0.label) : $0.label) }
-        return walkIn ? [("", L("Whoever is free"))] + people : (assignee.isEmpty ? [("", L("Choose assignee"))] : []) + people
+        return takers.contains(where: { $0.id == assignee }) || assignee.isEmpty ? takers : takers + members.filter { $0.id == assignee }
+    }
+
+    /// Someone who does the service, until a person is chosen by hand: oneself when one does it, else the
+    /// first of them who is free (at the time asked for, or at some time that day).
+    private func suggestAssignee() {
+        guard editing == nil, !walkIn, canAssignAnyone, draft.memberId == nil, !assigneeTouched, !category.isEmpty else { return }
+        let takers = SchedData.visitTakers(members, locationId: locationId)
+        let able = StaffFit.suggested(takers, serviceId: serviceId.nonEmpty, category: category)
+        let ordered = able.filter(\.isMe) + able.filter { !$0.isMe }
+        guard let first = ordered.first else { return }
+        assignee = (ordered.first { isFree($0.id) } ?? first).id
+    }
+
+    private func isFree(_ memberId: String) -> Bool {
+        guard let load else { return true }
+        let person = load.people?.first { $0.id == memberId }
+        let minutes = slotTouched ? [startMinute].compactMap { $0 } : openStarts
+        return minutes.isEmpty || minutes.contains { minute in
+            var probe = slot(at: minute)
+            probe.memberId = memberId
+            if let person, SchedHours.personOff(person, start: probe.start, end: probe.end) { return false }
+            return SchedConflicts.find(probe, load: load).isEmpty
+        }
     }
 
     private var roomOptions: [(value: String?, title: String)] {
@@ -537,6 +574,31 @@ struct SchedBookingSheet: View {
         serverConflicts = nil
         serverHours = nil
         hoursConfirmed = false
+        togetherConfirmed = false
+        form.clear("startTime")
+    }
+
+    /// What the visit clashes with and nobody has accepted yet; nil when it can be saved.
+    private var openClash: (conflicts: [SchedConflict], hours: SchedHoursProblem?, together: String?)? {
+        let conflicts = doubleBookConfirmed ? [] : shownConflicts
+        let hours = afterHours || hoursConfirmed ? nil : shownHoursProblem
+        let together = togetherConfirmed || !conflicts.isEmpty ? nil : takenTogether.map { "\(LF("%@ takes %@ at once", $0.person, String($0.capacity))). \(LF("You are booking %@ together.", schedNames($0.pets)))" }
+        return conflicts.isEmpty && hours == nil && together == nil ? nil : (conflicts, hours, together)
+    }
+
+    /// "Change the time" or "Book anyway", over the form. `refused`: the server said it is taken.
+    private func askClash(refused: Bool = false) {
+        let clash = openClash
+        let conflicts = clash?.conflicts ?? [], hours = clash?.hours, together = clash?.together
+        question = SchedClash.question(conflicts: conflicts, hours: hours, personName: hours.flatMap { personName($0) }, extra: together, change: {
+            let picksTime = afterHours || !openStarts.isEmpty
+            form.point(picksTime ? "startTime" : "date", L("Choose another time, person or room."))
+        }, anyway: {
+            if refused || !conflicts.isEmpty { doubleBookConfirmed = true }
+            if hours != nil { hoursConfirmed = true }
+            if together != nil { togetherConfirmed = true }
+            walkIn ? saveWalkIn() : save()
+        })
     }
 
     // MARK: Loading
@@ -549,10 +611,12 @@ struct SchedBookingSheet: View {
         async let book = SchedData.catalog()
         async let week = SchedData.availability(locationId: editing?.locationId)
         async let closed = SchedData.closures(locationId: location)
+        async let fits: Void = StaffFit.load()
         members = await people
         catalog = await book
         availability = await week
         closures = await closed
+        await fits
         if let editing {
             await applyEditing(editing)
         } else {
@@ -626,6 +690,7 @@ struct SchedBookingSheet: View {
     /// The sheet's own pick moves to the first free time; a room for the time, the service's first.
     private func pickDefaults() {
         guard let load else { return }
+        suggestAssignee()
         if !walkIn && !afterHours && !slotTouched {
             let free = openStarts.first { !busyStarts.contains($0) && !offStarts.contains($0) } ?? openStarts.first
             if startMinute == nil || busyStarts.contains(startMinute!) || offStarts.contains(startMinute!) || !openStarts.contains(startMinute!) {
@@ -655,17 +720,15 @@ struct SchedBookingSheet: View {
             ]) else { return }
             step = 2
         default:
+            // A tap meant for the step before (choosing a service moves on by itself) doesn't book.
+            guard Date().timeIntervalSince(stepShownAt) > 0.7 else { return }
             walkIn ? saveWalkIn() : save()
         }
     }
 
     private func save() {
-        let hoursTitle = shownHoursProblem.map { problem in SchedHours.problemTitle(problem, personName: members.first { $0.id == (problem.memberId ?? assignee) }?.label) }
         var timeError: String?
         if startMinute == nil { timeError = afterHours ? L("Choose the start time first.") : L("Choose one of the available start times first.") }
-        else if !shownConflicts.isEmpty && !doubleBookConfirmed { timeError = L("This time is taken — confirm the double booking below, or choose another time.") }
-        else if let together = takenTogether, !togetherConfirmed { timeError = LF("Confirm that %@ takes the %@ pets together.", together.person, String(together.pets.count)) }
-        else if let hoursTitle, !afterHours, !hoursConfirmed { timeError = LF("%@ — confirm below to book it anyway, or choose another time.", hoursTitle) }
         else if let startMinute, SchedDay.at(dayKey, minute: startMinute) < Date(), editing == nil { timeError = L("Choose a current or future appointment time.") }
         let repeatProblem: String? = editing == nil && bookingRepeats && repeatDraft.on && repeatDraft.mode == "weekdays"
             && SchedRepeat.untilProblem(dayKey, repeatDraft.until ?? SchedRepeat.defaultUntil(dayKey)) ? L("Choose an end date within 26 weeks of the first visit") : nil
@@ -676,6 +739,7 @@ struct SchedBookingSheet: View {
             ("startTime", timeError),
             ("repeat", repeatProblem),
         ]) else { return }
+        guard openClash == nil else { askClash(); return }
         guard let client, let petId, let startMinute else { return }
         let start = SchedDay.at(dayKey, minute: startMinute)
         let end = start.addingTimeInterval(TimeInterval(duration * 60))
@@ -782,7 +846,6 @@ struct SchedBookingSheet: View {
         let triaged: (value: [String: Any?]?, missing: SchedTriageDraft.Missing?) = walkInVetCare ? walkInTriage.parsed(fallbackReason: notes) : (nil, nil)
         if let missing = triaged.missing {
             triageInvalid = missing
-            form.scrollTarget = nil
             form.scrollTarget = "triage"
             Toast.error(SchedTriageDraft.missingText(missing))
             return
@@ -849,13 +912,13 @@ struct SchedBookingSheet: View {
         if let problem = failure.hoursProblem {
             serverHours = problem
             hoursConfirmed = false
-            Toast.error(SchedHours.problemTitle(problem, personName: members.first { $0.id == (problem.memberId ?? assignee) }?.label))
+            askClash()
             return
         }
         if let conflicts = failure.conflicts {
             serverConflicts = conflicts
             doubleBookConfirmed = false
-            Toast.error(L("Double booking — read the warning and confirm to book anyway."))
+            askClash(refused: true)
             return
         }
         if ["address_required", "address_not_found", "address_archived"].contains(failure.code ?? "") {

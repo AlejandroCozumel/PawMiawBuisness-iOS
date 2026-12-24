@@ -94,7 +94,7 @@ private struct SvcGroomingPage: View {
                 SvcGroomSettingsTab(canManage: workspace.can(.workspaceEdit), businessName: workspace.current?.name ?? "")
             }
         }
-        .navigationDestination(item: $pushed) { RouteView(route: $0) }
+        .opensRoute($pushed)
         .quickConfirmation($quickAction)
         .sheet(item: $gate) { request in
             SvcStartGateSheet(request: request) { announceDataChanged() }

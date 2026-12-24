@@ -255,24 +255,32 @@ struct CashCatalogEditorSheet: View {
             || barcode != (item?.inventory?.barcode ?? (item == nil ? initialBarcode ?? "" : ""))
     }
 
+    private var categoryName: String { typeCategories.first { $0.id == categoryId }?.name ?? L("Uncategorized") }
+
+    private var categoryMenu: some View {
+        Menu {
+            Button(L("Uncategorized")) { categoryId = "" }
+            ForEach(typeCategories) { entry in Button(entry.active ? entry.name : "\(entry.name) (\(L("inactive")))") { categoryId = entry.id } }
+            Divider()
+            Button { addingCategory = true } label: { GlyphLabel(L("+ New category"), icon: "plus") }
+        } label: {
+            FormMenuArea()
+        }
+        .accessibilityLabel(L("Category"))
+        .accessibilityValue(categoryName)
+    }
+
     @ViewBuilder private var detailsSection: some View {
         FormBlock(question: .what, title: L("What it is"), systemImage: "tag") {
             PhotoField(label: L("Photo"), hint: L("JPG, PNG or WebP, up to 3 MB."), currentURL: item?.photoUrl, draft: $photo, removeTitle: L("Remove the new photo"), removeSavedTitle: L("Remove photo"), removedNote: L("The photo is removed when you save."))
             PMTextField(L("Name"), text: $name, key: "name", form: form, prompt: isProduct ? L("e.g. Hypoallergenic dog food 2 kg") : L("e.g. Annual wellness exam"), required: true, icon: "tag")
-            FormField(label: L("Category"), key: "category", form: form, icon: "tags", picks: true) {
-                Menu {
-                    Button(L("Uncategorized")) { categoryId = "" }
-                    ForEach(typeCategories) { entry in Button(entry.active ? entry.name : "\(entry.name) (\(L("inactive")))") { categoryId = entry.id } }
-                    Divider()
-                    Button { addingCategory = true } label: { GlyphLabel(L("+ New category"), icon: "plus") }
-                } label: {
-                    Text(typeCategories.first { $0.id == categoryId }?.name ?? L("Uncategorized"))
-                        .foregroundStyle(Theme.inkStrong)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                        .fieldChrome()
-                }
+            FormField(label: L("Category"), key: "category", form: form, icon: "tags", picks: true, menu: AnyView(categoryMenu)) {
+                Text(categoryName)
+                    .foregroundStyle(Theme.inkStrong)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fieldChrome()
+                    .accessibilityHidden(true)
             }
             if addingCategory {
                 PMTextField(isProduct ? L("New product category") : L("New service category"), text: $newCategory, key: "categoryName", form: form,

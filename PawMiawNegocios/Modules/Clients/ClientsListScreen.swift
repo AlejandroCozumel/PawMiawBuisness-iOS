@@ -121,7 +121,7 @@ private struct ClientsDirectory: View {
             ClientsMatchReviewSheet(suggestions: suggestions, canEdit: canEditClients, onAnswered: { suggestions = await ClientsMatches.load() })
         }
         .navigationDestination(item: $openClient) { id in ClientDetailScreen(clientId: id) }
-        .navigationDestination(item: $route) { RouteView(route: $0) }
+        .opensRoute($route)
         .reloadsOnScope { await reloadAll() }
         // The client search's one rule: the server searches from two letters, 250 ms after typing.
         .debounced(query) { value in

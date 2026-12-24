@@ -21,14 +21,22 @@ enum StaysHomeTeam {
         return (try? await API.get("/provider-workspaces/\(clinic)/members")) ?? []
     }
 
-    /// "Double booking": the sitter already has visits then (web `HomeConflictNotice`: the red
-    /// notice with its "Book it anyway — I know" box inside).
-    static func conflictNotice(confirmed: Binding<Bool>) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            FormNotice(tone: .danger, title: L("Double booking"), message: L("The sitter already has visits then, or can’t get there in time."))
-            FormChoice(title: L("Book it anyway — I know"), selected: confirmed.wrappedValue, multiple: true) { confirmed.wrappedValue.toggle() }
-        }
-        .id("conflict")
+    /// The team to choose from, with what each one does read too (`StaffFit`).
+    static func team() async -> [StaysMember] {
+        async let fits: Void = StaffFit.load()
+        let people = await members()
+        await fits
+        return people
+    }
+
+    static var clashText: String { L("The sitter already has visits then, or can’t get there in time.") }
+
+    /// "Double booking", said by the sitter (web `HomeConflictNotice`); the save asks about it.
+    static func conflictNotice() -> some View { ClashNotice(message: clashText).id("conflict") }
+
+    static func question(changeTitle: String = L("Change the time"), anywayTitle: String = L("Book anyway"),
+                         change: @escaping @MainActor () -> Void = {}, anyway: @escaping @MainActor () -> Void) -> ClashQuestion {
+        ClashQuestion(message: clashText, changeTitle: changeTitle, anywayTitle: anywayTitle, change: change, anyway: anyway)
     }
 }
 
@@ -45,6 +53,7 @@ struct StaysHomeReassignSheet: View {
     @State private var reason = ""
     @State private var conflict = false
     @State private var overlapOk = false
+    @State private var question: ClashQuestion?
     @State private var working = false
 
     private var sitters: [StaysMember] { members.filter { $0.canCare && $0.id != home.sitter?.memberId } }
@@ -57,7 +66,7 @@ struct StaysHomeReassignSheet: View {
             accent: .aqua,
             isDirty: !memberId.isEmpty || !reason.isEmpty,
             form: form,
-            primaryTitle: conflict ? L("Give it anyway") : L("Give the stay"),
+            primaryTitle: L("Give the stay"),
             isWorking: working,
             primaryIcon: "user-round-cog",
             onPrimary: submit
@@ -65,20 +74,28 @@ struct StaysHomeReassignSheet: View {
             FormFlow {
                 FormNotice(message: L("Every visit still to make passes to them. A visit under way stays with whoever is there."))
                 FormGrid {
-                    MenuField(label: L("New sitter"), options: [(value: "", title: L("Choose someone"))] + sitters.map { (value: $0.id, title: $0.label) },
-                              selection: Binding(get: { memberId }, set: { memberId = $0; conflict = false; overlapOk = false }), key: "member", form: form, required: true, icon: "user-round")
+                    StaffField(label: L("New sitter"), people: sitters, serviceId: nil, category: "sitter",
+                               selection: Binding(get: { memberId }, set: { memberId = $0; conflict = false; overlapOk = false }), empty: L("Choose someone"), key: "member", form: form, required: true)
                     PMTextField(L("Why (the family reads it)"), text: $reason, prompt: L("e.g. Laura is sick"), icon: "notebook-pen")
                 }
-                if conflict { StaysHomeTeam.conflictNotice(confirmed: $overlapOk) }
+                if conflict { StaysHomeTeam.conflictNotice() }
             }
         }
         .presentationDetents([.medium, .large])
-        .task { if members.isEmpty { members = await StaysHomeTeam.members() } }
+        .task { if members.isEmpty { members = await StaysHomeTeam.team() } }
+        .clashQuestion($question)
+    }
+
+    private func askClash() {
+        question = StaysHomeTeam.question(changeTitle: L("Choose someone else"), anywayTitle: L("Give it anyway"), change: { form.point("member", L("Choose someone else.")) }) {
+            overlapOk = true
+            submit()
+        }
     }
 
     private func submit() {
         guard form.check([("member", memberId.isEmpty ? L("Choose who takes over.") : nil)]) else { return }
-        if conflict && !overlapOk { Toast.error(L("The sitter is busy then. Check the warning and book it anyway if you meant to.")); return }
+        if conflict && !overlapOk { askClash(); return }
         working = true
         Task {
             defer { working = false }
@@ -96,6 +113,7 @@ struct StaysHomeReassignSheet: View {
             } catch let api as APIError where api.code == "visit_conflict" {
                 conflict = true
                 overlapOk = false
+                askClash()
             } catch let api as APIError where ["same_sitter", "invalid_member", "member_cannot_care", "member_not_at_location"].contains(api.code ?? "") {
                 _ = form.check([("member", StaysWords.homeError(api, fallback: "Could not change the sitter."))])
             } catch {
@@ -121,6 +139,7 @@ struct StaysHomeEditSheet: View {
     @State private var internalNotes = ""
     @State private var conflict = false
     @State private var overlapOk = false
+    @State private var question: ClashQuestion?
     @State private var working = false
     @State private var started = false
 
@@ -134,7 +153,7 @@ struct StaysHomeEditSheet: View {
             accent: .aqua,
             isDirty: started && plan != original,
             form: form,
-            primaryTitle: conflict ? L("Save anyway") : L("Save"),
+            primaryTitle: L("Save"),
             isWorking: working,
             primaryIcon: "save",
             onPrimary: submit
@@ -148,7 +167,7 @@ struct StaysHomeEditSheet: View {
                     if !hasStarted, let clientId = stay.providerClientId {
                         // The one address picker of every visit at a client's home (with its arrival notes).
                         SchedAddressPicker(clientId: clientId,
-                                           addressId: Binding(get: { addressId }, set: { addressId = $0; conflict = false; form.clear("address") }),
+                                           addressId: Binding(get: { addressId }, set: { addressId = $0; conflict = false; overlapOk = false; form.clear("address") }),
                                            accessNotes: $accessNotes, error: form.error("address"))
                             .id("address")
                     } else {
@@ -159,7 +178,7 @@ struct StaysHomeEditSheet: View {
                     PMTextField(L("What the family asked for"), text: $ownerInstructions, multiline: true, icon: "paw-print")
                     PMTextField(L("Note for the team"), text: $internalNotes, multiline: true, icon: "notebook-pen")
                 }
-                if conflict { StaysHomeTeam.conflictNotice(confirmed: $overlapOk) }
+                if conflict { StaysHomeTeam.conflictNotice() }
             }
         }
         .onAppear {
@@ -173,12 +192,20 @@ struct StaysHomeEditSheet: View {
             internalNotes = stay.internalNotes ?? ""
         }
         .onChange(of: plan) { _, _ in conflict = false; overlapOk = false }
+        .clashQuestion($question)
+    }
+
+    private func askClash() {
+        question = StaysHomeTeam.question(changeTitle: L("Change the dates or times"), anywayTitle: L("Save anyway")) {
+            overlapOk = true
+            submit()
+        }
     }
 
     private func submit() {
         let rules = plan.problems.filter { $0.0 != "meetGreet" }
         guard form.check(rules) else { return }
-        if conflict && !overlapOk { Toast.error(L("The sitter is busy then. Check the warning and book it anyway if you meant to.")); return }
+        if conflict && !overlapOk { askClash(); return }
         working = true
         Task {
             defer { working = false }
@@ -203,6 +230,7 @@ struct StaysHomeEditSheet: View {
                 if code == "visit_conflict" {
                     conflict = true
                     overlapOk = false
+                    askClash()
                 } else if ["invalid_dates", "too_long", "overnight_needs_a_night", "already_started", "visits_outside"].contains(code) {
                     _ = form.check([("dates", StaysWords.homeError(api, fallback: "Could not change this home stay."))])
                 } else if ["times_required", "too_many_times", "invalid_time", "invalid_duration", "invalid_overnight", "visits_overlap", "no_visits"].contains(code) {
@@ -327,6 +355,7 @@ struct StaysHomeAddVisitSheet: View {
     @State private var memberId = ""
     @State private var conflict = false
     @State private var overlapOk = false
+    @State private var question: ClashQuestion?
     @State private var working = false
 
     var body: some View {
@@ -336,7 +365,7 @@ struct StaysHomeAddVisitSheet: View {
             systemImage: "calendar-plus",
             accent: .aqua,
             form: form,
-            primaryTitle: conflict ? L("Add anyway") : L("Add"),
+            primaryTitle: L("Add"),
             isWorking: working,
             primaryIcon: "plus",
             onPrimary: submit
@@ -358,10 +387,10 @@ struct StaysHomeAddVisitSheet: View {
                         MenuField(label: L("Length"), options: Array(Set([15, 20, 30, 45, 60, 90, 120, 180, 240, minutes])).sorted().map { (value: $0, title: StaysHomePlanForm.minutesText($0)) },
                                   selection: Binding(get: { minutes }, set: { minutes = $0; reset() }), icon: "hourglass")
                     }
-                    MenuField(label: L("Sitter"), options: [(value: "", title: L("Decide later"))] + members.filter(\.canCare).map { (value: $0.id, title: $0.label) },
-                              selection: Binding(get: { memberId }, set: { memberId = $0; reset() }), icon: "user-round")
+                    StaffField(label: L("Sitter"), people: members.filter(\.canCare), serviceId: nil, category: "sitter",
+                               selection: Binding(get: { memberId }, set: { memberId = $0; reset() }), empty: L("Decide later"))
                 }
-                if conflict { StaysHomeTeam.conflictNotice(confirmed: $overlapOk) }
+                if conflict { StaysHomeTeam.conflictNotice() }
             }
         }
         .presentationDetents([.medium, .large])
@@ -372,13 +401,21 @@ struct StaysHomeAddVisitSheet: View {
             minutes = home.plan?.durationMinutes ?? 45
             memberId = home.sitter?.memberId ?? ""
         }
-        .task { if members.isEmpty { members = await StaysHomeTeam.members() } }
+        .task { if members.isEmpty { members = await StaysHomeTeam.team() } }
+        .clashQuestion($question)
     }
 
     private func reset() { conflict = false; overlapOk = false; form.clear("date") }
 
+    private func askClash() {
+        question = StaysHomeTeam.question(anywayTitle: L("Add anyway"), change: { form.point("date", L("Choose another day, time or sitter.")) }) {
+            overlapOk = true
+            submit()
+        }
+    }
+
     private func submit() {
-        if conflict && !overlapOk { Toast.error(L("The sitter is busy then. Check the warning and book it anyway if you meant to.")); return }
+        if conflict && !overlapOk { askClash(); return }
         working = true
         Task {
             defer { working = false }
@@ -393,6 +430,7 @@ struct StaysHomeAddVisitSheet: View {
             } catch let api as APIError where api.code == "visit_conflict" {
                 conflict = true
                 overlapOk = false
+                askClash()
             } catch {
                 _ = form.check([("date", StaysWords.homeError(error, fallback: "Could not add this visit."))])
             }

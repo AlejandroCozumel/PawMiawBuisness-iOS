@@ -137,7 +137,7 @@ struct StockInventoryPage: View {
         .onChange(of: searched) { _, _ in shownCount = stockPageSize }
         .onChange(of: medicinesOnly) { _, _ in shownCount = stockPageSize }
         .sheet(item: $sheet) { which in sheetView(which) }
-        .navigationDestination(item: $goTo) { RouteView(route: $0) }
+        .opensRoute($goTo)
     }
 
     @ViewBuilder

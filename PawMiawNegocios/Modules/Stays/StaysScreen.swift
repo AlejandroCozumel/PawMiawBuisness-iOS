@@ -93,7 +93,7 @@ private struct StaysPageView: View {
                 StaysBookingSheet(preset: preset) { Task { await load() } }
             }
         }
-        .navigationDestination(item: $pushed) { RouteView(route: $0) }
+        .opensRoute($pushed)
         .reloadsOnScope { await load() }
         .onChange(of: weekOpen) { _, open in if open { shownWeek = nil } }
         .onChange(of: tab) { _, _ in shownWeek = nil }

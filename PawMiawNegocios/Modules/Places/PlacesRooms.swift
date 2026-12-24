@@ -94,7 +94,7 @@ private struct PlacesRoomsPage: View {
         .sheet(item: $sheet) { which in
             sheetView(which)
         }
-        .navigationDestination(item: $goTo) { RouteView(route: $0) }
+        .opensRoute($goTo)
     }
 
     @ViewBuilder

@@ -612,7 +612,7 @@ struct HomeActionsHost: ViewModifier {
             .environment(actions)
             .quickConfirmation($actions.quickAction)
             .sheet(item: $actions.sheet) { sheet in actions.view(for: sheet) }
-            .navigationDestination(item: $actions.route) { RouteView(route: $0) }
+            .opensRoute($actions.route)
             .fullScreenCover(isPresented: $actions.showsWelcome, onDismiss: { announceDataChanged() }) {
                 if let welcome = actions.welcome {
                     HomeWelcomeScreen(state: welcome) { actions.showsWelcome = false }

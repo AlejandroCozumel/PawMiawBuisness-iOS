@@ -128,7 +128,7 @@ private struct StaysStayDetailView: View {
             reportCards
             if let reason = stay.cancellationReason?.nonEmpty { StaysNoteBlock(label: L("Why it closed"), text: reason) }
         }
-        .navigationDestination(item: $pushed) { RouteView(route: $0) }
+        .opensRoute($pushed)
         .quickConfirmation($quickAction)
         .sheet(item: $sheet) { which in
             switch which {

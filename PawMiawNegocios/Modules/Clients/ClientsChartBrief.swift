@@ -143,7 +143,7 @@ struct ClientsChartBrief: View {
                 Task { try? await Task.sleep(for: .milliseconds(350)); route = next }
             }
         }
-        .navigationDestination(item: $route) { RouteView(route: $0) }
+        .opensRoute($route)
     }
 
     // MARK: Header

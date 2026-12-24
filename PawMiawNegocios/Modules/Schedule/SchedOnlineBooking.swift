@@ -33,6 +33,8 @@ struct SchedAnswerTarget: Hashable {
     let room: String?
     let locationId: String?
     let serviceLabel: String
+    let serviceId: String?
+    let serviceCategory: String?
     let atHome: Bool
     let notes: String?
     let releasesAt: String?
@@ -52,6 +54,8 @@ struct SchedAnswerTarget: Hashable {
         room = request.room
         locationId = request.locationId
         serviceLabel = request.serviceLabel
+        serviceId = request.serviceId
+        serviceCategory = request.serviceCategory
         atHome = request.atHome ?? false
         notes = request.notes
         releasesAt = request.releasesAt
@@ -72,6 +76,8 @@ struct SchedAnswerTarget: Hashable {
         room = a.room
         locationId = a.locationId
         serviceLabel = a.serviceLabel
+        serviceId = a.serviceId
+        serviceCategory = a.serviceCategory
         atHome = a.atHome ?? false
         notes = a.notes
         releasesAt = reschedule ? a.rescheduleProposal?.releasesAt : a.onlineRequest?.releasesAt
@@ -360,7 +366,8 @@ struct SchedFreeTimePicker: View {
                 WeekCard(day: day, today: today, first: today, framed: false) { choose($0) }
                     .padding(.horizontal, -6)
                 if canChooseMember && !people.isEmpty {
-                    MenuField(label: L("With"), options: [(nil, L("Whoever is free"))] + people.map { (Optional($0.id), $0.label) }, selection: Binding(get: { memberId }, set: { memberId = $0; value = nil }), icon: "user-round", hue: .teal)
+                    StaffField(label: L("With"), people: people, serviceId: target.serviceId, category: target.serviceCategory,
+                               selection: Binding(get: { memberId ?? "" }, set: { memberId = $0.nonEmpty; value = nil }), empty: L("Whoever is free"), hue: .teal)
                 }
                 Text(LF("Free times · %@", DateText.longDay(SchedDay.date(fromKey: day))).uppercased())
                     .font(Theme.text(12, weight: .bold)).tracking(1.44).foregroundStyle(Theme.inkSoft)
@@ -374,7 +381,9 @@ struct SchedFreeTimePicker: View {
             prepared = true
             if let asked = SchedDay.key(target.startsAt), asked > today { day = asked }
             if canChooseMember {
+                async let fits: Void = StaffFit.load()
                 let everyone = await SchedData.members()
+                await fits
                 people = everyone.filter { $0.takesVisits && $0.worksAt(target.locationId) }
             }
         }

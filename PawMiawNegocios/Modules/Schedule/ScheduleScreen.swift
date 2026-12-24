@@ -241,7 +241,7 @@ private struct SchedAgendaPage: View {
                 Task { try? await Task.sleep(for: .milliseconds(450)); openedSession = id }
             }
         }
-        .navigationDestination(item: $pushed) { RouteView(route: $0) }
+        .opensRoute($pushed)
         .navigationDestination(item: $openedSession) { SvcSessionScreen(sessionId: $0) }
     }
 

@@ -529,18 +529,21 @@ struct StaysOnlineList: Codable {
 
 // MARK: - Pickers
 
-struct StaysMember: Codable, Identifiable, Hashable {
+struct StaysMember: Codable, Identifiable, Hashable, StaffPerson {
     let id: String
     let name: String?
     let userName: String?
     let displayName: String?
     let email: String?
     let image: String?
+    let professionalTitle: String?
+    let role: String?
     let effectivePermissions: [String]?
     let status: String?
     let isCurrentMember: Bool?
 
     var label: String { displayName?.nonEmpty ?? name?.nonEmpty ?? userName?.nonEmpty ?? email ?? "" }
+    var staffName: String { label }
     var canCare: Bool { (effectivePermissions ?? []).contains(Permission.staysCare.rawValue) && status != "suspended" }
 }
 

@@ -54,7 +54,7 @@ struct StaffScreen: View {
         }
         .providerPage(L("Staff"), root: true)
         .reloadsOnScope { await load() }
-        .navigationDestination(item: $pushed) { RouteView(route: $0) }
+        .opensRoute($pushed)
         .quickConfirmation($quickAction)
         .sheet(isPresented: $inviting) {
             TeamInviteSheet(

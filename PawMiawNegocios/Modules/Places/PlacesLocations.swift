@@ -128,7 +128,7 @@ private struct PlacesLocationsPage: View {
                 PlacesMakePrimarySheet(location: location)
             }
         }
-        .navigationDestination(item: $goTo) { RouteView(route: $0) }
+        .opensRoute($goTo)
     }
 
     private func startAdding() {

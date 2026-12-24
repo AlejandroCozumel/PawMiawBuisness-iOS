@@ -96,7 +96,7 @@ struct AppointmentDetailScreen: View {
         .sheet(item: $sheet) { item in
             if let appointment { sheetView(item, appointment) }
         }
-        .navigationDestination(item: $pushed) { RouteView(route: $0) }
+        .opensRoute($pushed)
     }
 
     // MARK: Loading
@@ -614,7 +614,7 @@ struct AppointmentDetailScreen: View {
                 FactRow(label: L("Person"), value: a.assignedMember?.name ?? L("Whoever is free"))
                 FactRow(label: L("Room"), value: a.room)
                 FactRow(label: L("Status"), value: SchedStatus.label(a.status))
-                if let confirmation = SchedStatus.confirmationLabel(a.confirmationStatus) {
+                if let confirmation = a.neverAnswered ? L("They didn’t answer before the visit") : SchedStatus.confirmationLabel(a.confirmationStatus) {
                     FactRow(label: L("Confirmation"), value: confirmation)
                 }
                 if a.bookedOnline == true { FactRow(label: L("Booked"), value: L("Booked online")) }
@@ -667,7 +667,7 @@ struct AppointmentDetailScreen: View {
             if f.edit && (f.status == "scheduled" || f.status == "checked_in") {
                 Button { sheet = .edit } label: { GlyphLabel(L("Edit booking"), icon: "pencil") }
             }
-            if f.edit && f.status == "scheduled" && a.clientEmail?.nonEmpty != nil {
+            if f.edit && f.status == "scheduled" && !a.startPassed && a.clientEmail?.nonEmpty != nil {
                 Button { askToConfirm(a) } label: { GlyphLabel(L("Ask them to confirm"), icon: "mail-check") }
             }
             Button { sheet = .calendar } label: { GlyphLabel(L("Add to calendar"), icon: "download") }

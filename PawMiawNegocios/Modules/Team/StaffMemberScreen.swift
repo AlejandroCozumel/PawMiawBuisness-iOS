@@ -66,7 +66,7 @@ struct StaffMemberScreen: View {
         }
         .providerPage(member?.shownName ?? L("Team member"))
         .reloadsOnScope { await load() }
-        .navigationDestination(item: $pushed) { RouteView(route: $0) }
+        .opensRoute($pushed)
     }
 
     // MARK: Loading

@@ -610,6 +610,7 @@
 "Finished" = "Terminada";
 "Didn’t come" = "No llegó";
 "Waiting for their answer" = "Esperando su respuesta";
+"They didn’t answer before the visit" = "No respondieron antes de la cita";
 "Confirmed" = "Confirmada";
 "Asked to move it" = "Pidieron moverla";
 "Asked to cancel" = "Pidió cancelar";
@@ -1160,3 +1161,10 @@
 "Style details" = "Detalles del corte";
 
 "WhatsApp prepared %@" = "WhatsApp preparado %@";
+
+"Book anyway" = "Agendar de todos modos";
+"Change the time" = "Cambiar la hora";
+"Choose another time." = "Elige otra hora.";
+"Choose another time, person or room." = "Elige otra hora, persona o espacio.";
+"Move it anyway" = "Moverla de todos modos";
+"There is another visit at that time." = "Ya hay otra visita a esa hora.";

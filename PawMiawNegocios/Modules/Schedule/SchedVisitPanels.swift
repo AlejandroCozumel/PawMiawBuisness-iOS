@@ -71,6 +71,9 @@ struct SchedVisitBanners: View {
             if a.status == "scheduled", ["delivery_failed", "expired", "declined"].contains(a.confirmationStatus ?? "") {
                 banner(.warn, a.confirmationStatus == "declined" ? L("The family declined this visit") : L("The confirmation did not reach them"), a.clientPhone.map { LF("Call them: %@", $0) }) { EmptyView() }
             }
+            if a.status == "scheduled" && a.neverAnswered {
+                banner(.warn, L("They didn’t answer before the visit"), a.clientPhone.map { LF("Call them: %@", $0) }) { EmptyView() }
+            }
             if a.isGone {
                 // Who cancelled: the family (a fee may follow) or the business (never one). Older visits don't say.
                 let cancelled = a.cancelledBy == "family" ? L("Cancelled by the family") : a.cancelledBy == "business" ? L("Cancelled by your business") : L("Cancelled")
@@ -98,6 +101,7 @@ struct SchedVisitBanners: View {
     /// Whether any banner shows (the header draws a rule above them only then).
     static func any(_ a: SchedAppointment) -> Bool {
         (a.status == "scheduled" && ["reschedule_requested", "cancellation_requested", "delivery_failed", "expired", "declined"].contains(a.confirmationStatus ?? ""))
+            || (a.status == "scheduled" && a.neverAnswered)
             || a.isGone || (a.status == "completed" && a.noCharge == true)
             || (a.status == "no_show" && a.disputedAt != nil)
             || (a.arrivalNote?.nonEmpty != nil && (a.status == "checked_in" || a.status == "in_progress"))

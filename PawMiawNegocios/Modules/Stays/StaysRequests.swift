@@ -272,6 +272,7 @@ private struct StaysRequestSheet: View {
     @State private var sendQuote = false
     @State private var conflict = false
     @State private var bookAnyway = false
+    @State private var question: ClashQuestion?
     // Confirm a program's sessions
     @State private var services: [StaysProgramService] = []
     @State private var serviceId = ""
@@ -330,7 +331,18 @@ private struct StaysRequestSheet: View {
             }
         }
         .task { await start() }
-        .onChange(of: sitterId) { _, _ in conflict = false; bookAnyway = false }
+        .onChange(of: sitterId) { _, _ in conflict = false; bookAnyway = false; form.clear("sitter") }
+        .onChange(of: plan) { _, _ in conflict = false; bookAnyway = false; form.clear("sitter") }
+        .clashQuestion($question)
+    }
+
+    private func askClash() {
+        question = StaysHomeTeam.question(changeTitle: L("Change the sitter or the times"), change: {
+            form.point("sitter", L("Choose another sitter, or change the times below."))
+        }) {
+            bookAnyway = true
+            confirmHome()
+        }
     }
 
     private var answerTitle: String? { canAnswer ? primaryTitle : nil }
@@ -338,7 +350,7 @@ private struct StaysRequestSheet: View {
     /// Web: a check on every answer, a send on a quote.
     private var answerIcon: String? {
         guard canAnswer else { return nil }
-        return mode == .confirm && request.kind == "homestay" && sendQuote && !conflict ? "send" : "check"
+        return mode == .confirm && request.kind == "homestay" && sendQuote ? "send" : "check"
     }
 
     private var answerAction: (() -> Void)? {
@@ -348,7 +360,7 @@ private struct StaysRequestSheet: View {
 
     private var primaryTitle: String {
         switch mode {
-        case .confirm: request.kind == "homestay" ? (conflict ? L("Book anyway") : sendQuote ? L("Send quote") : L("Confirm and book")) : L("Confirm and book")
+        case .confirm: request.kind == "homestay" ? (sendQuote ? L("Send quote") : L("Confirm and book")) : L("Confirm and book")
         case .propose: L("Send these dates")
         case .decline: L("Decline request")
         }
@@ -481,14 +493,13 @@ private struct StaysRequestSheet: View {
 
     @ViewBuilder
     private var confirmHomeForm: some View {
-        MenuField(label: L("Sitter"), options: [(value: "", title: L("Decide later"))] + sitters.map { (value: $0.id, title: $0.label) }, selection: $sitterId, key: "sitter", form: form,
-                  icon: "user-round", hue: .teal)
+        StaffField(label: L("Sitter"), people: sitters, serviceId: nil, category: "sitter", selection: $sitterId, empty: L("Decide later"), key: "sitter", form: form, hue: .teal)
         if request.address?.nonEmpty == nil {
             FormNotice(tone: .warn, message: L("The family didn’t say where. The home stay uses the family’s default address; add one on the client if they have none."))
         }
         StaysHomePlanForm(plan: $plan, lockDays: true, form: form)
         PMTextField(L("A line for the family (optional)"), text: $message, icon: "message-circle")
-        if conflict { StaysHomeTeam.conflictNotice(confirmed: $bookAnyway) }
+        if conflict { StaysHomeTeam.conflictNotice() }
         ToggleRow(title: L("Send as a quote"), subtitle: L("The family accepts it in the app"), isOn: $sendQuote, icon: "send")
     }
 
@@ -507,8 +518,7 @@ private struct StaysRequestSheet: View {
                           serviceId = id
                           if let minutes = services.first(where: { $0.id == id })?.defaultDurationMinutes?.int, minutes > 0 { duration = minutes }
                       }), icon: "paw-print")
-            MenuField(label: L("Who goes"), options: [(value: "", title: L("Decide later"))] + members.map { (value: $0.id, title: $0.label) }, selection: $memberId,
-                      icon: "user-round", hue: .teal)
+            StaffField(label: L("Who goes"), people: members, serviceId: serviceId.nonEmpty, category: "trainer", selection: $memberId, empty: L("Decide later"))
         }
         FormGrid {
             DayField(label: L("First session"), day: $firstDay, min: StaysDay.today(), key: "firstSession", form: form, icon: "calendar-days")
@@ -572,9 +582,8 @@ private struct StaysRequestSheet: View {
             units = (await unitsCall) ?? []
             settings = await settingsCall
             rangeStays = (await rangeCall)?.items ?? []
-        } else if request.kind == "homestay", let clinic = workspace.current?.clinicId {
-            let members: [StaysMember]? = try? await API.get("/provider-workspaces/\(clinic)/members")
-            sitters = (members ?? []).filter(\.canCare)
+        } else if request.kind == "homestay" {
+            sitters = await StaysHomeTeam.team().filter(\.canCare)
         } else if request.kind == "program" {
             firstDay = startDay
             let catalog: StaysProgramCatalog? = try? await API.get("/appointment-services", query: ["scope": "provider"])
@@ -583,7 +592,7 @@ private struct StaysRequestSheet: View {
                 serviceId = first.id
                 if let minutes = first.defaultDurationMinutes?.int, minutes > 0 { duration = minutes }
             }
-            members = await StaysHomeTeam.members().filter { $0.status != "suspended" }
+            members = await StaysHomeTeam.team().filter { $0.status != "suspended" }
         }
     }
 
@@ -609,6 +618,7 @@ private struct StaysRequestSheet: View {
             } catch let api as APIError where api.code == "visit_conflict" {
                 conflict = true
                 bookAnyway = false
+                askClash()
             } catch {
                 let text = request.kind == "homestay" && mode == .confirm ? StaysWords.homeError(error, fallback: "Something went wrong. Try again.") : StaysWords.requestError(error)
                 Toast.error(text)
@@ -635,7 +645,7 @@ private struct StaysRequestSheet: View {
 
     private func confirmHome() {
         if conflict && !bookAnyway {
-            Toast.error(L("The sitter is busy then. Check the warning and book it anyway if you meant to."))
+            askClash()
             return
         }
         guard form.check(plan.problems) else { return }

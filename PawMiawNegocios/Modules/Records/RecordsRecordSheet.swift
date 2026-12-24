@@ -86,7 +86,8 @@ struct RecordsRecordSheet: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var form = FormState()
 
-    @State private var step: Step
+    @State private var step: Step { didSet { if step != oldValue { stepShownAt = Date() } } }
+    @State private var stepShownAt = Date.distantPast
     @State private var clientId: String
     @State private var petId: String
     @State private var client: RecordsClient?
@@ -637,6 +638,8 @@ struct RecordsRecordSheet: View {
         case .type:
             step = .details
         case .details:
+            // A tap meant for the step before (choosing a type moves on by itself) doesn't save.
+            guard Date().timeIntervalSince(stepShownAt) > 0.7 else { return }
             save()
         }
     }

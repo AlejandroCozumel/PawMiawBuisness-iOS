@@ -37,7 +37,9 @@ final class FormState: ObservableObject, Observable {
             registrar.withMutation(of: self, keyPath: \.errors) { storedErrors = newValue }
         }
     }
-    @Published var scrollTarget: String?
+    /// Setting it scrolls there every time, also to the field it already pointed at.
+    @Published var scrollTarget: String? { didSet { if scrollTarget != nil { scrollRequest += 1 } } }
+    @Published private(set) var scrollRequest = 0
 
     func error(_ key: String) -> String? { errors[key] }
     func clear(_ key: String) { if errors[key] != nil { errors[key] = nil } }
@@ -54,9 +56,14 @@ final class FormState: ObservableObject, Observable {
         errors = found
         guard let first else { return true }
         Toast.error(found.count == 1 ? (found[first] ?? "") : LF("Check the %d marked fields.", found.count))
-        scrollTarget = nil
         scrollTarget = first
         return false
+    }
+
+    /// Back to a field after a question ("Change the time"): marked and scrolled to, nothing toasted.
+    func point(_ key: String, _ message: String) {
+        errors = [key: message]
+        scrollTarget = key
     }
 
     /// A refused save: the server's sentence for each field it named, under
@@ -89,8 +96,8 @@ struct FormScroll<Content: View>: View {
     var body: some View {
         ScrollViewReader { proxy in
             content()
-                .onChange(of: form.scrollTarget) { _, target in
-                    guard let target else { return }
+                .onChange(of: form.scrollRequest) { _, _ in
+                    guard let target = form.scrollTarget else { return }
                     withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(target, anchor: .center) }
                 }
         }
@@ -199,6 +206,8 @@ struct FormField<Control: View>: View {
     var picks: Bool = false
     /// Several controls (chips, a stepper) inside the tile, under its name.
     var below: Bool = false
+    /// The menu the field opens: laid over the whole tile, so its mark, its name and its arrow open it too.
+    var menu: AnyView? = nil
     @ViewBuilder let control: () -> Control
 
     @State private var report = FormTileReport()
@@ -207,7 +216,7 @@ struct FormField<Control: View>: View {
 
     init(label: String, key: String? = nil, hint: String? = nil, form: FormState? = nil, optional: Bool = false, caps: Bool = false,
          required: Bool = false, strongHint: Bool = false, problem: String? = nil, icon: String? = nil, hue: Hue? = nil,
-         suffix: String? = nil, picks: Bool = false, below: Bool = false, @ViewBuilder control: @escaping () -> Control) {
+         suffix: String? = nil, picks: Bool = false, below: Bool = false, menu: AnyView? = nil, @ViewBuilder control: @escaping () -> Control) {
         self.label = label
         self.key = key
         self.hint = hint
@@ -222,6 +231,7 @@ struct FormField<Control: View>: View {
         self.suffix = suffix
         self.picks = picks
         self.below = below
+        self.menu = menu
         self.control = control
     }
 
@@ -239,7 +249,7 @@ struct FormField<Control: View>: View {
             if !labelInside, !label.isEmpty {
                 FieldLabel(label, caps: caps, required: required, optional: optional).padding(.bottom, caps ? 0 : 2)
             }
-            tile
+            tile.overlay { menu }
             if let error {
                 Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral)
                     .fixedSize(horizontal: false, vertical: true)
@@ -594,37 +604,71 @@ struct MenuField<Value: Hashable>: View {
     var none: (value: Value, title: String)? = nil
     var unavailable: [Value: String] = [:]
     var problem: String? = nil
+    /// The options under headings, in this order ("Does this service", "Others on the team"); none: one plain list.
+    var sections: [(title: String, values: [Value])] = []
+    /// A second line under an option (a person's title).
+    var details: [Value: String] = [:]
+
+    @Environment(\.isEnabled) private var isEnabled
 
     private func pick(_ value: Value) {
         selection = value
         if let key { form?.clear(key) }
     }
 
+    private var shown: String? { options.first(where: { $0.value == selection })?.title }
+
     var body: some View {
-        FormField(label: label, key: key, hint: hint, form: form, optional: optional, required: required, problem: problem, icon: icon, hue: hue, picks: true) {
-            Menu {
-                if let none {
-                    Button(none.title) { pick(none.value) }
-                    Divider()
+        FormField(label: label, key: key, hint: hint, form: form, optional: optional, required: required, problem: problem, icon: icon, hue: hue, picks: true,
+                  menu: AnyView(menu)) {
+            Text(shown ?? none?.title ?? L("Choose"))
+                .foregroundStyle(shown == nil || !isEnabled ? Theme.inkSoft : Theme.inkStrong)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fieldChrome(invalid: problem != nil || key.flatMap { form?.error($0) } != nil)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var menu: some View {
+        Menu {
+            if let none {
+                Button(none.title) { pick(none.value) }
+                Divider()
+            }
+            if sections.isEmpty {
+                rows(options)
+            } else {
+                ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
+                    Section(section.title) { rows(options.filter { section.values.contains($0.value) }) }
                 }
-                ForEach(options, id: \.value) { option in
-                    if let reason = unavailable[option.value]?.nonEmpty, option.value != selection {
-                        Button {} label: { Text(option.title); Text(reason) }
-                            .disabled(true)
-                    } else {
-                        Button(option.title) { pick(option.value) }
-                    }
+            }
+        } label: {
+            FormMenuArea()
+        }
+        .accessibilityLabel(label)
+        .accessibilityValue(shown ?? none?.title ?? L("Choose"))
+    }
+
+    private func rows(_ options: [(value: Value, title: String)]) -> some View {
+        ForEach(options, id: \.value) { option in
+            if let reason = unavailable[option.value]?.nonEmpty, option.value != selection {
+                Button {} label: { Text(option.title); Text(reason) }
+                    .disabled(true)
+            } else {
+                Button { pick(option.value) } label: {
+                    Text(option.title)
+                    if let detail = details[option.value]?.nonEmpty { Text(detail) }
                 }
-            } label: {
-                let chosen = options.first(where: { $0.value == selection })?.title
-                Text(chosen ?? none?.title ?? L("Choose"))
-                    .foregroundStyle(chosen == nil ? Theme.inkSoft : Theme.inkStrong)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                    .fieldChrome(invalid: problem != nil || key.flatMap { form?.error($0) } != nil)
             }
         }
+    }
+}
+
+/// The label of a menu laid over a whole tile: nothing to see, all of it to tap.
+struct FormMenuArea: View {
+    var body: some View {
+        Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
     }
 }
 

@@ -573,6 +573,7 @@ private struct StaysVisitChangeSheet: View {
     @State private var reason = ""
     @State private var conflict = false
     @State private var overlapOk = false
+    @State private var question: ClashQuestion?
     @State private var working = false
 
     private var overnight: Bool { visit.kind == "overnight" }
@@ -591,7 +592,7 @@ private struct StaysVisitChangeSheet: View {
             accent: .aqua,
             isDirty: moved || reassigned,
             form: form,
-            primaryTitle: conflict ? L("Save anyway") : L("Save"),
+            primaryTitle: L("Save"),
             isWorking: working,
             primaryIcon: "check",
             onPrimary: submit
@@ -604,13 +605,13 @@ private struct StaysVisitChangeSheet: View {
                         MenuField(label: L("Length"), options: Array(Set([15, 20, 30, 45, 60, 90, 120, 180, 240, minutes])).sorted().map { (value: $0, title: StaysHomePlanForm.minutesText($0)) },
                                   selection: Binding(get: { minutes }, set: { minutes = $0; reset() }), icon: "hourglass")
                     }
-                    MenuField(label: L("Sitter"), options: [(value: "", title: L("Nobody yet"))] + members.filter { $0.canCare || $0.id == visit.sitter?.memberId }.map { (value: $0.id, title: $0.label) },
-                              selection: Binding(get: { memberId }, set: { memberId = $0; reset() }), icon: "user-round")
+                    StaffField(label: L("Sitter"), people: members.filter { $0.canCare || $0.id == visit.sitter?.memberId }, serviceId: nil, category: "sitter",
+                               selection: Binding(get: { memberId }, set: { memberId = $0; reset() }), empty: L("Nobody yet"))
                 }
                 if reassigned {
                     PMTextField(L("Why (the family reads it)"), text: $reason, prompt: L("e.g. Laura is sick"), icon: "notebook-pen")
                 }
-                if conflict { StaysHomeTeam.conflictNotice(confirmed: $overlapOk) }
+                if conflict { StaysHomeTeam.conflictNotice() }
             }
         }
         .onAppear {
@@ -620,14 +621,22 @@ private struct StaysVisitChangeSheet: View {
             minutes = bookedMinutes
             memberId = visit.sitter?.memberId ?? ""
         }
-        .task { if members.isEmpty { members = await StaysHomeTeam.members() } }
+        .task { if members.isEmpty { members = await StaysHomeTeam.team() } }
+        .clashQuestion($question)
     }
 
     private func reset() { conflict = false; overlapOk = false; form.clear("date") }
 
+    private func askClash() {
+        question = StaysHomeTeam.question(anywayTitle: L("Save anyway"), change: { form.point("date", L("Choose another day, time or sitter.")) }) {
+            overlapOk = true
+            submit()
+        }
+    }
+
     private func submit() {
         guard moved || reassigned else { dismiss(); return }
-        if conflict && !overlapOk { Toast.error(L("The sitter is busy then. Check the warning and book it anyway if you meant to.")); return }
+        if conflict && !overlapOk { askClash(); return }
         working = true
         Task {
             defer { working = false }
@@ -650,6 +659,7 @@ private struct StaysVisitChangeSheet: View {
             } catch let api as APIError where api.code == "visit_conflict" {
                 conflict = true
                 overlapOk = false
+                askClash()
             } catch {
                 _ = form.check([("date", StaysWords.homeError(error, fallback: "Something went wrong. Try again."))])
             }

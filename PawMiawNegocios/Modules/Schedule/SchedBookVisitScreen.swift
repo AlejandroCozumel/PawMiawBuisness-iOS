@@ -4,11 +4,11 @@
 //
 //  Booking a visit from another screen (`ProviderRoute.bookVisit`): a client's
 //  page, a pet's chart, the Due list, a record, a groom. The same booking
-//  flow as the Agenda's (SchedBookingSheet) as a page, with everything the
+//  drawer as the Agenda's (SchedBookingSheet), with everything the
 //  asking screen knows already chosen — the client, the pet, the service,
 //  the day, the start, the person, the room, the notes, a walk-in. A visit
 //  booked for a Due follow-up is tied to it, as the web's Due list does.
-//  Booked, it goes back to the asking screen (and every screen reloads).
+//  Booked, it closes over the asking screen (and every screen reloads).
 //
 
 import SwiftUI
@@ -18,6 +18,7 @@ struct BookVisitScreen: View {
 
     @EnvironmentObject private var workspace: Workspace
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modalAsPage) private var asPage
     @State private var draft: SchedBookingDraft
     @State private var gate: SchedGatePrompt?
     @State private var finished = false
@@ -44,18 +45,17 @@ struct BookVisitScreen: View {
 
     var body: some View {
         Group {
-            if canBook {
-                RequireLocation {
-                    SchedBookingSheet(draft: draft, onGate: { prompt in gate = wrapped(prompt) }, staysOnGate: true)
-                        .environment(\.modalAsPage, true)
-                }
-                .navigationBarBackButtonHidden(true)
+            if canBook && !workspace.allLocationsChosen {
+                SchedBookingSheet(draft: draft, onGate: { prompt in gate = wrapped(prompt) }, staysOnGate: true)
+                    .navigationBarBackButtonHidden(asPage)
             } else {
-                PageScroll { NoAccessState(message: L("Ask the workspace owner to let your role book visits.")) }
+                DrawerPage(title: prefill.walkIn ? L("Walk-in") : L("New visit")) {
+                    if canBook { RequireLocation { EmptyView() } } else {
+                        PageScroll { NoAccessState(message: L("Ask the workspace owner to let your role book visits.")) }
+                    }
+                }
             }
         }
-        // The booking's own sheet, open as the page (its tinted header is the page's header).
-        .providerPage(prefill.walkIn ? L("Walk-in") : L("New visit"))
         // A walk-in stopped by a consent or a deposit: the gate opens over the form; once it is in, back.
         .sheet(item: $gate, onDismiss: { if finished { dismiss() } }) { SchedGateSheet(prompt: $0) }
     }

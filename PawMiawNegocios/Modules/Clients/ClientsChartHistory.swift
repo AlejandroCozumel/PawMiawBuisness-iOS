@@ -848,7 +848,7 @@ struct ClientsChartBilling: View {
     let chart: ClientsChart
     @State private var bills: [ClientsInvoice]?
     @State private var route: ProviderRoute?
-    @State private var collectingOnAccount = false
+    @State private var collectingFrom: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -864,9 +864,9 @@ struct ClientsChartBilling: View {
                         }
                     }
                     if canCollect {
-                        // The Store's checkout collects a client's open bills; without the Store, the client's account takes the payment.
+                        // The Store's checkout collects a client's open bills; without the Store, the account's own drawer takes the payment.
                         PMButton(L("Collect"), systemImage: "circle-dollar-sign") {
-                            if workspace.can(.salesSell) { route = .storeCheckout(StorePrefill(clientId: chart.client.id, petId: chart.pet.id)) } else { collectingOnAccount = true }
+                            if workspace.can(.salesSell) { route = .storeCheckout(StorePrefill(clientId: chart.client.id, petId: chart.pet.id)) } else { collectingFrom = chart.client.id }
                         }
                     }
                 }
@@ -891,8 +891,8 @@ struct ClientsChartBilling: View {
             let page: ClientsInvoicePage? = try? await API.get("/provider-invoices", query: ["limit": "50", "offset": "0", "providerClientId": chart.client.id, "providerClientPetId": chart.pet.id])
             bills = page?.items ?? []
         }
-        .navigationDestination(item: $route) { RouteView(route: $0) }
-        .navigationDestination(isPresented: $collectingOnAccount) { CashAccountScreen(clientId: chart.client.id) }
+        .opensRoute($route)
+        .collectsFrom($collectingFrom)
     }
 
     private func row(_ invoice: ClientsInvoice) -> some View {

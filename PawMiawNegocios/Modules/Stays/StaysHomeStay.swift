@@ -72,7 +72,7 @@ struct StaysHomeStayView: View {
             reportCards
             if let reason = stay.cancellationReason?.nonEmpty { StaysNoteBlock(label: L("Why it closed"), text: reason) }
         }
-        .navigationDestination(item: $pushed) { RouteView(route: $0) }
+        .opensRoute($pushed)
         .sheet(item: $sheet) { which in
             switch which {
             case .confirm: StaysHomeConfirmSheet(stay: stay, home: home)
@@ -1012,17 +1012,18 @@ struct StaysHomeBookingSheet: View {
     @State private var internalNotes = ""
     @State private var conflict = false
     @State private var bookAnyway = false
+    @State private var question: ClashQuestion?
     @State private var working = false
     @State private var started = false
 
     var body: some View {
         ProviderModal(title: L("New home stay"), subtitle: L("Pet sitting at the client’s home: overnight or drop-in visits."), systemImage: "house", accent: .aqua,
                       isDirty: client != nil || step != .who, form: form,
-                      primaryTitle: step == .confirm ? (conflict ? L("Book anyway") : sendQuote ? L("Send quote") : L("Book home stay")) : L("Continue"),
+                      primaryTitle: step == .confirm ? (sendQuote ? L("Send quote") : L("Book home stay")) : L("Continue"),
                       isWorking: working,
                       steps: ModalSteps(steps: [(L("Who"), "user-round"), (L("The plan"), "calendar-days"), (L("Confirm"), "check")], current: step.rawValue),
                       onBack: step != .who ? { step = StaysHomeBookingStep(rawValue: step.rawValue - 1) ?? .who } : nil,
-                      primaryIcon: step == .confirm ? (sendQuote && !conflict ? "send" : "check") : nil,
+                      primaryIcon: step == .confirm ? (sendQuote ? "send" : "check") : nil,
                       onPrimary: next) {
             if step != .who, let client {
                 // What it's about, once chosen — the same pills as the other create modals; Back changes it.
@@ -1042,9 +1043,9 @@ struct StaysHomeBookingSheet: View {
                         }
                     }
                     FormBlock(question: .staff, title: L("Who goes"), systemImage: "user-round") {
-                        MenuField(label: L("Sitter"), options: [(value: "", title: L("Decide later"))] + sitters.map { (value: $0.id, title: $0.label) }, selection: $sitterId,
-                                  key: "sitter", form: form, icon: "user-round",
-                                  hint: sitters.isEmpty ? L("Nobody on your team looks after stays yet. Give someone “Care and report cards” in Staff.") : nil)
+                        StaffField(label: L("Sitter"), people: sitters, serviceId: nil, category: "sitter", selection: $sitterId,
+                                   empty: L("Decide later"), key: "sitter", form: form,
+                                   hint: sitters.isEmpty ? L("Nobody on your team looks after stays yet. Give someone “Care and report cards” in Staff.") : nil)
                     }
                     StaysHomePlanForm(plan: $plan, form: form, parts: [.meetGreet])
                 }
@@ -1064,7 +1065,7 @@ struct StaysHomeBookingSheet: View {
                                                          icon: "send", hue: .peach)],
                                     selection: $sendQuote)
                     }
-                    if conflict { StaysHomeTeam.conflictNotice(confirmed: $bookAnyway) }
+                    if conflict { StaysHomeTeam.conflictNotice() }
                 }
             }
         }
@@ -1072,17 +1073,26 @@ struct StaysHomeBookingSheet: View {
             guard !started else { return }
             started = true
             plan = StaysHomePlan(day: presetDay < StaysDay.today() ? StaysDay.today() : presetDay)
-            if let clinic = workspace.current?.clinicId {
-                let members: [StaysMember]? = try? await API.get("/provider-workspaces/\(clinic)/members")
-                sitters = (members ?? []).filter(\.canCare)
-            }
+            sitters = await StaysHomeTeam.team().filter(\.canCare)
         }
         .onChange(of: client?.id) { _, _ in
             // Another family: their own address (the picker chooses its default) and no notes.
             addressId = nil
             accessNotes = ""
         }
-        .onChange(of: sitterId) { _, _ in conflict = false; bookAnyway = false }
+        .onChange(of: sitterId) { _, _ in resetClash() }
+        .onChange(of: plan) { _, _ in resetClash() }
+        .onChange(of: addressId) { _, _ in resetClash() }
+        .clashQuestion($question)
+    }
+
+    private func resetClash() { conflict = false; bookAnyway = false }
+
+    private func askClash() {
+        question = StaysHomeTeam.question(changeTitle: L("Change the dates or the sitter"), change: { step = .plan }) {
+            bookAnyway = true
+            book()
+        }
     }
 
     private var chosenPets: [PickedPet] { client?.activePets.filter { petIds.contains($0.id) } ?? [] }
@@ -1109,7 +1119,7 @@ struct StaysHomeBookingSheet: View {
             guard form.check(plan.problems) else { return }
             step = .confirm
         case .confirm:
-            if conflict && !bookAnyway { _ = form.check([("conflict", L("The sitter is busy then. Check the warning and book it anyway if you meant to."))]); return }
+            if conflict && !bookAnyway { askClash(); return }
             book()
         }
     }
@@ -1142,6 +1152,7 @@ struct StaysHomeBookingSheet: View {
             } catch let api as APIError where api.code == "visit_conflict" {
                 conflict = true
                 bookAnyway = false
+                askClash()
             } catch let api as APIError where ["invalid_member", "member_cannot_care", "member_not_at_location"].contains(api.code ?? "") {
                 step = .plan
                 _ = form.check([("sitter", StaysWords.homeError(api, fallback: "Could not book this home stay."))])

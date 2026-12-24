@@ -261,7 +261,7 @@
 "Empty: the service’s price in the Catalog." = "Vacío: el precio del servicio en el Catálogo.";
 "Families book a place from the app" = "Las familias apartan lugar desde la app";
 "Families linked to you see it and take a place until it’s full." = "Las familias vinculadas la ven y apartan lugar hasta que se llena.";
-"Double booking" = "Empalme";
+"Double booking" = "Doble reserva";
 "Book it anyway — I know they overlap" = "Agendar de todos modos — sé que se empalman";
 "Another class" = "Otra clase";
 "Another walk" = "Otro paseo";
@@ -866,3 +866,8 @@
 "Why did this visit end early?" = "¿Por qué terminó antes esta visita?";
 
 "This visit was shorter than planned. Explain why before finishing." = "La visita fue más corta de lo previsto. Explica el motivo antes de terminar.";
+
+"Choose someone else" = "Elegir a otra persona";
+"Reassign anyway" = "Reasignar de todos modos";
+"Choose another time, person or room." = "Elige otra hora, persona o espacio.";
+"Planned anyway, it is marked as outside opening hours." = "Si la planeas de todos modos, queda marcada como fuera de horario.";

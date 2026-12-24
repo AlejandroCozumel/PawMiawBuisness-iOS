@@ -59,7 +59,7 @@ struct DueScreen: View {
         }
         .providerPage(L("Due"), root: true)
         .reloadsOnScope { await load() }
-        .navigationDestination(item: $route) { RouteView(route: $0) }
+        .opensRoute($route)
         .quickConfirmation($quickAction)
     }
 

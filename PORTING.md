@@ -32,8 +32,19 @@ Status: ⬜ not started · 🟡 partial (works, more of the web to port; see the
   `.destructive`; sizes `.regular` (48 pt) and `.compact` (40 pt). Never repaint a button's
   height, corners or colour. Small round icon controls (`IconCircleButton`) are not buttons.
 - **Every sheet is a `ProviderModal`** (accent header with its icon, no ✕, Cancel + one
-  primary action, "¿Descartar los cambios?" when dirty). Plain yes/no and "with a reason"
-  confirmations are `ConfirmSheet`.
+  primary action, "¿Descartar los cambios?" when dirty: what the asking screen filled in is not
+  a change). Plain yes/no and "with a reason" confirmations are `ConfirmSheet`.
+- **A button that opens a form opens a drawer**, never a page, from every screen. A screen opens a
+  route with `.opensRoute($route)` or `RouteLink`, never its own `.navigationDestination` with a
+  `RouteView`: `ProviderRoute.opensAsDrawer` says which are forms (`.bookVisit`, `.newRecord`,
+  `.storeCheckout`), and `DrawerPage` holds one that isn't a `ProviderModal`. "Collect" on a row is
+  `.collectsFrom($clientId)`. Lists and details stay pages.
+- **A double booking is asked, not refused**: `ClashNotice` beside the time as soon as it is known,
+  and on saving `.clashQuestion($question)` ("Change the time" / "Book anyway"). "Change" scrolls to
+  the field and marks it (`form.point`). No "I know they overlap" switches.
+- **Choosing a person for a service** is `StaffField` (`Design/StaffFit.swift`): "Does this service"
+  first, with titles, then "Others on the team"; only someone of the first group is preselected.
+- **A menu field opens from its whole box** (`MenuField`, or `FormField(menu:)`).
 - **Invalid forms** mark every invalid field, show one toast and scroll to the FIRST invalid
   field: `FormState.check([...])` in field order; server refusals go through
   `form.apply(error, known:)`.

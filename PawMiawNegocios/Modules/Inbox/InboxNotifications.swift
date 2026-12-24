@@ -424,7 +424,7 @@ private struct InboxNotificationsList: View {
         .onChange(of: unreadOnly) { _, _ in Task { await reload() } }
         .onChange(of: show) { _, _ in Task { await reload() } }
         .onChange(of: forWhom) { _, _ in Task { await reload() } }
-        .navigationDestination(item: $pushed) { RouteView(route: $0) }
+        .opensRoute($pushed)
         .quickConfirmation($quickAction)
         .sheet(item: $removing) { notification in
             ConfirmSheet(

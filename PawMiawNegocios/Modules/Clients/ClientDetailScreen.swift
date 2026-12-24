@@ -171,7 +171,7 @@ struct ClientDetailScreen: View {
         .sheet(item: $closing) { target in ClientsClosingSheet(target: target) { result in if let client = result.client { page.client = client } } }
         .sheet(item: $restoring) { target in ClientsRestoreSheet(target: target) { result in if let client = result.client { page.client = client } } }
         .navigationDestination(item: $pushed) { push in push.view }
-        .navigationDestination(item: $route) { RouteView(route: $0) }
+        .opensRoute($route)
         .sheet(isPresented: $reviewingMatches) {
             if let client = page.client {
                 ClientsMatchReviewSheet(

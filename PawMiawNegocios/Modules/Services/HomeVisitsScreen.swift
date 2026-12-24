@@ -158,7 +158,7 @@ private struct SvcHomeVisitsContent: View {
                 }
             }
         }
-        .navigationDestination(item: $pushed) { RouteView(route: $0) }
+        .opensRoute($pushed)
         .navigationDestination(item: $sessionPushed) { route in
             switch route {
             case .session(let id): SvcSessionScreen(sessionId: id)

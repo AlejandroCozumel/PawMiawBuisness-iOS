@@ -119,7 +119,6 @@ struct SchedCheckInSheet: View {
         let triaged: (value: [String: Any?]?, missing: SchedTriageDraft.Missing?) = vetCare ? triage.parsed(fallbackReason: arrivalNote ?? "") : (nil, nil)
         if let missing = triaged.missing {
             triageInvalid = missing
-            form.scrollTarget = nil
             form.scrollTarget = "triage"
             Toast.error(SchedTriageDraft.missingText(missing))
             return
@@ -175,6 +174,7 @@ struct SchedOtherDaySheet: View {
     @State private var confirmed = false
     @State private var hours: SchedHoursProblem?
     @State private var outside = false
+    @State private var question: ClashQuestion?
     @State private var working = false
     private let now = Date()
 
@@ -183,7 +183,6 @@ struct SchedOtherDaySheet: View {
         let start = Calendar.current.date(bySetting: .second, value: 0, of: now) ?? now
         return (start, start.addingTimeInterval(TimeInterval(appointment.lengthMinutes * 60)))
     }
-    private var waits: Bool { (!conflicts.isEmpty && !confirmed) || (hours != nil && !outside) }
 
     var body: some View {
         ProviderModal(title: when == "future" ? LF("This visit is on %@", day) : LF("This visit was on %@", day),
@@ -221,9 +220,21 @@ struct SchedOtherDaySheet: View {
             if when == "past", let onNoShow {
                 way(L("They never came?"), L("Mark it a no-show and the day is closed."), L("They didn’t come"), "circle-slash", onNoShow)
             }
-            if let hours { SchedHoursWarning(problem: hours, confirmed: $outside) }
-            SchedConflictWarning(conflicts: conflicts, confirmed: $confirmed)
+            if let hours { SchedHoursWarning(problem: hours) }
+            SchedConflictWarning(conflicts: conflicts)
         }
+        .clashQuestion($question)
+    }
+
+    /// `refused`: the server said the time is taken (it may not say by whom).
+    private func askClash(refused: Bool = false) {
+        let open = confirmed ? [] : conflicts
+        let off = outside ? nil : hours
+        question = SchedClash.question(conflicts: open, hours: off, changeTitle: L("Back"), anywayTitle: L("Move it anyway"), change: {}, anyway: {
+            if refused || !open.isEmpty { confirmed = true }
+            if off != nil { outside = true }
+            move()
+        })
     }
 
     /// Another way out: what it is, a line, and its button (web: a `FormNotice` with its action).
@@ -234,10 +245,7 @@ struct SchedOtherDaySheet: View {
     }
 
     private func move() {
-        guard !waits else {
-            Toast.error(L("Confirm the warning below to move it anyway."))
-            return
-        }
+        if (!conflicts.isEmpty && !confirmed) || (hours != nil && !outside) { askClash(); return }
         var body: [String: Any?] = ["startsAt": DateText.iso(target.start), "endsAt": DateText.iso(target.end)]
         if outside { body["outsideHours"] = true }
         if confirmed { body["allowDoubleBooking"] = true }
@@ -250,8 +258,8 @@ struct SchedOtherDaySheet: View {
                 Toast.show(LF("Moved to today. Now check %@ in.", appointment.petName))
                 onMoved()
             } catch let failure as SchedFailure {
-                if let taken = failure.conflicts { conflicts = taken; confirmed = false; Toast.error(failure.api.message) }
-                else if let problem = failure.hoursProblem { hours = problem; outside = false; Toast.error(failure.api.message) }
+                if let taken = failure.conflicts { conflicts = taken; confirmed = false; askClash(refused: true) }
+                else if let problem = failure.hoursProblem { hours = problem; outside = false; askClash() }
                 else { schedToast(failure) }
             } catch { schedToast(error) }
         }
@@ -873,6 +881,7 @@ struct SchedRebookSheet: View {
     @State private var conflicts: [SchedConflict] = []
     @State private var confirmed = false
     @State private var hours: SchedHoursProblem?
+    @State private var question: ClashQuestion?
     @State private var working = false
     @State private var prepared = false
 
@@ -890,8 +899,8 @@ struct SchedRebookSheet: View {
                         MenuField(label: L("Length"), options: lengths.map { ($0, LF("%@ min", String($0))) }, selection: $length, icon: "hourglass")
                     }
                     ToggleRow(title: L("Outside opening hours"), isOn: $outside, icon: "clock")
-                    if let hours { SchedHoursWarning(problem: hours, confirmed: $outside) }
-                    SchedConflictWarning(conflicts: conflicts, confirmed: $confirmed)
+                    if let hours, !outside { SchedHoursWarning(problem: hours) }
+                    SchedConflictWarning(conflicts: conflicts)
                 }
             }
         }
@@ -904,19 +913,31 @@ struct SchedRebookSheet: View {
         .onChange(of: day) { _, _ in resetWarnings() }
         .onChange(of: minute) { _, _ in resetWarnings() }
         .onChange(of: length) { _, _ in resetWarnings() }
+        .clashQuestion($question)
+    }
+
+    /// `refused`: the server said the time is taken (it may not say by whom).
+    private func askClash(refused: Bool = false) {
+        let open = confirmed ? [] : conflicts
+        let off = outside ? nil : hours
+        question = SchedClash.question(conflicts: open, hours: off, change: {
+            form.point("startsAt", L("Choose another time."))
+        }, anyway: {
+            if refused || !open.isEmpty { confirmed = true }
+            if off != nil { outside = true }
+            submit()
+        })
     }
 
     private func resetWarnings() {
         conflicts = []
         confirmed = false
         hours = nil
+        form.clear("startsAt")
     }
 
     private func submit() {
-        if !conflicts.isEmpty && !confirmed {
-            Toast.error(L("Double booking — read the warning and confirm to book anyway."))
-            return
-        }
+        if (!conflicts.isEmpty && !confirmed) || (hours != nil && !outside) { askClash(); return }
         let start = SchedDay.at(SchedDay.key(day), minute: minute)
         let end = start.addingTimeInterval(TimeInterval(length * 60))
         let body: [String: Any?] = ["startsAt": DateText.iso(start), "endsAt": DateText.iso(end), "outsideHours": outside, "allowDoubleBooking": confirmed]
@@ -934,11 +955,11 @@ struct SchedRebookSheet: View {
                 } else if let taken = failure.conflicts {
                     conflicts = taken
                     confirmed = false
-                    Toast.error(failure.api.message)
+                    askClash(refused: true)
                 } else if let problem = failure.hoursProblem {
                     hours = problem
                     outside = false
-                    Toast.error(failure.api.message)
+                    askClash()
                 } else {
                     schedToast(failure)
                 }

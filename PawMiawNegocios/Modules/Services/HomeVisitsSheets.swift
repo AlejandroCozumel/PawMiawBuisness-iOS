@@ -13,7 +13,7 @@ import SwiftUI
 // MARK: - Reassign one visit
 
 /// Give one visit to someone else (web `ReassignSheet`): whose visit it is, the people
-/// who can take it; a clash is said and booked only on purpose.
+/// who can take it (who does that kind of visit first); a clash is asked and booked only on purpose.
 struct SvcReassignSheet: View {
     let item: SvcHomeVisitItem
     let members: [SvcMember]
@@ -22,6 +22,8 @@ struct SvcReassignSheet: View {
     @State private var memberId = ""
     @State private var clash: String?
     @State private var anyway = false
+    @State private var question: ClashQuestion?
+    @State private var fitsLoaded = false
     @State private var working = false
 
     /// People who work visits (or look after stays), other than who has it now.
@@ -35,20 +37,40 @@ struct SvcReassignSheet: View {
             if candidates.isEmpty {
                 FormNotice(message: L("Nobody else can take this visit."))
             } else {
-                FormChoices(options: candidates.map { OptionCard($0.id, title: $0.shownName, icon: "user-round", hue: .teal) },
-                            selection: Binding<String?>(get: { memberId.nonEmpty }, set: { memberId = $0 ?? ""; clash = nil; anyway = false }))
+                let groups = fitsLoaded ? StaffFit.sections(candidates, serviceId: item.isStay ? nil : item.serviceId, category: item.isStay ? "sitter" : item.serviceCategory) : []
+                if groups.isEmpty {
+                    choices(candidates)
+                } else {
+                    ForEach(groups, id: \.title) { group in
+                        VStack(alignment: .leading, spacing: 8) {
+                            FieldLabel(group.title)
+                            choices(candidates.filter { group.values.contains($0.id) })
+                        }
+                    }
+                }
             }
-            if let clash {
-                FormNotice(tone: .warn, title: L("Double booking"), message: clash)
-                ToggleRow(title: L("Book it anyway — I know they overlap"), isOn: $anyway)
-            }
+            if let clash { ClashNotice(message: clash) }
         }
         .presentationDetents([.medium, .large])
+        .task { await StaffFit.load(); fitsLoaded = true }
+        .clashQuestion($question)
+    }
+
+    private func choices(_ people: [SvcMember]) -> some View {
+        FormChoices(options: people.map { OptionCard($0.id, title: $0.shownName, description: $0.professionalTitle?.nonEmpty, icon: "user-round", hue: .teal) },
+                    selection: Binding<String?>(get: { memberId.nonEmpty }, set: { memberId = $0 ?? ""; clash = nil; anyway = false }))
+    }
+
+    private func askClash(_ message: String) {
+        question = ClashQuestion(message: message, changeTitle: L("Choose someone else"), anywayTitle: L("Reassign anyway")) {
+            anyway = true
+            submit()
+        }
     }
 
     private func submit() {
         guard !memberId.isEmpty else { Toast.error(L("Choose a person")); return }
-        guard clash == nil || anyway else { Toast.error(L("Book it anyway — I know they overlap")); return }
+        if let clash, !anyway { askClash(clash); return }
         working = true
         Task {
             defer { working = false }
@@ -69,6 +91,7 @@ struct SvcReassignSheet: View {
                 if svcCode(error) == "visit_conflict" {
                     clash = svcMessage(error)
                     anyway = false
+                    askClash(svcMessage(error))
                     return
                 }
                 Toast.error(svcMessage(error, codes: SvcRefusals.homeVisits))

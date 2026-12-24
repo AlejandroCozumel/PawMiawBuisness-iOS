@@ -477,7 +477,7 @@ struct InvoicesScreen: View {
         .sheet(item: $refunding) { bill in CashRefundSheet(bill: bill) { Task { await reload() } } }
         .sheet(item: $canceling) { bill in CashCancelBillSheet(bill: bill) { Task { await reload() } } }
         .sheet(item: $forgiving) { bill in CashForgiveBillSheet(invoiceId: bill.id, listed: bill) { Task { await reload() } } }
-        .navigationDestination(item: $pushed) { RouteView(route: $0) }
+        .opensRoute($pushed)
     }
 
     private func afterSave(_ bill: CashInvoice, _ charge: Bool) {

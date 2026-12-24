@@ -222,6 +222,7 @@ private struct HomeRegionSheet: View {
                             .fieldChrome(invalid: form.error("timezone") != nil)
                     }
                     .buttonStyle(.plain)
+                    .opensOnTileTap { pickingZone = true }
                 }
                 FormChoices(options: zoneOptions(saved: saved, device: device, preset: preset?.timezone),
                             selection: Binding(get: { timezone.nonEmpty }, set: { if let zone = $0 { timezone = zone; form.clear("timezone") } }))

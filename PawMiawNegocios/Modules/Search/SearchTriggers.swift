@@ -38,7 +38,7 @@ struct SearchTopBarButton: View {
             }) {
                 ClientsCreateSheet { createdClientId = $0.id }
             }
-            .navigationDestination(item: $pushed) { RouteView(route: $0) }
+            .opensRoute($pushed)
     }
 
     /// Once the palette has gone: push the page, or open the new-client sheet.
@@ -96,6 +96,8 @@ struct SearchSidebarField: View {
                         shown = nil
                     }
                     .presentationSizing(.form)
+                case .route(let route) where route.opensAsDrawer:
+                    RouteDrawer(route: route)
                 case .route(let route):
                     NavigationStack {
                         RouteView(route: route)

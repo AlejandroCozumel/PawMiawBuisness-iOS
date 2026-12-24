@@ -77,7 +77,7 @@ struct RecordDetailScreen: View {
         .providerPage(record?.titleText ?? L("Record@one"))
         .reloadsOnScope { await load() }
         .quickLookPreview($previewURL)
-        .navigationDestination(item: $pushed) { RouteView(route: $0) }
+        .opensRoute($pushed)
         .asksToSign($askToSign)
         .sheet(item: $editing) { target in
             RecordsRecordSheet(record: target.record, members: members, access: access) { saved in record = saved }

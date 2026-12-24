@@ -583,19 +583,22 @@ struct SvcRoom: Decodable, Identifiable, Hashable {
 
 // MARK: - People and clients
 
-struct SvcMember: Decodable, Identifiable, Hashable {
+struct SvcMember: Decodable, Identifiable, Hashable, StaffPerson {
     let id: String
     let name: String?
     let userName: String?
     let email: String?
     let image: String?
     let displayName: String?
+    let professionalTitle: String?
+    let role: String?
     let effectivePermissions: [String]?
     let locationIds: [String]?
     let isCurrentMember: Bool?
     let status: String?
 
     var shownName: String { displayName?.nonEmpty ?? name?.nonEmpty ?? userName?.nonEmpty ?? email?.nonEmpty ?? L("Someone") }
+    var staffName: String { shownName }
     func can(_ permission: Permission) -> Bool { (effectivePermissions ?? []).contains(permission.rawValue) }
 }
 

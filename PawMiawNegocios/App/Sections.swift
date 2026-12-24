@@ -261,7 +261,7 @@ struct RecordPrefill: Hashable {
 }
 
 /// Every place a screen pushes. Push with `RouteLink(ProviderRoute.client(id)) { … }`, or set
-/// the route of a `.navigationDestination(item:)`. Never `NavigationLink(value:)` (see `RouteLink`).
+/// the route of `.opensRoute($route)`. Never `NavigationLink(value:)` (see `RouteLink`).
 enum ProviderRoute: Hashable {
     case section(ProviderSection)
     case appointment(String)
@@ -318,10 +318,10 @@ struct RouteView: View {
         case .storeRegister(let locationId): StoreScreen(opensRegister: true, registerLocationId: locationId)
         case .invoicesToCharge(let locationId): InvoicesScreen(opensOnCharging: true, chargingLocationId: locationId)
         case .recordsToComplete: RecordsScreen(initialView: .toComplete)
-        case .bookVisit(let prefill): BookVisitScreen(prefill: prefill)
-        case .storeCheckout(let prefill): StoreCheckoutScreen(prefill: prefill)
+        case .bookVisit(let prefill): BookVisitScreen(prefill: prefill).environment(\.modalAsPage, true)
+        case .storeCheckout(let prefill): StoreCheckoutScreen(prefill: prefill).environment(\.modalAsPage, true)
         case .schedule(let filter): ScheduleScreen(filter: filter)
-        case .newRecord(let prefill): NewRecordScreen(prefill: prefill)
+        case .newRecord(let prefill): NewRecordScreen(prefill: prefill).environment(\.modalAsPage, true)
         case .olfatoPetChat(let petId): OlfatoPetChatScreen(petId: petId)
         case .patientAccess: TeamSettingsSectionScreen(section: "patients")
         }
@@ -379,6 +379,7 @@ struct SectionView: View {
 struct RouteLink<Label: View>: View {
     private let route: ProviderRoute
     private let label: Label
+    @State private var drawer: ProviderRoute?
 
     init(_ route: ProviderRoute, @ViewBuilder label: () -> Label) {
         self.route = route
@@ -386,11 +387,87 @@ struct RouteLink<Label: View>: View {
     }
 
     var body: some View {
-        NavigationLink { RouteView(route: route) } label: { label }
+        if route.opensAsDrawer {
+            Button { drawer = route } label: { label }
+                .opensRoute($drawer)
+        } else {
+            NavigationLink { RouteView(route: route) } label: { label }
+        }
+    }
+}
+
+extension ProviderRoute {
+    /// A form, not a page: booking a visit, writing a record and charging at the Store's counter for
+    /// another screen open as a drawer over it, from every screen (the owner, 24 Dec 2026).
+    var opensAsDrawer: Bool {
+        switch self {
+        case .bookVisit, .newRecord, .storeCheckout: true
+        default: false
+        }
+    }
+}
+
+/// The drawer of a form route (`opensAsDrawer`).
+struct RouteDrawer: View {
+    let route: ProviderRoute
+
+    var body: some View {
+        switch route {
+        case .bookVisit(let prefill): BookVisitScreen(prefill: prefill)
+        case .newRecord(let prefill): NewRecordScreen(prefill: prefill)
+        case .storeCheckout(let prefill): StoreCheckoutScreen(prefill: prefill)
+        default: RouteView(route: route)
+        }
+    }
+}
+
+/// A drawer that isn't a `ProviderModal`: the Store's counter, or a form's drawer before it is the form
+/// (loading, no access, choose a location). Its bar closes it.
+struct DrawerPage<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: () -> Content
+
+    @Environment(\.modalAsPage) private var asPage
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        if asPage {
+            content().providerPage(title)
+        } else {
+            NavigationStack {
+                content()
+                    .navigationTitle(title)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Close")) { dismiss() } } }
+            }
+            .presentationDetents([.large])
+            .presentationCornerRadius(Theme.cardRadius)
+        }
+    }
+}
+
+private struct OpensRoute: ViewModifier {
+    @Binding var route: ProviderRoute?
+
+    private struct Drawer: Identifiable {
+        let route: ProviderRoute
+        var id: ProviderRoute { route }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .navigationDestination(item: Binding(get: { route.flatMap { $0.opensAsDrawer ? nil : $0 } },
+                                                 set: { next in if route?.opensAsDrawer != true { route = next } })) { RouteView(route: $0) }
+            .sheet(item: Binding(get: { route.flatMap { $0.opensAsDrawer ? Drawer(route: $0) : nil } },
+                                 set: { next in if route?.opensAsDrawer == true { route = next?.route } })) { RouteDrawer(route: $0.route) }
     }
 }
 
 extension View {
+    /// Opens the route a screen sets: a page is pushed, a form (`opensAsDrawer`) comes up as a drawer.
+    /// Use this, not `.navigationDestination(item:)` with a `RouteView`.
+    func opensRoute(_ route: Binding<ProviderRoute?>) -> some View { modifier(OpensRoute(route: route)) }
+
     /// Every navigation stack resolves `ProviderRoute`s the same way.
     func providerRoutes() -> some View {
         navigationDestination(for: ProviderRoute.self) { RouteView(route: $0) }

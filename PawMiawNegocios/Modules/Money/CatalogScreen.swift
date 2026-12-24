@@ -272,7 +272,7 @@ struct CatalogScreen: View {
             CashCatalogImportSheet(items: items, categories: categories) { Task { await load() } }
         }
         .sheet(item: $exported) { file in ShareSheet(items: [file.url]).presentationDetents([.medium, .large]) }
-        .navigationDestination(item: $pushed) { RouteView(route: $0) }
+        .opensRoute($pushed)
     }
 
     // MARK: Page

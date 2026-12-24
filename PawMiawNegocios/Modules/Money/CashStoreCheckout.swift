@@ -16,8 +16,8 @@ struct StoreCheckoutScreen: View {
     let prefill: StorePrefill
 
     var body: some View {
-        RequireLocation { CashCheckoutPage(prefill: prefill) }
-            .providerPage(L("Store"))
+        // A drawer over the screen that sent the sale, with its own stack (the register opens in it).
+        DrawerPage(title: L("Charge")) { RequireLocation { CashCheckoutPage(prefill: prefill) } }
     }
 }
 
@@ -82,6 +82,8 @@ private struct CashCheckoutPage: View {
                     }
                 }
                 .modifier(CashKeepsRegister(device: device))
+                // A sale under way isn't lost to a swipe: Close leaves it.
+                .interactiveDismissDisabled(cartBar.itemCount > 0)
                 .task { await load() }
                 .navigationDestination(isPresented: $registerShown) {
                     PageScroll(maxWidth: 980) {

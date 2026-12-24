@@ -582,7 +582,8 @@ private struct SvcWaitlist: View {
 // MARK: - Plan or change a session
 
 /// Its time, who leads it, the room, how many places, the price per pet, and whether families book a
-/// place from the app (web `SessionFormSheet`). A clash or the hours are said and saved only on purpose.
+/// place from the app (web `SessionFormSheet`). A clash is said under the time as soon as it is chosen; it
+/// and the hours are saved only on purpose (`ClashQuestion`).
 struct SvcSessionFormSheet: View {
     let session: SvcSessionDetail?
     let people: [SvcMember]
@@ -611,10 +612,15 @@ struct SvcSessionFormSheet: View {
     @State private var price: Int?
     @State private var online = true
     @State private var notes = ""
+    /// The server's refusals for this time, person and room, and what was accepted of them.
     @State private var clash: String?
     @State private var clashOk = false
     @State private var hours: String?
     @State private var hoursOk = false
+    @State private var question: ClashQuestion?
+    /// Who and what is taken on the chosen day, to say a clash before saving.
+    @State private var dayLoad: SchedLoad?
+    @State private var leaderTouched = false
     @State private var working = false
     @State private var ready = false
     @State private var loadedPeople: [SvcMember] = []
@@ -655,7 +661,7 @@ struct SvcSessionFormSheet: View {
         ProviderModal(title: session?.serviceLabel ?? L("New group session"),
                       subtitle: session.map { DateText.dayTime($0.startsAt) } ?? L("A group walk or class at one time, with places that pets of different families take."),
                       systemImage: "users-round", accent: .aqua, isDirty: ready, form: form,
-                      primaryTitle: clash != nil && clashOk ? L("Plan it anyway") : (session == nil ? L("Plan the session") : L("Save changes")),
+                      primaryTitle: session == nil ? L("Plan the session") : L("Save changes"),
                       isWorking: working, cancelTitle: L("Back"), primaryIcon: "calendar-plus", onPrimary: submit) {
             FormFlow {
                 FormBlock(question: .what, title: L("What it is"), required: true) {
@@ -683,9 +689,12 @@ struct SvcSessionFormSheet: View {
                         DateTimeField(label: L("Starts"), date: $start, components: [.hourAndMinute], key: "start", form: form, required: true, icon: "clock-3")
                         MenuField(label: L("Length"), options: lengthOptions, selection: $length, required: true, icon: "hourglass")
                     }
+                    if let hours { FormNotice(tone: .warn, title: hours) }
+                    if let shownClash { ClashNotice(message: shownClash) }
                 }
                 FormBlock(question: .staff, title: L("Who leads it"), required: true) {
-                    MenuField(label: L("Who leads it"), options: leaderOptions, selection: $memberId, key: "member", form: form, required: true, icon: "user-round")
+                    StaffField(label: L("Who leads it"), people: leaders, serviceId: serviceId, category: category,
+                               selection: Binding(get: { memberId }, set: { memberId = $0; leaderTouched = true }), key: "member", form: form, required: true)
                 }
                 FormBlock(question: .where, title: L("Room or place"), systemImage: "door-open") {
                     MenuField(label: L("Room or place"), options: roomOptions, selection: $roomId, icon: "door-open")
@@ -705,23 +714,74 @@ struct SvcSessionFormSheet: View {
                 FormBlock(question: .notes, title: L("Notes")) {
                     PMTextField(L("Notes"), text: $notes, multiline: true, lines: 2...6, icon: "notebook-pen")
                 }
-                if let hours {
-                    VStack(alignment: .leading, spacing: 8) {
-                        FormNotice(tone: .warn, title: hours)
-                        ToggleRow(title: L("Plan it anyway"), isOn: $hoursOk)
-                    }
-                    .id("hours")
-                }
-                if let clash {
-                    VStack(alignment: .leading, spacing: 8) {
-                        FormNotice(tone: .warn, title: L("Double booking"), message: clash)
-                        ToggleRow(title: L("Book it anyway — I know they overlap"), isOn: $clashOk)
-                    }
-                    .id("clash")
-                }
             }
         }
         .task { await setUp() }
+        .task(id: ready ? dayKey : nil) { await loadDay() }
+        .onChange(of: placeKey) { _, _ in resetClash() }
+        .onChange(of: serviceId) { _, _ in suggestLeader() }
+        .clashQuestion($question)
+    }
+
+    // MARK: Clashes
+
+    private var dayKey: String { SchedDay.key(date) }
+    /// What a clash depends on: another time, person or room and it is a new question.
+    private var placeKey: String { [startsAt().map { DateText.iso($0) } ?? "", String(length), memberId, roomId].joined(separator: "|") }
+
+    private func conflicts(_ person: String) -> [SchedConflict] {
+        guard let dayLoad, let begins = startsAt() else { return [] }
+        let own = session.map { mine in (dayLoad.visits ?? []).filter { $0.sessionId == mine.id }.map(\.id) } ?? []
+        return SchedConflicts.find(SchedSlot(id: nil, start: begins, end: begins.addingTimeInterval(Double(length) * 60), memberId: person.nonEmpty, roomId: roomId.nonEmpty, ignoreIds: own), load: dayLoad)
+    }
+
+    private var shownClash: String? {
+        let found = memberId.isEmpty ? [] : conflicts(memberId)
+        return found.isEmpty ? clash : SchedClash.lines(found)
+    }
+
+    private func loadDay() async {
+        guard ready else { return }
+        let day = dayKey
+        let loaded = try? await SchedData.load(day: day, locationId: session?.locationId ?? workspace.locationId)
+        guard !Task.isCancelled else { return }
+        dayLoad = loaded
+        suggestLeader()
+    }
+
+    private func resetClash() {
+        clash = nil
+        clashOk = false
+        hours = nil
+        hoursOk = false
+        form.clear("start")
+    }
+
+    private func askClash() {
+        let taken = clashOk ? nil : shownClash, off = hoursOk ? nil : hours
+        question = ClashQuestion(title: taken != nil ? L("Double booking") : (off ?? L("Double booking")),
+                                 message: taken.map { line in [line, off].compactMap { $0 }.joined(separator: "\n") } ?? L("Planned anyway, it is marked as outside opening hours."),
+                                 anywayTitle: L("Plan it anyway"),
+                                 change: { form.point("start", L("Choose another time, person or room.")) },
+                                 anyway: {
+            if taken != nil { clashOk = true }
+            if off != nil { hoursOk = true }
+            submit()
+        })
+    }
+
+    /// A new session starts with someone who does it: oneself when one does, else the first who is free then.
+    private func suggestLeader() {
+        guard session == nil, !leaderTouched else { return }
+        let able = StaffFit.suggested(leaders, serviceId: serviceId, category: category)
+        let ordered = able.filter { $0.isCurrentMember == true } + able.filter { $0.isCurrentMember != true }
+        let free = ordered.first { person in conflicts(person.id).isEmpty && !isOff(person.id) }
+        memberId = (free ?? ordered.first ?? leaders.first { $0.isCurrentMember == true } ?? leaders.first)?.id ?? ""
+    }
+
+    private func isOff(_ person: String) -> Bool {
+        guard let begins = startsAt(), let found = dayLoad?.people?.first(where: { $0.id == person }) else { return false }
+        return SchedHours.personOff(found, start: begins, end: begins.addingTimeInterval(Double(length) * 60))
     }
 
     /// A walk or a class: the group service of that kind, its name when it wasn't named by hand, an hour long.
@@ -767,10 +827,6 @@ struct SvcSessionFormSheet: View {
         return list.map { minutes -> (value: Int, title: String) in (minutes, LF("%d min", minutes)) }
     }
 
-    private var leaderOptions: [(value: String, title: String)] {
-        leaders.map { member -> (value: String, title: String) in (member.id, member.shownName) }
-    }
-
     private var roomOptions: [(value: String, title: String)] {
         let usable = rooms.filter { ($0.status ?? "active") == "active" || $0.id == roomId }
         return [("", L("No room"))] + usable.map { room -> (value: String, title: String) in (room.id, room.name) }
@@ -784,6 +840,7 @@ struct SvcSessionFormSheet: View {
 
     private func setUp() async {
         guard !ready else { return }
+        await StaffFit.load()
         let calendar = DateText.calendar
         if let session {
             category = session.serviceCategory ?? "walker"
@@ -811,7 +868,7 @@ struct SvcSessionFormSheet: View {
             start = max(nine, nextQuarter)
             date = start
             if people.isEmpty { loadedPeople = svcSessionLeaders(await svcLoadMembers(workspace), workspace: workspace) }
-            memberId = leaders.first { $0.isCurrentMember == true && !workspace.can(.appointmentsAssignAnyone) }?.id ?? leaders.first?.id ?? ""
+            suggestLeader()
         }
         let loaded: [SvcRoom] = (try? await API.get("/provider-rooms", query: ["locationId": session?.locationId ?? workspace.locationId])) ?? []
         rooms = loaded.filter { $0.kind != "ward" && $0.kind != "cage" }
@@ -842,10 +899,9 @@ struct SvcSessionFormSheet: View {
             ("start", startsAt() == nil ? L("Choose a date and time.") : nil),
             ("member", memberId.isEmpty ? L("Choose a person") : nil),
             ("capacity", (places ?? 0) < 1 ? L("Choose how many places it has.") : nil),
-            // A clash or the hours are saved only once confirmed: said, and scrolled to.
-            ("hours", hours != nil && !hoursOk ? L("Confirm below to plan it anyway, or change the time.") : nil),
-            ("clash", clash != nil && !clashOk ? L("Confirm below to plan it anyway, or change the time.") : nil),
         ]) else { return }
+        // A clash or the hours are saved only once accepted.
+        if (shownClash != nil && !clashOk) || (hours != nil && !hoursOk) { askClash(); return }
         guard let begins = startsAt() else { return }
         working = true
         let isPickup = startMode == "pickup" && category == "walker"
@@ -864,8 +920,8 @@ struct SvcSessionFormSheet: View {
             "notes": notes.nonEmpty,
         ]
         if let chosen = serviceId.nonEmpty { body["serviceId"] = chosen }
-        if clash != nil && clashOk { body["allowDoubleBooking"] = true }
-        if hours != nil && hoursOk { body["outsideHours"] = true }
+        if clashOk { body["allowDoubleBooking"] = true }
+        if hoursOk { body["outsideHours"] = true }
         if session == nil, let location = workspace.locationId { body["locationId"] = location }
         Task {
             defer { working = false }
@@ -884,9 +940,11 @@ struct SvcSessionFormSheet: View {
                 case "visit_conflict":
                     clash = svcMessage(error)
                     clashOk = false
+                    askClash()
                 case "outside_hours":
                     hours = svcMessage(error)
                     hoursOk = false
+                    askClash()
                 default:
                     form.apply(svcAPIError(error), known: ["serviceLabel": "label", "startsAt": "start", "capacity": "capacity", "priceAmount": "price", "assignedOrganizationMemberId": "member"])
                 }

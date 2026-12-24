@@ -66,7 +66,7 @@ struct RecordsScreen: View {
         .providerPage(L("Records"), root: initialView == nil)
         .reloadsOnScope { await model.load(workspace) }
         .debounced(query) { model.applySearch($0) }
-        .navigationDestination(item: $pushed) { RouteView(route: $0) }
+        .opensRoute($pushed)
         .sheet(item: $sheet) { target in
             RecordsRecordSheet(record: target.record, members: model.members, access: access)
         }

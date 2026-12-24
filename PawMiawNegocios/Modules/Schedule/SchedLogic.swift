@@ -446,7 +446,7 @@ enum SchedConflicts {
         if visits.isEmpty && conflict.kind == "person" { return LF("%@ takes %@ at once — these pets are more than that", conflict.name ?? L("That person"), String(capacity)) }
         if visits.isEmpty && conflict.kind == "room" { return LF("%@ holds %@ at once — these pets are more than that", conflict.name ?? L("That room"), String(capacity)) }
         var list = visits.prefix(2).map { visit -> String in
-            let time = DateText.time(visit.startsAt)
+            let time = [DateText.time(visit.startsAt), visit.endsAt?.nonEmpty.map { DateText.time($0) }].compactMap { $0 }.joined(separator: " – ")
             return visit.petName.map { "\($0) (\(time))" } ?? time
         }.joined(separator: ", ")
         if visits.count > 2 { list += " " + LF("and %@ more", String(visits.count - 2)) }

@@ -47,34 +47,44 @@ struct SchedStatusPills: View {
 
 // MARK: - Warnings
 
-/// A double booking: who or what is taken, and the switch to book it anyway.
+/// A double booking, said beside the time: who or what is taken. The save asks about it (`SchedClash`).
 struct SchedConflictWarning: View {
     let conflicts: [SchedConflict]
-    @Binding var confirmed: Bool
-
-    private var onlyOut: Bool { conflicts.allSatisfy { $0.kind == "room" && $0.outOfService != nil } }
 
     var body: some View {
-        if !conflicts.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                FormNotice(tone: .danger, title: onlyOut ? L("Room out of service") : L("Double booking"), message: conflicts.map { SchedConflicts.line($0) }.joined(separator: "\n"))
-                ToggleRow(title: onlyOut ? L("Book it anyway — I know it is out of service") : L("Book it anyway — I know they overlap"), isOn: $confirmed)
-            }
-        }
+        if !conflicts.isEmpty { ClashNotice(title: SchedClash.title(conflicts), message: SchedClash.lines(conflicts)) }
     }
 }
 
-/// Outside the hours (a closed date, someone's day off): said, and booked only on purpose.
+/// Outside the hours (a closed date, someone's day off), said beside the time.
 struct SchedHoursWarning: View {
     let problem: SchedHoursProblem
     var personName: String? = nil
-    @Binding var confirmed: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            FormNotice(tone: .warn, title: SchedHours.problemTitle(problem, personName: personName), message: SchedHours.problemBody(problem))
-            ToggleRow(title: L("Book it anyway"), isOn: $confirmed)
-        }
+        FormNotice(tone: .warn, title: SchedHours.problemTitle(problem, personName: personName), message: SchedHours.problemBody(problem))
+    }
+}
+
+/// The question a clash asks when a visit is saved: a double booking, the hours, or both at once.
+enum SchedClash {
+    static func title(_ conflicts: [SchedConflict]) -> String {
+        !conflicts.isEmpty && conflicts.allSatisfy { $0.kind == "room" && $0.outOfService != nil } ? L("Room out of service") : L("Double booking")
+    }
+
+    static func lines(_ conflicts: [SchedConflict]) -> String { conflicts.map { SchedConflicts.line($0) }.joined(separator: "\n") }
+
+    static func question(conflicts: [SchedConflict], hours: SchedHoursProblem? = nil, personName: String? = nil, extra: String? = nil,
+                         changeTitle: String = L("Change the time"), anywayTitle: String = L("Book anyway"),
+                         change: @escaping @MainActor () -> Void, anyway: @escaping @MainActor () -> Void) -> ClashQuestion {
+        let off = hours.map { SchedHours.problemTitle($0, personName: personName) }
+        // Alone, the hours are the title; with a double booking they are one more line of it.
+        let title = !conflicts.isEmpty ? title(conflicts) : (off ?? L("Double booking"))
+        let hoursLine = conflicts.isEmpty ? hours.map { SchedHours.problemBody($0) } : off
+        // The server can refuse without saying by whom.
+        let taken = conflicts.isEmpty && hours == nil && extra == nil ? L("There is another visit at that time.") : lines(conflicts).nonEmpty
+        return ClashQuestion(title: title, message: [taken, extra, hoursLine].compactMap { $0 }.joined(separator: "\n"),
+                             changeTitle: changeTitle, anywayTitle: anywayTitle, change: change, anyway: anyway)
     }
 }
 

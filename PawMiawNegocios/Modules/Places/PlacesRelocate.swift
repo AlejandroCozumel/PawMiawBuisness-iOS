@@ -228,13 +228,11 @@ private struct PlacesMoveSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var target: String?
     @State private var refusals: [PlacesMoveRefusal] = []
-    @State private var confirmed = false
     @State private var running = false
 
     private var destination: ProviderLocation? { targets.first { $0.id == target } }
     private var pending: [PlacesRelocationVisit] { refusals.isEmpty ? visits : refusals.map(\.visit) }
     private var overridable: Bool { !refusals.isEmpty && refusals.allSatisfy { $0.conflicts != nil || $0.hours != nil } }
-    private var needsConfirm: Bool { refusals.contains { !($0.conflicts ?? []).isEmpty } }
 
     private var title: String {
         pending.count == 1 ? LF("Move %@ to…", pending.first?.pet ?? "") : LF("Move %d visits to…", pending.count)
@@ -298,7 +296,7 @@ private struct PlacesMoveSheet: View {
                         Text(message).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.destructive)
                     }
                     if let conflicts = refusal.conflicts, !conflicts.isEmpty {
-                        PlacesConflictWarning(conflicts: conflicts, zone: destination?.timezone, confirmed: $confirmed)
+                        PlacesConflictWarning(conflicts: conflicts, zone: destination?.timezone)
                     }
                 }
                 .padding(12)
@@ -317,10 +315,6 @@ private struct PlacesMoveSheet: View {
             return
         }
         let anyway = !refusals.isEmpty
-        if anyway && needsConfirm && !confirmed {
-            Toast.error(L("Double booking — read the warning and confirm to book anyway."))
-            return
-        }
         running = true
         Task {
             defer { running = false }
@@ -359,7 +353,6 @@ private struct PlacesMoveSheet: View {
                 return
             }
             refusals = failed
-            confirmed = false
         }
     }
 }

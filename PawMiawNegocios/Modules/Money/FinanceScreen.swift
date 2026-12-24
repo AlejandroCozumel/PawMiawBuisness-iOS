@@ -36,6 +36,7 @@ struct FinanceScreen: View {
     @State private var weekOpen = false
     @State private var shownWeek: String?
     @State private var openClient: CashFinAccountTarget?
+    @State private var collecting: String?
 
     private var level: MoneyLevel { workspace.moneyLevel }
     private var tabs: [CashFinanceTab] { level >= .finances ? [.overview, .collections, .payments, .cortes, .reports] : level >= .frontDesk ? [.collections, .cortes] : [] }
@@ -52,7 +53,8 @@ struct FinanceScreen: View {
             }
         }
         .providerPage(L("Finance"), root: true)
-        .navigationDestination(item: $openClient) { target in CashAccountScreen(clientId: target.id, collect: target.collect) }
+        .navigationDestination(item: $openClient) { target in CashAccountScreen(clientId: target.id) }
+        .collectsFrom($collecting)
     }
 
     private var page: some View {
@@ -218,7 +220,7 @@ struct FinanceScreen: View {
                 LoadingState()
             }
         case .collections:
-            CashFinanceCollections(filter: $owing) { id, collect in openClient = CashFinAccountTarget(id: id, collect: collect) }
+            CashFinanceCollections(filter: $owing) { id, collect in if collect { collecting = id } else { openClient = CashFinAccountTarget(id: id) } }
         case .payments:
             if let resolved = dashboard?.period {
                 CashFinancePayments(from: resolved.from, to: resolved.to, source: source, zone: dashboard?.timeZone.flatMap(TimeZone.init(identifier:)), kind: $paymentKind, method: $paymentMethod, onClient: { openClient = CashFinAccountTarget(id: $0) })
@@ -251,10 +253,9 @@ struct FinanceScreen: View {
     }
 }
 
-/// The account a figure or a row opens; `collect` goes straight to "Collect" (a row's button).
+/// The account a figure or a row opens.
 struct CashFinAccountTarget: Hashable, Identifiable {
     let id: String
-    var collect: Bool = false
 }
 
 // MARK: - Small pieces (web finance-bits.tsx)

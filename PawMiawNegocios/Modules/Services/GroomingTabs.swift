@@ -301,7 +301,8 @@ private struct SvcGroomPetSheet: View {
     /// The Agenda's booking with this pet, on its last service.
     private func book() {
         dismiss()
-        push(SvcBook.groom(clientId: row.client.id, petId: row.pet.id, lastService: row.lastServiceLabel))
+        // The booking is a drawer too: it opens once this one has gone.
+        Task { try? await Task.sleep(for: .milliseconds(450)); push(SvcBook.groom(clientId: row.client.id, petId: row.pet.id, lastService: row.lastServiceLabel)) }
     }
 
     private func loadHistory() async {

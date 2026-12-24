@@ -840,14 +840,13 @@ struct PlacesIconBadge: View {
     }
 }
 
-/// The double-booking warning with its "book anyway" confirmation (web room-picker
+/// The double-booking warning (web room-picker
 /// `ConflictWarning`): a box of the destructive colour at 8% with a 2 pt border,
-/// a red 40 disc with the triangle, the Fredoka title, one line per conflict,
-/// and the confirmation on a white row.
+/// a red 40 disc with the triangle, the Fredoka title and one line per conflict.
+/// The sheet's own "Move anyway" is the confirmation.
 struct PlacesConflictWarning: View {
     let conflicts: [PlacesConflict]
     let zone: String?
-    @Binding var confirmed: Bool
 
     private var onlyHome: Bool { conflicts.allSatisfy { $0.kind == "travel" || $0.kind == "service_area" } }
     private var onlyOut: Bool { conflicts.allSatisfy { $0.kind == "room" && $0.outOfService != nil } }
@@ -864,7 +863,6 @@ struct PlacesConflictWarning: View {
                     }
                 }
             }
-            ToggleRow(title: onlyHome ? L("Book it anyway — I know") : onlyOut ? L("Book it anyway — I know it is out of service") : L("Book it anyway — I know they overlap"), isOn: $confirmed)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)

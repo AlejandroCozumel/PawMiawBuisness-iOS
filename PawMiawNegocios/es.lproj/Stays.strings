@@ -320,7 +320,7 @@
 "At their home" = "En su casa";
 "Who goes" = "Quién va";
 "The family accepts it in the app" = "La familia lo acepta en la app";
-"Double booking" = "Empalme";
+"Double booking" = "Doble reserva";
 "The sitter already has visits then, or can’t get there in time." = "Quien cuida ya tiene visitas a esa hora o no alcanza a llegar.";
 "Book it anyway — I know" = "Reservar de todos modos: lo sé";
 "The sitter is busy then. Check the warning and book it anyway if you meant to." = "Quien cuida está ocupado a esa hora. Revisa el aviso y reserva de todos modos si así lo querías.";
@@ -1171,3 +1171,12 @@
 "Days and times." = "Días y horas.";
 "Nights, or just the day." = "Noches, o solo el día.";
 "Only rooms that fit can be chosen." = "Solo se pueden elegir las habitaciones que le quedan.";
+
+"Change the time" = "Cambiar la hora";
+"Choose someone else" = "Elegir a otra persona";
+"Choose someone else." = "Elige a otra persona.";
+"Change the dates or times" = "Cambiar fechas u horas";
+"Change the dates or the sitter" = "Cambiar fechas o cuidador";
+"Change the sitter or the times" = "Cambiar cuidador u horas";
+"Choose another sitter, or change the times below." = "Elige a otro cuidador o cambia las horas abajo.";
+"Choose another day, time or sitter." = "Elige otro día, hora o cuidador.";
