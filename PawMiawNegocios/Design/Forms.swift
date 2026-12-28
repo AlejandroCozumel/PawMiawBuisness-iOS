@@ -76,12 +76,16 @@ final class FormState: ObservableObject, Observable {
             return false
         }
         var placed: [String: String] = [:]
+        var firstKey: String?
         for (path, sentence) in api.fields.sorted(by: { $0.key < $1.key }) {
             let key = known[path] ?? known.first(where: { path.hasPrefix($0.key + ".") })?.value
-            if let key, placed[key] == nil { placed[key] = sentence }
+            if let key, placed[key] == nil {
+                placed[key] = sentence
+                if firstKey == nil { firstKey = key }
+            }
         }
         Toast.error(api.message)
-        guard let first = placed.keys.first else { return false }
+        guard let first = firstKey else { return false }
         errors = placed
         scrollTarget = first
         return true
@@ -251,7 +255,7 @@ struct FormField<Control: View>: View {
             }
             tile.overlay { menu }
             if let error {
-                Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral)
+                Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coralText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let hint = hint?.nonEmpty {
@@ -474,9 +478,9 @@ struct MoneyField: View {
         FormField(label: label, key: key, hint: hint, form: form, optional: optional, caps: caps, required: required, problem: unreadable ? Money.unreadableMessage : nil,
                   icon: icon, suffix: currency ?? Workspace.shared.currency) {
             HStack(spacing: 6) {
-                Text("$").foregroundStyle(Theme.inkSoft)
+                Text(Money.symbol(for: currency)).foregroundStyle(Theme.inkSoft)
                 TextField("0.00", text: $text).keyboardType(.decimalPad).focused($typing).accessibilityLabel(label)
-                if typing && sizeClass == .regular {
+                if typing {
                     PMButton(L("Done"), variant: .outline, size: .small) { typing = false }
                 }
             }

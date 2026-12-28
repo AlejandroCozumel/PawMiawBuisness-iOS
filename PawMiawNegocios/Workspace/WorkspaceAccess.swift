@@ -275,7 +275,11 @@ struct WorkspaceReadOnlyStrip: View {
                     PMButton(pays ? L("Update card and pay") : L("Choose a plan"), variant: .primary, size: .compact, isWorking: paying) {
                         if pays {
                             paying = true
-                            Task { await WorkspaceAccess.updateCard(openURL); paying = false }
+                            Task {
+                                let opened = await WorkspaceAccess.updateCard(openURL)
+                                paying = false
+                                if !opened { choosingPlan = true }
+                            }
                         } else {
                             choosingPlan = true
                         }

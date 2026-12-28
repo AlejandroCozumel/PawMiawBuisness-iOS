@@ -48,7 +48,7 @@ struct StayDetailScreen: View {
                 stay = summary
                 units = (try? await API.get("/provider-stays/units", query: ["locationId": workspace.locationId])) ?? units
             }
-            if let invoiceId = stay?.invoiceId, workspace.can(.billingCreateInvoice) {
+            if let invoiceId = stay?.invoiceId, workspace.moneyLevel >= .charging {
                 let bill: StaysInvoiceTotal? = try? await API.get("/provider-invoices/\(invoiceId)")
                 billTotal = bill?.totalAmount
             } else {
@@ -63,7 +63,7 @@ struct StayDetailScreen: View {
 }
 
 private enum StaysDetailSheet: Identifiable {
-    case checkIn, checkOut, dates, report, plan, room, close(String)
+    case checkIn, checkOut, dates, report, plan, room, deposit, close(String)
     var id: String {
         switch self {
         case .checkIn: "in"
@@ -72,6 +72,7 @@ private enum StaysDetailSheet: Identifiable {
         case .report: "report"
         case .plan: "plan"
         case .room: "room"
+        case .deposit: "deposit"
         case .close(let kind): "close-\(kind)"
         }
     }
@@ -106,6 +107,7 @@ private struct StaysStayDetailView: View {
     private var daysOver: Bool { stay.status != "checked_in" && (stay.checkOutDay < today || (stay.isDaycare && stay.checkInDay < today)) }
     private var hasActions: Bool {
         (stay.isOpen && canManage) || (stay.status == "checked_in" && canCare) || (started && canCare)
+            || (stay.isOpen && stay.providerClientId != nil && workspace.can(.billingRecordPayment))
             || (stay.invoiceId != nil && workspace.moneyLevel >= .charging)
     }
 
@@ -138,6 +140,17 @@ private struct StaysStayDetailView: View {
             case .report: StaysReportCardSheet(stayId: stay.id, pets: stay.petList, familyOnApp: stay.familyOnApp) { Task { await reload() } }
             case .plan: StaysCarePlanSheet(stay: stay) { Task { await reload() } }
             case .room: StaysRoomPickSheet(stay: stay, units: units)
+            case .deposit:
+                if let clientId = stay.providerClientId {
+                    DepositSheet(
+                        clientId: clientId,
+                        clientName: stay.clientName ?? "",
+                        stayId: stay.id,
+                        currency: stay.stayCurrency,
+                        label: LF("Stay deposit · %@", stay.petNames),
+                        onTaken: { await reload() }
+                    )
+                }
             case .close(let kind):
                 ConfirmSheet(title: kind == "no_show" ? L("Mark as no-show?") : L("Cancel this stay?"),
                              message: L("The room is freed for these nights. This cannot be undone."),
@@ -239,6 +252,9 @@ private struct StaysStayDetailView: View {
         }
         if (stay.status == "requested" || stay.status == "confirmed") && canManage {
             PMButton(L("Cancel stay"), systemImage: "circle-x", variant: .outline) { sheet = .close("cancelled") }
+        }
+        if stay.isOpen && stay.providerClientId != nil && workspace.can(.billingRecordPayment) {
+            PMButton(L("Take a deposit"), systemImage: "hand-coins", variant: .outline) { sheet = .deposit }
         }
         if let invoiceId = stay.invoiceId, workspace.moneyLevel >= .charging {
             PMButton(L("Open the bill"), systemImage: "receipt", variant: .outline) { pushed = .invoice(invoiceId) }
@@ -391,7 +407,15 @@ private struct StaysRoomPickSheet: View {
     @State private var started = false
 
     private var choices: [StaysUnit] {
-        units.filter { StaysDay.roomTakes(unitKind: $0.unitKind, stayKind: stay.kind) || $0.id == stay.unitId }
+        let petSpecies = stay.petList.compactMap { $0.petSpecies?.lowercased().nonEmpty }
+        let petCount = max(1, stay.petList.count)
+        return units.filter { unit in
+            if unit.id == stay.unitId { return true }
+            guard StaysDay.roomTakes(unitKind: unit.unitKind, stayKind: stay.kind) else { return false }
+            guard unit.seats >= petCount else { return false }
+            if unit.species != "any", petSpecies.contains(where: { $0 != unit.species }) { return false }
+            return true
+        }
     }
 
     var body: some View {

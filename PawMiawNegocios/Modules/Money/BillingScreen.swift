@@ -478,7 +478,7 @@ struct BillingScreen: View {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("Your workspaces")).font(.brandHeading(20, relativeTo: .title3)).foregroundStyle(Theme.inkStrong)
-                    Text(L("Each one has its own plan. Switching changes which one opens on this browser.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                    Text(L("Each one has its own plan. Switching changes which one opens on this device.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
                 }
                 Spacer(minLength: 8)
                 Text("\(workspace.workspaces.count)").font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.onBlue)

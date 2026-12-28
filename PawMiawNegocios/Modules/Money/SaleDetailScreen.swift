@@ -258,6 +258,7 @@ struct CashReturnSheet: View {
     @State private var reason = ""
     @State private var working = false
 
+    private var paidMethods: [String] { Array(Set(sale.payments.filter { $0.kind == "payment" && $0.voidedAt == nil }.map(\.method))) }
     private var paidBy: String { sale.payments.first { $0.kind == "payment" && $0.voidedAt == nil }?.method ?? "cash" }
     /// Credit on account only for a client ("Público en general" has no account).
     private var methods: [String] { sale.walkIn ? CashText.methods : CashText.methods + ["credit"] }
@@ -300,7 +301,7 @@ struct CashReturnSheet: View {
                             CashMethodPill(title: CashText.method(option), isOn: method == option) { method = option; form.clear("method") }
                         }
                     }
-                    if method != paidBy {
+                    if !paidMethods.contains(method) {
                         FormNotice(tone: .warn, message: LF("It was paid by %@: giving it back another way goes on the day’s exceptions.", CashText.method(paidBy).lowercased()))
                     }
                     if let error = form.error("method") { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
@@ -320,7 +321,7 @@ struct CashReturnSheet: View {
         }
         .modifier(CashKeepsRegister(device: device))
         .onAppear {
-            restock = Dictionary(uniqueKeysWithValues: sale.lines.map { ($0.id, $0.itemType == "product") })
+            restock = Dictionary(uniqueKeysWithValues: sale.lines.map { ($0.id, $0.itemType == "product" && $0.prescriptionFolio == nil) })
             method = paidBy
         }
     }
@@ -350,6 +351,11 @@ struct CashReturnSheet: View {
     }
 
     private func submit() {
+        guard !working else { return }
+        if refund > 0 && device.stale {
+            Toast.error(L("Close yesterday’s register first."))
+            return
+        }
         guard form.check([
             ("lines", chosen.isEmpty ? L("Choose what is coming back.") : nil),
             ("method", method == "cash" && refund > 0 && device.sessionId == nil ? L("Open the register to give cash back") : nil),
@@ -360,11 +366,11 @@ struct CashReturnSheet: View {
             defer { working = false }
             do {
                 let body: [String: Any?] = [
-                    "lines": chosen.map { ["lineItemId": $0.0, "quantity": $0.1, "restock": restock[$0.0] ?? true] as [String: Any] },
+                    "lines": chosen.map { ["lineItemId": $0.0, "quantity": $0.1, "restock": restock[$0.0] ?? false] as [String: Any] },
                     "refundMethod": method,
                     "reference": reference.nonEmpty,
                     "reason": reason.nonEmpty,
-                    "registerSessionId": device.sessionId,
+                    "registerSessionId": device.stale ? nil : device.sessionId,
                 ]
                 let _: EmptyResponse = try await API.post("/provider-store/sales/\(sale.id)/returns", body: body)
                 Toast.show(refund <= 0 ? L("Return done. It came off the balance.")

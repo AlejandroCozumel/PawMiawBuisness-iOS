@@ -1929,5 +1929,11 @@
 
 "Document totals include deposits. See Finance for collections." = "Los totales de documentos incluyen anticipos. Consulta los cobros en Finanzas.";
 
+"Choose client or collect bills" = "Elegir cliente o cobrar cuentas";
+"Each one has its own plan. Switching changes which one opens on this device." = "Cada uno tiene su propio plan. Al cambiar se abre ese negocio en este dispositivo.";
+"See deposits" = "Ver anticipos";
+"That is more than the %@ available." = "Eso supera los %@ disponibles.";
+"WhatsApp prepared with the message. Send it from there." = "WhatsApp preparado con el mensaje. Envíalo desde ahí.";
+
 "They owe nothing now." = "Ya no debe nada.";
 "This account could not be loaded." = "No se pudo cargar esta cuenta.";

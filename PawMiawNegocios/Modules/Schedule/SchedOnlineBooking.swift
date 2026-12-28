@@ -431,7 +431,9 @@ struct SchedFreeTimePicker: View {
         let person = memberId.flatMap { id in load.people?.first { $0.id == id } }
         let theirDay = person?.day(day)
         let ranges = theirDay.map { $0.timeOff != nil ? [] : SchedHours.minutes($0.ranges ?? []) } ?? open
-        let nowMinute = day == today ? SchedDay.minuteOfDay(Date()) : -1
+        let zone = SchedData.zone(of: target.locationId ?? Workspace.shared.locationId)
+        let locationToday = DateText.dayKey(Date(), zone: zone)
+        let nowMinute = day == locationToday ? SchedDay.minuteOfDay(Date(), zone: zone) : -1
         let length = max(15, target.lengthMinutes)
         let ignore = target.pets.map(\.appointmentId)
         var list: [(minute: Int, start: String)] = []
@@ -441,7 +443,7 @@ struct SchedFreeTimePicker: View {
                 defer { minute += 15 }
                 if minute <= nowMinute { continue }
                 if !SchedHours.fits(minute, minute + length, open) { continue }
-                let start = SchedDay.at(day, minute: minute)
+                let start = SchedDay.at(day, minute: minute, zone: zone)
                 let slot = SchedSlot(id: target.appointmentId, start: start, end: start.addingTimeInterval(TimeInterval(length * 60)), memberId: memberId, roomId: target.roomId, pets: ignore.count, ignoreIds: ignore)
                 if SchedConflicts.find(slot, load: load).isEmpty { list.append((minute, DateText.iso(start))) }
             }

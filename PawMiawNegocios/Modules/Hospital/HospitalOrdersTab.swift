@@ -432,6 +432,9 @@ private struct HospOrderHistorySheet: View {
         guard let value, !value.isNull else { return "—" }
         if let list = value.array { return list.map { $0.string.map { HospFmt.timeOfDay($0) } ?? "" }.joined(separator: ", ") }
         if let flag = value.bool { return flag ? L("Yes") : L("No") }
+        if case .number(let num) = value {
+            return num.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(num))" : num.formatted(.number.precision(.fractionLength(0...3)).locale(.app))
+        }
         if let text = value.string {
             if text.count > 10, text.dropFirst(10).hasPrefix("T"), DateText.parse(text) != nil { return HospFmt.dateTime(text, detail.zone) }
             return text.isEmpty ? "—" : text

@@ -30,6 +30,16 @@ struct HomeNeedsYou: View {
         !blocks.isEmpty
     }
 
+    /// Whether any urgent red alert (missed hospital doses, late home visits, overdue checkouts, urgent grooms/stays) needs immediate attention.
+    var hasUrgent: Bool {
+        if !lateHome.isEmpty || !grooms.isEmpty { return true }
+        if (today.hospital?.missed ?? 0) > 0 || (today.hospital?.late ?? 0) > 0 { return true }
+        if (today.registers ?? []).contains(where: { $0.stale == true }) { return true }
+        if (needs?.charging?.earlierDays?.count ?? 0) > 0 { return true }
+        if (needs?.stays?.lateDepartures ?? 0) > 0 || (needs?.stays?.lateArrivals ?? 0) > 0 { return true }
+        return false
+    }
+
     private struct Block: Identifiable {
         let id: String
         let view: AnyView
@@ -176,7 +186,7 @@ struct HomeNeedsYou: View {
 
         // The job itself, on Records › To complete — not the notices about it.
         if let documentation = needs?.followUps?.documentation, documentation > 0 {
-            addLink("docs", "clipboard-pen", LF("%d finished visits still missing their note or report", documentation), hint: nil, attention: false, route: .section(.records))
+            addLink("docs", "clipboard-pen", LF("%d finished visits still missing their note or report", documentation), hint: nil, attention: false, route: .recordsToComplete)
         }
 
         // "Te deben": what clients owe, every bill out of draft with a balance.
@@ -335,7 +345,7 @@ private struct HomeOpenShiftCard: View {
                         actions.closeShift(shift.sessionId)
                     }
                 }
-                RouteLink(ProviderRoute.section(.store)) { PMButtonContent(title: L("Open the register"), trailingIcon: "arrow-right", variant: .outline, size: .compact) }
+                RouteLink(ProviderRoute.storeRegister(locationId: Workspace.shared.locationId)) { PMButtonContent(title: L("Open the register"), trailingIcon: "arrow-right", variant: .outline, size: .compact) }
                     .buttonStyle(.pm(.outline, size: .compact))
             }
         }
@@ -418,7 +428,7 @@ struct HomeChargingBlock: View {
                 .onTapGesture { if let route { open(route) } }
             }
             if desk {
-                HomeNeedsFooterLink(title: L("See everything") + (more > 0 ? " · " + LF("%d more", more) : ""), route: .section(.invoices))
+                HomeNeedsFooterLink(title: L("See everything") + (more > 0 ? " · " + LF("%d more", more) : ""), route: .invoicesToCharge(locationId: Workspace.shared.locationId))
             }
         }
     }

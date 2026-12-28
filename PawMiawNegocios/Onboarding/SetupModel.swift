@@ -443,8 +443,12 @@ final class OnboardSetupModel: ObservableObject {
         }
     }
 
-    var offersBoarding: Bool { state?.offeredServices.contains { $0.category == "boarding" } ?? false }
-    var offersDaycare: Bool { state?.offeredServices.contains { $0.category == "daycare" } ?? false }
+    var offersBoarding: Bool {
+        (state?.business?.enabledCategories?.contains("boarding") ?? false) || (state?.offeredServices.contains { $0.category == "boarding" } ?? false)
+    }
+    var offersDaycare: Bool {
+        (state?.business?.enabledCategories?.contains("daycare") ?? false) || (state?.offeredServices.contains { $0.category == "daycare" } ?? false)
+    }
     var hasVisits: Bool { state?.offeredServices.contains { $0.category != "boarding" && $0.category != "daycare" } ?? false }
 
     var activeRooms: [OnboardRoom] { rooms.filter { ($0.status ?? "active") == "active" } }

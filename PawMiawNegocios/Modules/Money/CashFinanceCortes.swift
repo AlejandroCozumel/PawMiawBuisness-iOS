@@ -356,7 +356,7 @@ struct CashFinanceCortes: View {
         let totals = data.shiftTotals
         return SectionCard(title: L("Register shifts"), icon: "wallet", accent: Theme.blue) {
             if cashCanRunShift(workspace) {
-                RouteLink(ProviderRoute.section(.store)) { CashFinCardLinkLabel(title: L("Open the register")) }.buttonStyle(.plain)
+                RouteLink(ProviderRoute.storeRegister(locationId: workspace.locationId)) { CashFinCardLinkLabel(title: L("Open the register")) }.buttonStyle(.plain)
             }
         } content: {
             if totals.shifts > 0 {

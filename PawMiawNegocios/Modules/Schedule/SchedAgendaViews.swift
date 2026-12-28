@@ -307,26 +307,42 @@ struct SchedAgendaGrid: View {
         let widths = self.widths
         let shut = narrow
         ScrollViewReader { proxy in
-            ScrollView([.horizontal, .vertical], showsIndicators: true) {
-                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                    Section {
-                        HStack(alignment: .top, spacing: 0) {
+            ScrollView(.vertical, showsIndicators: true) {
+                HStack(alignment: .top, spacing: 0) {
+                    // Sticky time gutter stays pinned on the left while staff/day columns scroll horizontally.
+                    LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                        Section {
                             gutter
-                            let firstToday = columns.firstIndex(where: \.isToday)
-                            ForEach(Array(columns.enumerated()), id: \.element.id) { index, col in
-                                columnBody(col, width: widths[index], showNowDot: index == firstToday)
+                        } header: {
+                            Color.clear
+                                .frame(width: SchedGrid.gutter, height: Self.headHeight)
+                                .background(Theme.surface)
+                                .overlay(alignment: .bottom) { RowDivider() }
+                                .overlay(alignment: .trailing) { Rectangle().fill(Theme.borderSoft).frame(width: 1) }
+                        }
+                    }
+                    .frame(width: SchedGrid.gutter)
+
+                    ScrollView(.horizontal, showsIndicators: true) {
+                        LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                            Section {
+                                HStack(alignment: .top, spacing: 0) {
+                                    let firstToday = columns.firstIndex(where: \.isToday)
+                                    ForEach(Array(columns.enumerated()), id: \.element.id) { index, col in
+                                        columnBody(col, width: widths[index], showNowDot: index == firstToday)
+                                    }
+                                }
+                            } header: {
+                                HStack(spacing: 0) {
+                                    ForEach(Array(columns.enumerated()), id: \.element.id) { index, col in
+                                        SchedColumnHead(column: col, compact: compact, narrow: shut.contains(col.id))
+                                            .frame(width: widths[index], height: Self.headHeight)
+                                    }
+                                }
+                                .background(Theme.surface)
+                                .overlay(alignment: .bottom) { RowDivider() }
                             }
                         }
-                    } header: {
-                        HStack(spacing: 0) {
-                            Color.clear.frame(width: SchedGrid.gutter, height: Self.headHeight)
-                            ForEach(Array(columns.enumerated()), id: \.element.id) { index, col in
-                                SchedColumnHead(column: col, compact: compact, narrow: shut.contains(col.id))
-                                    .frame(width: widths[index], height: Self.headHeight)
-                            }
-                        }
-                        .background(Theme.surface)
-                        .overlay(alignment: .bottom) { RowDivider() }
                     }
                 }
             }

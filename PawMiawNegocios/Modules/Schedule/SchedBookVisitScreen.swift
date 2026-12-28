@@ -35,7 +35,9 @@ struct BookVisitScreen: View {
             petId: prefill.petId,
             serviceId: prefill.serviceId,
             notes: prefill.notes,
-            followUpId: prefill.followUpId
+            followUpId: prefill.followUpId,
+            onTheWayId: prefill.onTheWayId,
+            emergency: prefill.emergency
         ))
     }
 

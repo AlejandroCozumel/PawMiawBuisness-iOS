@@ -827,11 +827,11 @@ struct ClientsChartBrief: View {
 
     private func poll() async {
         while !Task.isCancelled {
-            await load()
+            await load(ensures: !reading)
             let seconds: Double = {
-                if status == "disabled" { return 0 }
+                if status == "disabled" || status == "current" { return 0 }
                 if status == "off" { return 300 }
-                if !queuedOrRunning { return 30 }
+                if !queuedOrRunning { return 0 }
                 if planRequired { return 300 }
                 if paused { return 60 }
                 if held || brief?.delayed == true { return 30 }

@@ -410,7 +410,7 @@ struct SvcHomeVisitSettingsTab: View {
             ToggleRow(title: L("Save the location at arrival and finish"), subtitle: L("Where the phone is at those two presses. Never in between."), isOn: locationBinding("locationStamps", saved.locationStamps ?? false))
                 .disabled(!canManage || working)
             numberRow("far", before: L("“Far from the address” beyond"), after: L("meters"), text: $far, range: 100...5000)
-            ToggleRow(title: L("Record the route of walks"), subtitle: L("The family sees it drawn as a line in the walk’s report. It may have gaps: the browser stops recording when the phone locks."), isOn: locationBinding("walkRoutes", saved.walkRoutes ?? false))
+            ToggleRow(title: L("Record the route of walks"), subtitle: L("The family sees it drawn as a line in the walk’s report. It may have gaps: the app stops recording when the phone locks."), isOn: locationBinding("walkRoutes", saved.walkRoutes ?? false))
                 .disabled(!canManage || working)
             numberRow("retention", before: L("Delete locations after"), after: L("days"), text: $retention, range: 30...365)
             VStack(alignment: .leading, spacing: 8) {

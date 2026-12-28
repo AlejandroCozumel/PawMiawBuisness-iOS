@@ -155,10 +155,16 @@ struct HospDischargeSheet: View {
                 }
             }
             // Only whoever sees the bill (money level 1) chooses where it goes; a $0 line keeps it a draft.
-            if let bill = detail.bill, bill.lines?.isEmpty != false, bill.dailyFee == nil {
+            let addingBilledMeds = rows.contains { $0.item != nil && $0.addToBill }
+            if let bill = detail.bill, bill.lines?.isEmpty != false, bill.dailyFee == nil, !addingBilledMeds {
                 Text(L("No current charges. Any remaining deposit becomes client credit after discharge.")).font(Theme.text(14))
-            } else if detail.bill != nil {
+            } else if let bill = detail.bill {
                 FormBlock(question: .price, title: L("The bill")) {
+                    FormFacts([
+                        FormFact(L("Total"), value: Money.format(bill.totalAmount, currency: detail.money), icon: "receipt-text"),
+                        FormFact(L("Deposit"), value: Money.format(bill.depositsPaid, currency: detail.money), icon: "piggy-bank", hue: .mint),
+                        FormFact(L("Balance"), value: Money.format(bill.balanceDueAmount, currency: detail.money), icon: "coins", hue: .peach),
+                    ], minimum: 120)
                     ToggleRow(
                         title: L("Keep it a draft to adjust"),
                         subtitle: unpriced ? L("Something has no price yet: it stays a draft until it has one.")
@@ -214,7 +220,7 @@ struct HospDischargeSheet: View {
                     "followUpNote": followUp != nil ? followUpNote.nonEmpty : nil,
                     "takeHome": takeHome,
                     "prescribe": prescribe && !takeHome.isEmpty,
-                    "keepDraft": keepDraft,
+                    "keepDraft": keepDraft || unpriced,
                 ])
                 Toast.show(onApp ? LF("%@ is discharged. The family has been told.", detail.petName) : LF("%@ is discharged.", detail.petName))
                 done = HospDischargeDone(prescription: answer.discharge?.prescription, records: answer.discharge?.records ?? 0,
@@ -383,7 +389,7 @@ struct HospDeathSheet: View {
                         if !signed {
                             FlowLayout(spacing: 8) {
                                 PMButton(L("Sign here"), systemImage: "pen-line", size: .compact, isWorking: asking) {
-                                    if consent?.status == "pending", let id = detail.deathConsentId { signing = id } else { Task { await ask(false) } }
+                                    if consent?.status == "pending", let id = consent?.id ?? detail.deathConsentId ?? model.detail?.deathConsentId { signing = id } else { Task { await ask(false) } }
                                 }
                                 if onApp {
                                     PMButton(consent?.status == "pending" ? L("Send again") : L("Send to the family"), systemImage: "send", variant: .outline, size: .compact, isWorking: asking) {
@@ -404,7 +410,7 @@ struct HospDeathSheet: View {
         }
         .task(id: euthanasia) { await loadConsent() }
         .sheet(item: Binding(get: { signing.map { HospSigning($0) } }, set: { signing = $0?.id })) { item in
-            ConsentSignSheet(consentId: item.id, successMessage: L("Signed. It is kept with the hospitalization.")) { Task { await loadConsent(); await model.load() } }
+            ConsentSignSheet(consentId: item.id, businessName: Workspace.shared.current?.name, successMessage: L("Signed. It is kept with the hospitalization.")) { Task { await loadConsent(); await model.load() } }
         }
         .sheet(isPresented: $overriding) {
             ConfirmSheet(

@@ -464,6 +464,7 @@ private struct HospGatePanel: View {
     @State private var asking = false
     @State private var overriding = false
     @State private var roomFull: String?
+    @State private var pendingExtra: [String: Any?] = [:]
     @State private var cancelling = false
 
     var body: some View {
@@ -549,12 +550,25 @@ private struct HospGatePanel: View {
                 reasonRequired: true,
                 cancelTitle: L("Not now")
             ) { reason in
-                try await admitOrThrow(["overrideConsent": !consentOK, "overrideDeposit": !depositOK, "overrideReason": reason ?? ""])
+                let payload: [String: Any?] = ["overrideConsent": !consentOK, "overrideDeposit": !depositOK, "overrideReason": reason ?? ""]
+                pendingExtra = payload
+                do {
+                    try await admitOrThrow(payload)
+                } catch {
+                    if (error as? APIError)?.code == "room_full" {
+                        overriding = false
+                        roomFull = hospError(error)
+                        return
+                    }
+                    throw error
+                }
             }
         }
-        .sheet(isPresented: Binding(get: { roomFull != nil }, set: { if !$0 { roomFull = nil } })) {
+        .sheet(isPresented: Binding(get: { roomFull != nil }, set: { if !$0 { roomFull = nil; pendingExtra = [:] } })) {
             ConfirmSheet(title: L("Place the patient anyway?"), message: roomFull, confirmTitle: L("Place anyway"), destructive: true) { _ in
-                try await admitOrThrow(["allowOverCapacity": true])
+                var merged = pendingExtra
+                merged["allowOverCapacity"] = true
+                try await admitOrThrow(merged)
             }
         }
         .sheet(isPresented: $cancelling) {
@@ -639,7 +653,7 @@ private struct HospGatePanel: View {
             overriding = false
             roomFull = nil
         } catch {
-            if (error as? APIError)?.code == "room_full", roomFull == nil, !overriding { throw error }
+            if (error as? APIError)?.code == "room_full", roomFull == nil { throw error }
             throw hospRefusal(error, fallback: "Could not admit the patient.")
         }
     }

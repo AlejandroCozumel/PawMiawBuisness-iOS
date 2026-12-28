@@ -38,12 +38,17 @@ final class Badges: ObservableObject {
         var next: [ProviderSection: Int] = [:]
 
         let asksOlfato = w.can(.olfatoChat)
-        let asksStays = w.offers(.boarding, .daycare) && w.can(.staysView)
+        let asksStays = w.offers(.boarding, .daycare, .sitter) && w.can(.staysView)
         let asksHospital = w.offers(.vet, .emergency) && w.can(.hospitalView)
         let asksGrooming = w.offers(.groomer) && w.can(.appointmentsView)
         let asksHome = w.offersHomeVisits && w.canAny(.appointmentsView, .staysView)
         let asksCharging = w.moneyLevel >= .frontDesk
-        let asksPharmacy = w.can(.recordsApprove)
+        let asksPharmacy = w.canAny(.recordsApprove, .salesSell, .billingEditInvoice)
+        let asksNotifications = w.canAny(
+            .notificationsAppointments, .notificationsProviderFollowups,
+            .notificationsRecordsDocumentation, .notificationsBilling,
+            .notificationsClientMessages, .notificationsClientFacingReminders
+        )
         let recordRules = (sign: w.can(.recordsApprove) && w.can(.recordsView), paperwork: w.can(.followupsView), unfinished: w.can(.recordsView))
 
         async let olfato: OlfatoViewer? = asksOlfato ? try? await API.get("/provider-olfato/viewer") : nil
@@ -54,7 +59,7 @@ final class Badges: ObservableObject {
         async let home: HomeDay? = asksHome ? try? await API.get("/provider-home-visits/today", query: ["locationId": location]) : nil
         async let charging: ChargingCount? = asksCharging ? try? await API.get("/provider-charging", query: ["locationId": location, "limit": "0", "offset": "0"]) : nil
         async let pharmacy: PharmacyCounts? = asksPharmacy ? try? await API.get("/provider-pharmacy/counts") : nil
-        async let unread: Int = Self.unreadNotifications()
+        async let unread: Int = asksNotifications ? Self.unreadNotifications() : 0
 
         let viewer = await olfato
         olfatoShown = asksOlfato && (viewer?.chat?.available ?? false) && (viewer?.chat?.workspaceOn ?? false)

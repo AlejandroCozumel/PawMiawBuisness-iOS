@@ -223,7 +223,12 @@ final class SvcWalkTracker: NSObject, ObservableObject, CLLocationManagerDelegat
         let status = manager.authorizationStatus
         MainActor.assumeIsolated {
             guard appointmentId != nil else { return }
-            if status == .denied || status == .restricted { self.status = .unavailable }
+            if status == .denied || status == .restricted {
+                self.status = .unavailable
+            } else if status == .authorizedWhenInUse || status == .authorizedAlways {
+                manager.startUpdatingLocation()
+                self.status = .recording
+            }
         }
     }
 }

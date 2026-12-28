@@ -338,7 +338,7 @@ struct StockTodoTab: View {
                         .buttonStyle(.pm(.primary, size: .modal))
                         .disabled(gate != .ok || prefill == nil)
                 }
-                if let requestId = row.requestId, canMarkReady {
+                if let requestId = row.requestId, canMarkReady, gate != .controlled {
                     PMButton(L("Mark as picked up"), systemImage: "check", variant: .outline, size: .modal) {
                         pickingUp = (requestId, [lines.first?.medicineName, row.petName].compactMap { $0?.nonEmpty }.joined(separator: " · "))
                     }
@@ -423,7 +423,7 @@ struct StockTodoTab: View {
                             .buttonStyle(.pm(.outline, size: .modal))
                             .disabled(gate != .ok || prefill == nil)
                     }
-                    if canMarkReady {
+                    if canMarkReady && gate != .controlled {
                         PMButton(L("Mark as picked up"), systemImage: "check", variant: .outline, size: .modal) {
                             pickingUp = (request.id, [request.medicineName, request.petName].compactMap { $0?.nonEmpty }.joined(separator: " · "))
                         }

@@ -501,11 +501,12 @@ struct CountBadge: View {
     var color: Color = Theme.destructive
     /// The bell caps at "9+", the sidebar at "99+".
     var cap: Int = 99
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
         if count > 0 {
             Text(count > cap ? "\(cap)+" : "\(count)")
                 .font(.brandText(10.9, weight: .heavy))
-                .foregroundStyle(.white)
+                .foregroundStyle(scheme == .dark ? Theme.inkOnBright : .white)
                 .padding(.horizontal, 6)
                 .frame(minWidth: 20, minHeight: 20)
                 .background(color, in: Capsule())

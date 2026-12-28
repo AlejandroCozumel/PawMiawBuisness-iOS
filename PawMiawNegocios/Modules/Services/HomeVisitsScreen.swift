@@ -693,7 +693,7 @@ enum SvcHomeRules {
         case "denied": L("No location: permission denied")
         case "unavailable": L("No location: not available")
         case "timeout": L("No location: it took too long")
-        case "unsupported": L("No location: this browser can’t give it")
+        case "unsupported": L("No location: this device can’t give it")
         case "inaccurate", "stale": L("No location: too imprecise")
         case "not_sent": L("No location: recorded from another app")
         default: L("No location was saved")

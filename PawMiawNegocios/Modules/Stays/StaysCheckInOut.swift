@@ -232,6 +232,16 @@ struct StaysCheckInSheet: View {
     }
 
     private func submit(override: String?) async throws {
+        if let pending = belongingDraft.nonEmpty {
+            addBelonging()
+            _ = pending
+        }
+        let hasName = contactName.nonEmpty != nil
+        let hasPhone = contactPhone.nonEmpty != nil
+        if hasName != hasPhone {
+            _ = form.check([("phone", hasPhone ? L("Add the emergency contact’s name.") : L("Add the emergency contact’s phone."))])
+            return
+        }
         var body: [String: Any?] = [
             "pets": drafts.map { draft -> [String: Any?] in
                 [
@@ -347,7 +357,9 @@ struct StaysCheckOutSheet: View {
     }
 
     private func checkOut() {
+        let missingExtraPrice = createInvoice && extras.contains { $0.label.nonEmpty != nil && ($0.cents ?? 0) <= 0 }
         guard form.check([
+            ("extras", missingExtraPrice ? L("Enter a price for each extra.") : nil),
             ("noBillReason", !createInvoice && noBillReason.nonEmpty == nil ? L("Write why it leaves without a bill.") : nil),
         ]) else { return }
         if !notHandedBack.isEmpty && !leaveBehind {

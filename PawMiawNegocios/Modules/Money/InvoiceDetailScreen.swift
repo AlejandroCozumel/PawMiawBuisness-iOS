@@ -741,6 +741,7 @@ struct CashInvoicePaySheet: View {
     @State private var notes = ""
     @State private var email = ""
     @State private var sendReceipt = false
+    @State private var automaticReceipts = true
     @State private var working = false
     @State private var done: (paid: Int, change: Int, left: Int, emailedTo: String?)?
     @State private var requestId = cashRequestId()
@@ -750,7 +751,7 @@ struct CashInvoicePaySheet: View {
     private var registerOpen: Bool { device.sessionId != nil && !device.stale }
     private var walkIn: Bool { CashBillRules.isWalkIn(bill) }
     private var firstDay: Date {
-        workspace.moneyLevel >= .finances ? .distantPast : DateText.calendar.date(byAdding: .day, value: -MoneyLevel.frontDeskDays, to: Date()) ?? Date()
+        workspace.moneyLevel >= .finances ? .distantPast : DateText.calendar.date(byAdding: .day, value: -(MoneyLevel.frontDeskDays - 1), to: Date()) ?? Date()
     }
     private var yesterday: Date { DateText.calendar.date(byAdding: .day, value: -1, to: Date()) ?? Date() }
 
@@ -815,7 +816,9 @@ struct CashInvoicePaySheet: View {
                         CashRegisterGate(device: device, wantsCash: tenders.wantsCash)
                     }
                 }
-                CashReceiptEmailField(clientEmail: clientEmail, automatic: true, email: $email, send: $sendReceipt)
+                if !earlier {
+                    CashReceiptEmailField(clientEmail: clientEmail, automatic: automaticReceipts, email: $email, send: $sendReceipt)
+                }
                 ToggleRow(title: L("It was paid on an earlier day"), subtitle: L("A transfer or a card payment that arrived before today."), isOn: $earlier, icon: "calendar-clock")
             }
             }
@@ -823,6 +826,8 @@ struct CashInvoicePaySheet: View {
         .modifier(CashKeepsRegister(device: device))
         .task {
             await device.load()
+            let storeSettings: CashStoreSettings? = try? await API.get("/provider-store/settings")
+            automaticReceipts = storeSettings?.emailReceipts != false
             if !walkIn {
                 account = try? await API.get("/provider-finance/clients/\(bill.providerClientId)/account")
                 if workspace.can(.clientsView) {
@@ -831,7 +836,7 @@ struct CashInvoicePaySheet: View {
                     clientLinked = client.map { $0.householdId != nil }
                 }
             }
-            tenders.start(total: balance, credit: account?.credit ?? 0, registerOpen: device.sessionId != nil, allowBalance: true, currency: bill.currency)
+            tenders.start(total: balance, credit: account?.credit ?? 0, registerOpen: registerOpen, allowBalance: true, currency: bill.currency)
             amount = balance
             seed += 1
             paidOn = yesterday
@@ -839,6 +844,8 @@ struct CashInvoicePaySheet: View {
     }
 
     private func chargeToday() {
+        guard !working else { return }
+        if device.stale { Toast.error(L("Close yesterday’s register first.")); return }
         if let problem = tenders.problem(registerOpen: registerOpen) { Toast.error(problem); return }
         let payments = tenders.payments()
         guard !payments.isEmpty else { Toast.error(L("Enter the amount paid.")); return }
@@ -855,7 +862,7 @@ struct CashInvoicePaySheet: View {
                     "ticketDiscount": nil,
                     "discountReason": nil,
                     "payments": payments,
-                    "registerSessionId": device.sessionId,
+                    "registerSessionId": device.stale ? nil : device.sessionId,
                     "note": nil,
                 ]
                 body.merge(CashReceiptEmailField.delivery(clientEmail: clientEmail, typed: email, send: sendReceipt, canSave: !walkIn)) { _, new in new }
@@ -873,6 +880,7 @@ struct CashInvoicePaySheet: View {
     }
 
     private func recordEarlier() {
+        guard !working else { return }
         let value = amount ?? 0
         guard form.check([
             ("amount", value <= 0 ? L("Enter the amount paid.") : value > balance ? LF("That is more than the %@ still owed.", cashMoney(balance, bill.currency)) : nil),
@@ -962,11 +970,17 @@ struct CashRefundSheet: View {
     }
 
     private func submit() {
+        guard !working else { return }
         let value = amount ?? 0
+        let maxAllowed = moneyBack ? bill.amountPaid : bill.balanceDueAmount
         guard form.check([
-            ("amount", value <= 0 ? L("Enter the amount") : nil),
+            ("amount", value <= 0 ? L("Enter the amount") : value > maxAllowed ? LF("That is more than the %@ available.", cashMoney(maxAllowed, bill.currency)) : nil),
             ("reason", reason.nonEmpty == nil ? CashReasonKind.refund.required : nil),
         ]) else { return }
+        if moneyBack && device.stale {
+            Toast.error(L("Close yesterday’s register first."))
+            return
+        }
         if moneyBack && method == "cash" && device.sessionId == nil {
             Toast.error(L("Open the register to give cash back"))
             return
@@ -981,7 +995,7 @@ struct CashRefundSheet: View {
                     "moneyBack": moneyBack,
                     "method": moneyBack ? method : nil,
                     "reason": reason.nonEmpty,
-                    "registerSessionId": moneyBack ? device.sessionId : nil,
+                    "registerSessionId": moneyBack && !device.stale ? device.sessionId : nil,
                 ])
                 Toast.show(moneyBack ? LF("%@ given back.", cashMoney(value, bill.currency)) : LF("%@ taken off the bill.", cashMoney(value, bill.currency)))
                 NotificationCenter.default.post(name: CashDeviceRegister.changed, object: nil)
@@ -989,7 +1003,13 @@ struct CashRefundSheet: View {
                 onDone()
                 dismiss()
             } catch {
-                if cashAsksReason(error) { _ = form.check([("reason", errorText(error))]) } else { form.apply(error, known: ["amount": "amount", "reason": "reason"]) }
+                if cashAsksReason(error) {
+                    _ = form.check([("reason", errorText(error))])
+                } else if cashErrorCode(error) == "not_enough_cash" {
+                    _ = form.check([("amount", errorText(error))])
+                } else {
+                    form.apply(error, known: ["amount": "amount", "reason": "reason"])
+                }
             }
         }
     }
@@ -1027,8 +1047,12 @@ struct CashSendReceiptSheet: View {
             do {
                 struct Sent: Decodable { let sentTo: String; let deliveryStatus: String? }
                 let sent: Sent = try await API.post("/provider-invoices/\(bill.id)/send-receipt", body: ["email": to, "save": clientEmail?.nonEmpty == nil && !CashBillRules.isWalkIn(bill)])
-                Toast.show(sent.deliveryStatus == "queued" ? LF("Email queued for %@.", sent.sentTo) : LF("Email accepted for delivery to %@.", sent.sentTo))
-                dismiss()
+                if sent.deliveryStatus == "failed" {
+                    Toast.error(L("The receipt couldn’t be sent."))
+                } else {
+                    Toast.show(sent.deliveryStatus == "queued" ? LF("Email queued for %@.", sent.sentTo) : LF("Email accepted for delivery to %@.", sent.sentTo))
+                    dismiss()
+                }
             } catch {
                 form.apply(error, known: ["email": "email"])
             }

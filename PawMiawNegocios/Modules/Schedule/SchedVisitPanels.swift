@@ -12,6 +12,10 @@
 
 import SwiftUI
 
+enum SchedNoteSync {
+    static let flush = Notification.Name("pawMiawFlushVisitNote")
+}
+
 // MARK: - The journey
 
 /// A step of the visit (arrive, the visit, sign, pay), shown as one of the header's numbers.
@@ -520,6 +524,9 @@ struct SchedVisitNote: View {
             flushSoon()
         }
         .onChange(of: connectivity.online) { _, online in if online && state == .error && failures > 0 { flushSoon() } }
+        .onReceive(NotificationCenter.default.publisher(for: SchedNoteSync.flush)) { note in
+            if (note.object as? String) == appointment.id, state == .dirty, !correctionPending { flushSoon() }
+        }
         .onDisappear { if state == .dirty && !correctionPending { flushSoon() } }
         .asksToSign($askToSign)
         .sheet(isPresented: $discardingAside) {

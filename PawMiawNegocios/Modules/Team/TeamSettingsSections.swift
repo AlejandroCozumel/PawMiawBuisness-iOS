@@ -574,7 +574,15 @@ private struct TeamMoneySheet: View {
             subtitle: L("Used on every price, sale, bill and register close."),
             systemImage: "coins",
             accent: .mango,
-            isDirty: started,
+            isDirty: started && (
+                countryCode != (country?.uppercased() ?? "") ||
+                clientLanguage != (language ?? "es") ||
+                currency != store.currency ||
+                rate != TeamRegion.percent(store.defaultTaxRateBps) ||
+                included != store.pricesIncludeTax ||
+                alertOn != (store.cashDifferenceAlertAmount != nil) ||
+                (alertOn && alertCents != (store.cashDifferenceAlertAmount ?? 5000))
+            ),
             form: form,
             primaryTitle: canEditRegion ? L("Save region and money") : L("Save currency and tax"),
             isWorking: saving,

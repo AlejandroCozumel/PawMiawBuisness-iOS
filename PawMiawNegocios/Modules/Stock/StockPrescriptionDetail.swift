@@ -172,7 +172,7 @@ struct StockPrescriptionScreen: View {
                                         PMButton(L("Log a refill request"), systemImage: "bell-plus", variant: .outline) { logging = true }
                                             .disabled(busy)
                                     }
-                                    if p.isSigned && p.appointmentId != nil && p.canDispenseAtVisit == true {
+                                    if p.isSigned && p.appointmentId != nil && p.canDispenseAtVisit == true && !(p.controlled == true && p.canHandOverControlled == false) {
                                         PMButton(L("Add to the visit’s bill"), systemImage: "receipt-text", variant: .outline, isWorking: busy) { Task { await addToBill(p) } }
                                     }
                                 }
@@ -209,7 +209,7 @@ struct StockPrescriptionScreen: View {
                 }
             }
 
-            if p.isSigned { outsidePharmacy(p) }
+            if p.isSigned && p.state == "active" { outsidePharmacy(p) }
 
             if let snapshot = p.snapshot {
                 SectionCard(L("The prescription as it prints"), icon: "file-text", accent: Theme.aqua) {

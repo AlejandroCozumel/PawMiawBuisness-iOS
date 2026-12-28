@@ -109,9 +109,18 @@ struct RecordsRecord: Codable, Identifiable, Hashable {
     var petText: String { petName?.nonEmpty ?? "—" }
     var clientText: String { clientName?.nonEmpty ?? "—" }
     var onPawMiaw: Bool { clientHouseholdId?.nonEmpty != nil }
-    /// Nothing written and nothing attached: the only kind of draft the server lets go (discard).
+    /// Nothing written (including structured clinical payload or follow-up) and nothing attached: the only kind of draft the server lets go (discard).
     var isEmptyDraft: Bool {
-        isDraft && summary.nonEmpty == nil && details.nonEmpty == nil && internalNote.nonEmpty == nil && files.isEmpty
+        let hasPayload = payload?.values.contains { value in
+            switch value {
+            case .null: false
+            case .string(let s): s.nonEmpty != nil
+            case .number, .bool: true
+            case .array(let list): !list.isEmpty
+            case .object(let dict): !dict.isEmpty
+            }
+        } == true
+        return isDraft && summary.nonEmpty == nil && details.nonEmpty == nil && internalNote.nonEmpty == nil && followUpAt?.nonEmpty == nil && !hasPayload && files.isEmpty
     }
 
     var petFilter: RecordsPetFilter {

@@ -211,11 +211,12 @@ struct StaysHomeEditSheet: View {
             defer { working = false }
             var body = plan.body(sitterId: nil)
             body.removeValue(forKey: "meetGreet")
-            body["depositCents"] = plan.deposit
+            // Keep explicit nil values as JSON null so cleared fields are removed on the server.
+            body.updateValue(plan.deposit, forKey: "depositCents")
             if !hasStarted, let addressId, addressId != home.addressId { body["addressId"] = addressId }
-            body["accessNotes"] = accessNotes.nonEmpty
-            body["ownerInstructions"] = ownerInstructions.nonEmpty
-            body["internalNotes"] = internalNotes.nonEmpty
+            body.updateValue(accessNotes.nonEmpty, forKey: "accessNotes")
+            body.updateValue(ownerInstructions.nonEmpty, forKey: "ownerInstructions")
+            body.updateValue(internalNotes.nonEmpty, forKey: "internalNotes")
             if overlapOk { body["allowDoubleBooking"] = true }
             do {
                 let data = try await API.data("PATCH", "/provider-homestays/\(stay.id)", query: [:], body: try API.jsonBody(body))

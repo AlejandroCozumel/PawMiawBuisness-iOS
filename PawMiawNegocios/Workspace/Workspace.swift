@@ -131,7 +131,10 @@ final class Workspace: ObservableObject {
 
     private var permissionSet: Set<String> { Set(current?.effectivePermissions ?? []) }
 
-    func can(_ permission: Permission) -> Bool { permissionSet.contains(permission.rawValue) }
+    func can(_ permission: Permission) -> Bool {
+        if readOnly && !permission.isReadOnly { return false }
+        return permissionSet.contains(permission.rawValue)
+    }
     func canAll(_ permissions: Permission...) -> Bool { permissions.allSatisfy(can) }
     func canAny(_ permissions: Permission...) -> Bool { permissions.contains(where: can) }
 
@@ -243,7 +246,14 @@ final class Workspace: ObservableObject {
         }
     }
 
-    private static func locationKey(_ clinicId: String) -> String { "pawmiaw_negocios_location_\(clinicId)" }
+    private static func locationKey(_ clinicId: String) -> String {
+        if let data = UserDefaults.standard.data(forKey: "pawmiaw_negocios_user"),
+           let user = try? JSONDecoder().decode(AuthUser.self, from: data),
+           !user.id.isEmpty {
+            return "pawmiaw_negocios_location_\(user.id)_\(clinicId)"
+        }
+        return "pawmiaw_negocios_location_\(clinicId)"
+    }
 
     /// What a country's businesses start with, until their own settings load
     /// (the backend's `src/lib/country-defaults.ts`; anywhere else, US dollars).

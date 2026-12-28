@@ -306,16 +306,17 @@ struct CashCounter: View {
         }
         .onChange(of: cart) { _, _ in
             syncCartBar()
-            if cart.isEmpty && selectedBills.isEmpty && drawerOpen && drawerStep == .sale {
+            if cart.isEmpty && selectedBills.isEmpty && client == nil && drawerOpen && drawerStep == .sale {
                 drawerOpen = false
             }
         }
         .onChange(of: billIds) { _, _ in
             syncCartBar()
-            if cart.isEmpty && selectedBills.isEmpty && drawerOpen && drawerStep == .sale {
+            if cart.isEmpty && selectedBills.isEmpty && client == nil && drawerOpen && drawerStep == .sale {
                 drawerOpen = false
             }
         }
+        .onChange(of: client?.id) { _, _ in syncCartBar() }
         .onChange(of: ticketDiscount) { _, _ in syncCartBar() }
         .onChange(of: account?.open.count) { _, _ in syncCartBar() }
         .sheet(item: $ambiguous) { found in
@@ -344,16 +345,17 @@ struct CashCounter: View {
             }
         }
         .sheet(item: $closingStaleSession, onDismiss: {
-            if offerOpenAfterClose, let register = device.register {
-                offerOpenAfterClose = false
-                openingTodayRegister = register
-            } else {
-                offerOpenAfterClose = false
+            guard offerOpenAfterClose else { return }
+            offerOpenAfterClose = false
+            Task {
+                await device.load()
+                if let register = device.register, !device.stale, device.sessionId == nil {
+                    openingTodayRegister = register
+                }
             }
         }) { session in
             CashCloseShiftSheet(session: session) {
                 offerOpenAfterClose = true
-                Task { await device.load() }
             }
         }
         .sheet(isPresented: $drawerOpen, onDismiss: {
@@ -456,14 +458,16 @@ struct CashCounter: View {
         guard let cartBar else { return }
         let units = cart.reduce(0) { $0 + $1.quantity }
         let bills = selectedBills.count
-        let visible = (units > 0 || bills > 0) && !drawerOpen
-        cartBar.itemCount = units > 0 ? units : bills
+        let visible = (units > 0 || bills > 0 || client != nil) && !drawerOpen
+        cartBar.itemCount = units > 0 ? units : (bills > 0 ? bills : openBills.count)
         if units > 0 && bills > 0 {
             cartBar.countLabel = LP(units, "%d item", "%d items") + " + " + LP(bills, "%d bill", "%d bills")
         } else if units > 0 {
             cartBar.countLabel = LP(units, "%d item", "%d items")
         } else if bills > 0 {
             cartBar.countLabel = LP(bills, "%d bill", "%d bills")
+        } else if client != nil {
+            cartBar.countLabel = openBills.isEmpty ? L("Client") : LP(openBills.count, "%d open bill", "%d open bills")
         } else {
             cartBar.countLabel = ""
         }
@@ -498,6 +502,27 @@ struct CashCounter: View {
                     .init("service", L("Services"), icon: "briefcase-medical", tone: .hue(.sky)),
                     .init("all", L("All@kind"), icon: "layout-grid", tone: .page),
                 ], selection: Binding(get: { type }, set: { type = $0; UserDefaults.standard.set($0, forKey: typeKey) }), look: .raised, label: L("What to list"))
+                if sizeClass != .regular {
+                    HStack(spacing: 8) {
+                        PMButton(
+                            client?.ownerName.nonEmpty ?? L("Choose client or collect bills"),
+                            systemImage: client != nil ? "user-check" : "user-round",
+                            variant: .outline,
+                            size: .compact
+                        ) {
+                            if client != nil {
+                                drawerStep = .sale
+                                drawerOpen = true
+                            } else {
+                                picking = true
+                            }
+                        }
+                        if client != nil && !openBills.isEmpty {
+                            Chip(text: LP(openBills.count, "%d open bill", "%d open bills"), tone: .warn, icon: "receipt-text")
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
             }
             if loadedProductsFor != productsQuery || (loadingProducts && products.isEmpty) {
                 LoadingState()
@@ -1034,7 +1059,7 @@ struct CashCounter: View {
             }
         }
         syncCartBar()
-        if sizeClass != .regular && (!cart.isEmpty || !billIds.isEmpty) {
+        if sizeClass != .regular && (!cart.isEmpty || !billIds.isEmpty || client != nil) {
             drawerStep = .sale
             drawerOpen = true
         }
@@ -1048,6 +1073,7 @@ struct CashCounter: View {
             return
         }
         var next: [CashCartLine] = []
+        var takenByProduct: [String: Int] = [:]
         for line in lines {
             guard let product = found.first(where: { $0.catalogItemId == line.catalogItemId }) else {
                 Toast.error(L("A medicine of that prescription is no longer sold here."))
@@ -1055,16 +1081,18 @@ struct CashCounter: View {
             }
             var quantity = max(1, Int(line.quantity.rounded(.up)))
             if let available = product.stock?.available, product.stock?.allowBackorder != true {
-                if available <= 0 {
+                let remaining = available - (takenByProduct[product.catalogItemId] ?? 0)
+                if remaining <= 0 {
                     Toast.error(Self.outOfStock(product))
                     continue
                 }
-                if quantity > available {
-                    Toast.show(Self.onlyLeft(available, product.name))
-                    quantity = available
+                if quantity > remaining {
+                    Toast.show(Self.onlyLeft(remaining, product.name))
+                    quantity = remaining
                 }
             }
-            if let index = next.firstIndex(where: { $0.id == product.catalogItemId }) {
+            takenByProduct[product.catalogItemId, default: 0] += quantity
+            if let index = next.firstIndex(where: { $0.id == product.catalogItemId && $0.prescriptionItemId == line.prescriptionItemId }) {
                 next[index].quantity += quantity
             } else {
                 next.append(CashCartLine(product: product, quantity: quantity, unitAmount: nil, prescriptionItemId: line.prescriptionItemId))
@@ -1144,7 +1172,9 @@ struct CashCounter: View {
             if line.lowered, let reason = line.reason.nonEmpty { entry["adjustmentReason"] = reason }
             return entry
         }
-        let key = "\(client?.id ?? "")|\(petId ?? "")|\(walkInName)|\(selectedBills.map(\.id))|\(cart.map { "\($0.id):\($0.quantity):\($0.unit)" })|\(ticketDiscount ?? 0)|\(payments.count)|\(device.sessionId ?? "")"
+        let activeSessionId = device.stale ? nil : device.sessionId
+        let clampedDiscount = min(ticketDiscount ?? 0, totals.gross)
+        let key = "\(client?.id ?? "")|\(petId ?? "")|\(walkInName)|\(selectedBills.map(\.id))|\(cart.map { "\($0.id):\($0.quantity):\($0.unit)" })|\(clampedDiscount)|\(payments.count)|\(activeSessionId ?? "")"
         let requestId = lastCharge?.key == key ? lastCharge!.id : cashRequestId()
         lastCharge = (key, requestId)
         let stockMoved = cart.contains { $0.product.stock != nil }
@@ -1157,10 +1187,10 @@ struct CashCounter: View {
                     "providerClientPetId": petId,
                     "invoiceIds": selectedBills.map(\.id),
                     "lines": lines,
-                    "ticketDiscount": (ticketDiscount ?? 0) > 0 ? ticketDiscount : nil,
+                    "ticketDiscount": clampedDiscount > 0 ? clampedDiscount : nil,
                     "discountReason": saleReason,
                     "payments": payments,
-                    "registerSessionId": device.sessionId,
+                    "registerSessionId": activeSessionId,
                     "note": nil,
                 ]
                 body.merge(delivery) { _, new in new }
@@ -1173,12 +1203,12 @@ struct CashCounter: View {
             } else {
                 var body: [String: Any?] = [
                     "clientRequestId": requestId,
-                    "registerSessionId": device.sessionId,
+                    "registerSessionId": activeSessionId,
                     "providerClientId": client?.id,
                     "providerClientPetId": petId,
                     "customerName": client == nil ? walkInName.nonEmpty : nil,
                     "lines": lines,
-                    "ticketDiscount": (ticketDiscount ?? 0) > 0 ? ticketDiscount : nil,
+                    "ticketDiscount": clampedDiscount > 0 ? clampedDiscount : nil,
                     "discountReason": saleReason,
                     "payments": payments,
                     "note": nil,
@@ -1188,7 +1218,7 @@ struct CashCounter: View {
                 if let locationId = Workspace.shared.locationId { body["locationId"] = locationId }
                 if client == nil { body["saveReceiptEmail"] = false }
                 let sale: CashSale = try await API.post("/provider-store/sales", body: body)
-                pendingDone = CashChargeDone(sale: sale, checkout: nil, stockMoved: stockMoved, emailedTo: (delivery["receiptEmail"] ?? nil) as? String, clientEmail: client?.ownerEmail)
+                pendingDone = CashChargeDone(sale: sale, checkout: nil, stockMoved: stockMoved, emailedTo: sale.receiptEmailedTo, clientEmail: client?.ownerEmail)
             }
             lastCharge = nil
             if prefill != nil && onCharged != nil { chargedPrefill = true }
@@ -1196,7 +1226,8 @@ struct CashCounter: View {
             NotificationCenter.default.post(name: CashDeviceRegister.changed, object: nil)
             announceDataChanged()
         } catch {
-            if error is APIError { lastCharge = nil }
+            // Keep `lastCharge` on timeouts / offline / 5xx so a retry reuses `clientRequestId` and never double-charges.
+            if let api = error as? APIError, api.isRefusal { lastCharge = nil }
             if cashAsksReason(error) {
                 paying = false
                 drawerStep = .sale
@@ -1564,7 +1595,7 @@ private struct CashPhoneSaleDrawer<SaleContent: View>: View {
                         : LF("Open with %@ & charge", cashMoney(openingCash ?? 0, settings.currency)),
                     isWorking: working,
                     onBack: { withAnimation(.easeOut(duration: 0.2)) { step = .sale } },
-                    secondaryActions: [
+                    secondaryActions: isStale ? [] : [
                         ModalAction(L("Skip (card/transfer)"), icon: "credit-card") { startPayment() }
                     ],
                     primaryIcon: isStale ? "lock" : "lock-open",
@@ -1742,7 +1773,7 @@ struct CashCounterPaySheet: View {
                         : LF("Open with %@ & charge", cashMoney(openingCash ?? 0, currency)),
                     isWorking: working,
                     cancelTitle: L("Back"),
-                    secondaryActions: [
+                    secondaryActions: isStale ? [] : [
                         ModalAction(L("Skip (card/transfer)"), icon: "credit-card") { startPayment() }
                     ],
                     primaryIcon: isStale ? "lock" : "lock-open",
@@ -2011,13 +2042,19 @@ struct CashReceiptReady: View {
             do {
                 struct Delivery: Decodable { let deliveryStatus: String? }
                 var queued = false
+                var failed = false
                 for document in documents {
                     let result: Delivery = try await API.post("/provider-invoices/\(document.id)/send-receipt", body: ["email": to, "save": clientEmail?.nonEmpty == nil])
-                    if result.deliveryStatus == "queued" { queued = true }
+                    if result.deliveryStatus == "failed" { failed = true }
+                    else if result.deliveryStatus == "queued" { queued = true }
                 }
-                sentTo = to
-                composing = false
-                Toast.show(queued ? LF("Email queued for %@.", to) : LF("Email accepted for delivery to %@.", to))
+                if failed {
+                    Toast.error(L("The receipt couldn’t be sent."))
+                } else {
+                    sentTo = to
+                    composing = false
+                    Toast.show(queued ? LF("Email queued for %@.", to) : LF("Email accepted for delivery to %@.", to))
+                }
             } catch {
                 Toast.error(error, fallback: L("The receipt couldn’t be sent."))
             }

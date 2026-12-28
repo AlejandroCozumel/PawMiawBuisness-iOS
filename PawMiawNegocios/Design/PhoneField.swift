@@ -211,7 +211,7 @@ struct PhoneField: View {
             }
             .animation(.easeOut(duration: 0.16), value: typing)
             if let error {
-                Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral).fixedSize(horizontal: false, vertical: true)
+                Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coralText).fixedSize(horizontal: false, vertical: true)
             }
             if let hint = hint?.nonEmpty {
                 Text(hint).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).fixedSize(horizontal: false, vertical: true)

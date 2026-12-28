@@ -139,8 +139,11 @@ struct HospVitalsTab: View {
                     value(L("RR"), entry.respiratoryRate, warn: entry.respiratoryRate.map { HospFmt.outOfRange(.respiratoryRate, $0, species: species) } ?? false)
                     value(L("Pain"), entry.painScore, warn: entry.painScore.map { HospFmt.outOfRange(.painScore, $0, species: species) } ?? false)
                     value("kg", entry.weightGrams.map { ($0 / 10).rounded() / 100 }, warn: false)
-                    if let gums = entry.mucousMembranes { valueText(L("Gums"), HospWords.mucous(gums), warn: false) }
-                    value(L("CRT"), entry.crtSeconds, warn: false)
+                    if let gums = entry.mucousMembranes {
+                        let badGums = ["pale", "cyanotic", "white", "icteric", "muddy"].contains(gums.lowercased())
+                        valueText(L("Gums"), HospWords.mucous(gums), warn: badGums)
+                    }
+                    value(L("CRT"), entry.crtSeconds, warn: (entry.crtSeconds ?? 0) > 2.5)
                 }
                 let by = [entry.recordedByName, entry.notes].compactMap { $0?.nonEmpty }.joined(separator: " · ")
                 if !by.isEmpty { Text(by).font(Theme.text(12)).foregroundStyle(Theme.inkSoft) }

@@ -792,3 +792,6 @@
 "Deposits are listed for reference. Check available credit before collecting payment." = "Los anticipos son informativos. Revisa el saldo a favor disponible antes de cobrar.";
 
 "No current charges. Any remaining deposit becomes client credit after discharge." = "Sin cargos por ahora. Al dar el alta, el anticipo restante pasa a saldo a favor.";
+
+"Team only — never shown to the family." = "Solo para el equipo — nunca se muestra a la familia.";
+"Visible to %@ in PawMiaw." = "Visible para %@ en PawMiaw.";

@@ -38,7 +38,7 @@ nonisolated struct ServerErrorBody: Decodable {
         guard let text, !text.isEmpty else {
             throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "No readable error message"))
         }
-        error = text == "Unauthorized" || text == "No autorizado." ? "Your session expired. Please sign in again." : text
+        error = text
     }
 
     private static func firstIssueMessage(in raw: String) -> String? {

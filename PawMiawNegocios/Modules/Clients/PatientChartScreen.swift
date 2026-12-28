@@ -148,7 +148,7 @@ struct ClientsChartView: View {
     private var opensClient: Bool { !reading && chart?.viewer?.opensClient != false }
     private var canCreateRecords: Bool { canChange && opensClient && workspace.can(.recordsCreate) && (workspace.can(.recordsAssignSelf) || workspace.can(.recordsAssignAnyone)) }
     private var canBook: Bool { opensClient && workspace.can(.appointmentsCreate) }
-    private var canWeigh: Bool { canChange && (workspace.can(.petsEdit) || workspace.can(.appointmentsEdit)) }
+    private var canWeigh: Bool { canChange && chart?.isArchived != true && (workspace.can(.petsEdit) || workspace.can(.appointmentsEdit)) }
     private var wide: Bool { sizeClass == .regular }
 
     var body: some View {

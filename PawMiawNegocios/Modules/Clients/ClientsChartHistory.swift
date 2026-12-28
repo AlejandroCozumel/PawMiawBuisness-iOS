@@ -10,6 +10,7 @@
 //  (chart-weight-sheet.tsx).
 //
 
+import QuickLook
 import SwiftUI
 
 // MARK: - History
@@ -369,15 +370,14 @@ struct ClientsTimelineView: View {
                 StatusChip(text: status == "resolved" ? L("Resolved") : L("Follow-up open"), state: status == "resolved" ? .done : .active, outlined: true)
             }
         } content: {
-            if reading {
-                incidentBody(incident)
-            } else {
+            incidentBody(incident)
+            if !reading {
                 HStack {
                     Spacer(minLength: 0)
                     if let appointment = incident["appointmentId"]?.string?.nonEmpty {
                         if viewer?.opensClient != false { openLink(L("Open visit"), .appointment(appointment)) }
                     } else if let stay = incident["stayId"]?.string?.nonEmpty {
-                        openLink(L("Open stay"), .stay(stay))
+                        if Workspace.shared.can(.staysView) && viewer?.opensClient != false { openLink(L("Open stay"), .stay(stay)) }
                     }
                 }
             }
@@ -503,7 +503,7 @@ struct ClientsTimelineView: View {
             defer { signing = nil }
             do {
                 let _: EmptyResponse = try await API.post("/provider-records/\(record.id)/sign")
-                Toast.show(chart.client.householdId != nil ? L("Signed. The family can see it now.") : L("Signed."))
+                Toast.show(chart.pet.linked == true ? L("Signed. The family can see it now.") : L("Signed."))
                 announceDataChanged()
                 await load(reset: true)
             } catch {
@@ -517,21 +517,36 @@ struct ClientsTimelineView: View {
 /// `AttachmentTile` with its name inside; a photo shows itself.
 struct ClientsAttachmentTiles: View {
     let files: [ClientsAttachment]
-    @Environment(\.openURL) private var openURL
+    @State private var previewUrl: URL?
+    @State private var openingId: String?
 
     var body: some View {
         if !files.isEmpty {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                 ForEach(files) { file in
-                    if let url = APIConfig.assetURL(file.url) {
+                    if let raw = file.url?.nonEmpty {
                         AttachmentTile(fileName: file.fileName ?? L("File"), isImage: ClientsFileKind.isImage(mimeType: file.mimeType, name: file.fileName),
-                                       isPDF: file.mimeType == "application/pdf", caption: false) { openURL(url) } thumbnail: {
-                            AsyncImage(url: url) { phase in
-                                if let image = phase.image { image.resizable().scaledToFill() } else { Theme.surfaceMuted }
-                            }
+                                       isPDF: file.mimeType == "application/pdf", caption: false) { open(file, raw: raw) } thumbnail: {
+                            RecordsAuthImage(url: raw)
                         }
+                        .opacity(openingId == file.id ? 0.6 : 1)
                     }
                 }
+            }
+            .quickLookPreview($previewUrl)
+        }
+    }
+
+    private func open(_ file: ClientsAttachment, raw: String) {
+        guard openingId == nil else { return }
+        openingId = file.id
+        Task {
+            defer { openingId = nil }
+            do {
+                let attachment = RecordsAttachment(id: file.id, fileName: file.fileName ?? "file", url: raw, mimeType: file.mimeType, fileSizeBytes: nil, createdAt: nil)
+                previewUrl = try await RecordsFileStore.shared.localFile(attachment)
+            } catch {
+                Toast.error(error, fallback: L("The file could not be opened."))
             }
         }
     }
@@ -739,6 +754,8 @@ struct ClientsChartFiles: View {
     @State private var answer: ClientsFilesAnswer?
     @State private var failed = false
     @State private var kind = "all"
+    @State private var previewUrl: URL?
+    @State private var openingId: String?
 
     var body: some View {
         Group {
@@ -776,6 +793,7 @@ struct ClientsChartFiles: View {
             }
         }
         .task { await load() }
+        .quickLookPreview($previewUrl)
     }
 
     private func isImage(_ file: ClientsChartFile) -> Bool {
@@ -795,10 +813,8 @@ struct ClientsChartFiles: View {
             Color.clear
                 .aspectRatio(1, contentMode: .fit)
                 .overlay {
-                    if isImage(file), let url = APIConfig.assetURL(file.url) {
-                        AsyncImage(url: url) { phase in
-                            if let image = phase.image { image.resizable().scaledToFill() } else { Theme.surfaceMuted }
-                        }
+                    if isImage(file), let raw = file.url?.nonEmpty {
+                        RecordsAuthImage(url: raw)
                     } else {
                         Glyph(file.mimeType == "application/pdf" ? "file-text" : "file", size: 40)
                             .foregroundStyle(Theme.inkSoft)
@@ -823,11 +839,27 @@ struct ClientsChartFiles: View {
         .background(Theme.surface)
         .clipShape(shape)
         .overlay(shape.strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
-        if let url = APIConfig.assetURL(file.url) {
-            Link(destination: url) { content }
+        if let raw = file.url?.nonEmpty {
+            Button { openFile(file, raw: raw) } label: { content }
+                .buttonStyle(.plain)
+                .opacity(openingId == file.id ? 0.6 : 1)
                 .accessibilityLabel(LF("Open %@", file.fileName ?? L("File")))
         } else {
             content
+        }
+    }
+
+    private func openFile(_ file: ClientsChartFile, raw: String) {
+        guard openingId == nil else { return }
+        openingId = file.id
+        Task {
+            defer { openingId = nil }
+            do {
+                let attachment = RecordsAttachment(id: file.id, fileName: file.fileName ?? "file", url: raw, mimeType: file.mimeType, fileSizeBytes: file.fileSizeBytes.map(Double.init), createdAt: file.createdAt)
+                previewUrl = try await RecordsFileStore.shared.localFile(attachment)
+            } catch {
+                Toast.error(error, fallback: L("The file could not be opened."))
+            }
         }
     }
 
@@ -956,7 +988,7 @@ struct ClientsChartDetails: View {
                 .clientsChartBox()
             }
             ClientsTabHeading(title: L("Care card"))
-            SvcCareCard(petId: pet.id, petName: pet.name, canEdit: !reading && chart.viewer?.canChange != false && (workspace.can(.petsEdit) || workspace.can(.appointmentsComplete)))
+            SvcCareCard(petId: pet.id, petName: pet.name, canEdit: !reading && !chart.isArchived && chart.viewer?.canChange != false && (workspace.can(.petsEdit) || workspace.can(.appointmentsComplete)))
             if !reading {
                 if chart.viewer?.opensClient != false {
                     RouteLink(ProviderRoute.client(chart.client.id)) {

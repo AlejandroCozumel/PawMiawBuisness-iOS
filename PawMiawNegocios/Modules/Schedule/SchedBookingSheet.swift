@@ -32,6 +32,10 @@ struct SchedBookingDraft: Identifiable {
     var notes: String? = nil
     /// The Due list's follow-up this visit answers: tied to it once booked.
     var followUpId: String? = nil
+    /// An incoming emergency arrival to mark arrived once the walk-in is saved.
+    var onTheWayId: String? = nil
+    /// Pre-enables emergency triage on a walk-in.
+    var emergency: Bool = false
 }
 
 struct SchedBookingSheet: View {
@@ -99,7 +103,8 @@ struct SchedBookingSheet: View {
     private var walkIn: Bool { draft.mode == .walkIn }
     private var canAssignAnyone: Bool { workspace.can(.appointmentsAssignAnyone) }
     private var locationId: String? { editing?.locationId ?? workspace.locationId }
-    private var dayKey: String { SchedDay.key(date) }
+    private var locationZone: TimeZone { SchedData.zone(of: locationId) }
+    private var dayKey: String { SchedDay.key(date, zone: locationZone) }
     private var me: SchedMember? { members.first(where: \.isMe) }
     private var pets: [SchedClientPet] { client?.bookablePets ?? [] }
     private var petId: String? { petIds.first }
@@ -130,8 +135,10 @@ struct SchedBookingSheet: View {
             subtitle: walkIn ? L("Here now without an appointment, or an emergency. They go straight to the waiting room.") : L("Choose the client, the pet, the service and the time."),
             systemImage: walkIn ? "zap" : "calendar-days",
             accent: walkIn ? .pink : .butter,
-            // What the asking screen filled in isn't theirs to lose.
-            isDirty: editing == nil && (client?.id != nil && client?.id != draft.clientId || serviceId != (draft.serviceId ?? "") || notes != (draft.notes ?? "") || slotTouched || roomTouched),
+            isDirty: editing != nil
+                ? (slotTouched || roomTouched || notes != (editing?.notes ?? "") || serviceId != (editing?.serviceId ?? "") || assignee != (editing?.assignedMember?.id ?? ""))
+                // What the asking screen filled in isn't theirs to lose.
+                : (client?.id != nil && client?.id != draft.clientId || serviceId != (draft.serviceId ?? "") || notes != (draft.notes ?? "") || slotTouched || roomTouched),
             form: form,
             primaryTitle: primaryTitle,
             isWorking: working,
@@ -282,7 +289,9 @@ struct SchedBookingSheet: View {
             if walkIn {
                 FormBlock(question: .when, title: L("Arrival"), systemImage: "zap") {
                     FormGrid {
-                        ToggleRow(title: L("Start right away"), subtitle: L("Straight in, without waiting — for an emergency."), isOn: $walkInStart, icon: "zap")
+                        if workspace.can(.appointmentsComplete) {
+                            ToggleRow(title: L("Start right away"), subtitle: L("Straight in, without waiting — for an emergency."), isOn: $walkInStart, icon: "zap")
+                        }
                         PMTextField(L("Weight (kg)"), text: $walkInWeight, key: "weight", form: form, prompt: "12.4", keyboard: .decimalPad, optional: true, icon: "weight")
                         MenuField(label: L("Length"), options: Self.durations.map { ($0, SchedDay.duration($0)) }, selection: $duration, icon: "hourglass")
                     }
@@ -662,6 +671,7 @@ struct SchedBookingSheet: View {
         requestConfirmation = availability?.requestAppointmentConfirmationByDefault ?? true
         if categories.count == 1 { category = categories[0].id }
         if let notes = draft.notes?.nonEmpty { self.notes = notes }
+        if draft.emergency && walkInVetCare { walkInTriage.on = true }
         // A service the asking screen chose: its category and the service picked.
         if let wanted = draft.serviceId, let found = services.first(where: { $0.id == wanted }) {
             category = found.category
@@ -671,7 +681,9 @@ struct SchedBookingSheet: View {
             Task {
                 if let found: SchedClient = try? await API.get("/provider-clients/\(clientId)") {
                     client = found
-                    petIds = draft.petId.map { [$0] } ?? (found.bookablePets.count == 1 ? [found.bookablePets[0].id] : [])
+                    let bookableIds = Set(found.bookablePets.map(\.id))
+                    let validPrefill = draft.petId.flatMap { bookableIds.contains($0) ? $0 : nil }
+                    petIds = validPrefill.map { [$0] } ?? (found.bookablePets.count == 1 ? [found.bookablePets[0].id] : [])
                     if !petIds.isEmpty { step = serviceId.isEmpty ? 1 : 2 }
                 }
             }
@@ -873,6 +885,9 @@ struct SchedBookingSheet: View {
             payload["start"] = start
             for (key, value) in extra { payload[key] = value }
             let result: SchedMoveResponse = try await SchedAPI.send("POST", "/provider-appointments/walk-in", body: payload)
+            if let arrivalId = draft.onTheWayId {
+                try? await API.send("POST", "/provider-hospital/arrivals/\(arrivalId)/arrived", body: ["appointmentId": result.appointment?.id])
+            }
             announceDataChanged()
             Toast.show(result.appointment?.status == "in_progress" ? LF("%@ is in.", pet) : LF("%@ is waiting.", pet))
         }

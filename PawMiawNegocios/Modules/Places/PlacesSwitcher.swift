@@ -66,7 +66,7 @@ struct PlacesSwitcherMenu: View {
     private var others: [ProviderWorkspace] { workspace.workspaces.filter { $0.clinicId != workspace.current?.clinicId } }
     /// Owners and admins who edit the business add locations, whatever how many it has today.
     private var canAddLocations: Bool { workspace.can(.workspaceEdit) && workspace.isOwnerOrAdmin }
-    private var canRelocate: Bool { workspace.canSeeAllLocations && workspace.can(.appointmentsView) }
+    private var canRelocate: Bool { workspace.isOwnerOrAdmin && workspace.can(.appointmentsView) && workspace.allLocations.contains { $0.status == "paused" } }
     /// The pages the sidebar lets this person into.
     private var showsLocations: Bool { ProviderSection.locations.isVisible(in: workspace, olfatoShown: false, pharmacyShown: false) }
     private var showsSettings: Bool { ProviderSection.settings.isVisible(in: workspace, olfatoShown: false, pharmacyShown: false) }
@@ -299,7 +299,7 @@ struct PlacesSwitcherMenu: View {
     }
 
     private func loadRelocations() async {
-        guard canRelocate && workspace.multiLocation else { toRelocate = 0; return }
+        guard canRelocate else { toRelocate = 0; return }
         if let answer: PlacesRelocations = try? await API.get("/provider-locations/relocate") {
             toRelocate = answer.visits?.count ?? 0
         }

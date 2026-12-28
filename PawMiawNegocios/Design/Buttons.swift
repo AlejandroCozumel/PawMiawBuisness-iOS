@@ -65,7 +65,7 @@ struct PMButtonStyle: ButtonStyle {
             .minimumScaleFactor(0.8)
             .padding(.horizontal, padding)
             .frame(maxWidth: fullWidth ? .infinity : nil)
-            .frame(height: height)
+            .frame(minHeight: height)
             .foregroundStyle(foreground)
             .background(background, in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .circular))
             .overlay {
@@ -94,7 +94,7 @@ struct PMButtonStyle: ButtonStyle {
         case .primary: onBlueHeader ? Theme.inkOnBright : Theme.onBlue
         case .outline: onBlueHeader ? Theme.blue : (tint ?? Theme.blue)
         case .link: onBlueHeader ? Theme.inkStrong : (tint ?? Theme.blue)
-        case .destructive: onBlueHeader ? .white : Theme.coral
+        case .destructive: onBlueHeader ? .white : Theme.coralText
         case .ghost: tint ?? Theme.inkStrong
         }
     }

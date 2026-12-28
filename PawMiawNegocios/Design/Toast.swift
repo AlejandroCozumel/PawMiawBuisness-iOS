@@ -17,6 +17,7 @@ final class ToastCenter: ObservableObject {
 
     func show(_ text: String, isError: Bool = false) {
         current = Item(text: text, isError: isError)
+        UIAccessibility.post(notification: .announcement, argument: text)
         hideTask?.cancel()
         hideTask = Task {
             try? await Task.sleep(for: .seconds(isError ? 4 : 2.6))
@@ -48,17 +49,22 @@ private final class PassThroughWindow: UIWindow {
 private struct ToastOverlay: View {
     @ObservedObject var center = ToastCenter.shared
     @AppStorage("pawmiaw.negocios.theme") private var theme = "light"
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         VStack {
             if let item = center.current {
                 // The web's sonner toasts: rich colours, 20 corners, a 16 icon.
                 let tone = item.isError ? Theme.destructive : Theme.blue
                 HStack(alignment: .top, spacing: 10) {
-                    Glyph(item.isError ? "octagon-x" : "circle-check", size: 16).padding(.top, 2)
-                    Text(item.text).font(Theme.text(14, weight: .semibold)).multilineTextAlignment(.leading)
+                    Glyph(item.isError ? "octagon-x" : "circle-check", size: 16)
+                        .foregroundStyle(tone)
+                        .padding(.top, 2)
+                    Text(item.text)
+                        .font(Theme.text(14, weight: .semibold))
+                        .foregroundStyle(Theme.inkStrong)
+                        .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                 }
-                .foregroundStyle(tone)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
                 .frame(maxWidth: 420)
@@ -66,15 +72,15 @@ private struct ToastOverlay: View {
                 .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(tone.opacity(0.45), lineWidth: Theme.borderWidth))
                 .shadow(color: Theme.navy.opacity(0.14), radius: 24, y: 12)
                 .padding(.horizontal, 20)
-                .transition(.move(edge: .top).combined(with: .opacity))
+                .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                 .onTapGesture { center.current = nil }
                 .id(item.id)
             }
             Spacer()
         }
         .padding(.top, 8)
-        .animation(.spring(duration: 0.3), value: center.current)
-        .preferredColorScheme(theme == "dark" ? .dark : .light)
+        .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.3), value: center.current)
+        .preferredColorScheme(theme == "dark" ? .dark : theme == "light" ? .light : nil)
     }
 }
 
@@ -83,7 +89,8 @@ private struct ToastHost: ViewModifier {
 
     func body(content: Content) -> some View {
         content.onAppear {
-            guard window == nil, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            guard window == nil, let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else { return }
             let host = UIHostingController(rootView: ToastOverlay())
             host.view.backgroundColor = .clear
             let overlay = PassThroughWindow(windowScene: scene)

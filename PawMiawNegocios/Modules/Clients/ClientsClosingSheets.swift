@@ -14,20 +14,20 @@ import SwiftUI
 enum ClientsClosingTarget: Identifiable, Hashable {
     case archivePet(clientId: String, petId: String, name: String)
     case petDeath(clientId: String, petId: String, name: String)
-    case archiveClient(id: String, name: String, firstName: String, owed: String?)
+    case archiveClient(id: String, name: String, firstName: String, owed: String?, credit: String? = nil)
 
     var id: String {
         switch self {
         case .archivePet(_, let petId, _): "archive:\(petId)"
         case .petDeath(_, let petId, _): "death:\(petId)"
-        case .archiveClient(let id, _, _, _): "client:\(id)"
+        case .archiveClient(let id, _, _, _, _): "client:\(id)"
         }
     }
 
     var clientId: String {
         switch self {
         case .archivePet(let clientId, _, _), .petDeath(let clientId, _, _): clientId
-        case .archiveClient(let id, _, _, _): id
+        case .archiveClient(let id, _, _, _, _): id
         }
     }
 
@@ -40,13 +40,13 @@ enum ClientsClosingTarget: Identifiable, Hashable {
 
     var name: String {
         switch self {
-        case .archivePet(_, _, let name), .petDeath(_, _, let name), .archiveClient(_, let name, _, _): name
+        case .archivePet(_, _, let name), .petDeath(_, _, let name), .archiveClient(_, let name, _, _, _): name
         }
     }
 
     /// What is typed to confirm ("José Luis"); for a client the whole name works too.
     var confirmName: String {
-        if case .archiveClient(_, _, let firstName, _) = self { return firstName }
+        if case .archiveClient(_, _, let firstName, _, _) = self { return firstName }
         return name
     }
 
@@ -151,8 +151,13 @@ struct ClientsClosingSheet: View {
                     if (data.invitationsRevoked ?? 0) > 0 {
                         consequence("mail-x", L("The invitation to link that is still open is revoked: its link stops working."))
                     }
-                    if case .archiveClient(_, _, _, let owed?) = target {
-                        consequence("circle-dollar-sign", LF("They owe %@. It stays on their account.", owed))
+                    if case .archiveClient(_, _, _, let owed, let credit) = target {
+                        if let owed {
+                            consequence("circle-dollar-sign", LF("They owe %@. It stays on their account.", owed))
+                        }
+                        if let credit {
+                            consequence("piggy-bank", LF("They have %@ of unused credit on their account.", credit))
+                        }
                     }
                     consequence("message-circle-off", target.isDeath ? L("Nothing is sent to the family, and nothing changes in their PawMiaw app.") : !visits.isEmpty ? L("The family gets no message. If a visit was already agreed, let them know yourself.") : L("Nothing new can be booked until it is restored."))
                 }
@@ -225,7 +230,7 @@ struct ClientsClosingSheet: View {
                     result = try await API.post("/provider-client-pets/\(petId)/death", body: ["diedOn": DateText.dayKey(day, zone: .current), "note": note.nonEmpty, "confirmName": typed, "signature": sign])
                 case .archivePet(_, let petId, _):
                     result = try await API.post("/provider-client-pets/\(petId)/archive", body: ["reason": reason, "note": note.nonEmpty, "confirmName": typed])
-                case .archiveClient(let id, _, _, _):
+                case .archiveClient(let id, _, _, _, _):
                     result = try await API.post("/provider-clients/\(id)/archive", body: ["reason": reason, "note": note.nonEmpty, "confirmName": typed, "signature": sign])
                 }
                 let parts = [

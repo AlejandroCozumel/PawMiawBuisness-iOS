@@ -443,7 +443,7 @@ struct StaysHomeStayView: View {
                     .padding(16)
             } else {
                 VStack(spacing: 12) {
-                    ForEach(cards) { StaysReportCardView(update: $0, pets: stay.petList, sentToFamily: true, zone: home.zone) }
+                    ForEach(cards) { StaysReportCardView(update: $0, pets: stay.petList, sentToFamily: stay.familyOnApp, zone: home.zone) }
                 }
                 .padding(16)
             }

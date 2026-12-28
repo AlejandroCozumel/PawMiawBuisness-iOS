@@ -183,7 +183,10 @@ struct ClientsRevealedVaultView: View {
                 Spacer(minLength: 6)
                 if visible && ClientsVaultWords.codes.contains(field) {
                     Button(copied == field ? L("Copied") : L("Copy")) {
-                        UIPasteboard.general.string = value
+                        UIPasteboard.general.setItems(
+                            [[UIPasteboard.typeAutomatic: value]],
+                            options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(60)]
+                        )
                         copied = field
                         Task { try? await Task.sleep(for: .milliseconds(1500)); if copied == field { copied = nil } }
                     }

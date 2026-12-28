@@ -202,7 +202,7 @@ struct AppointmentDetailScreen: View {
             written: records.contains(where: \.hasWords),
             signer: w.can(.recordsApprove) ? me.map { ($0.id, $0.label) } : nil,
             dayWhen: dayWhen,
-            late: a.status == "scheduled" && (a.start ?? .distantFuture) < Date(),
+            late: a.status == "scheduled" && (a.start ?? .distantFuture).addingTimeInterval(300) < Date(),
             stage: stage,
             collectAmount: collect,
             canCollect: w.can(.billingRecordPayment) && readsBills && [.building, .ready, .partPaid].contains(stage) && collect > 0,
@@ -232,7 +232,10 @@ struct AppointmentDetailScreen: View {
         if f.status == "scheduled" && f.checkIn { return Primary(title: L("Check in"), systemImage: "log-in") { arrive(f) } }
         if f.status == "checked_in" && f.start { return Primary(title: L("Start"), systemImage: "play") { startVisit(a) } }
         if f.status == "in_progress" && (f.start || f.checksOut) {
-            return Primary(title: f.checksOut ? L("Check out") : L("Finish the visit"), systemImage: f.checksOut ? "log-out" : "badge-check") { sheet = .finish }
+            return Primary(title: f.checksOut ? L("Check out") : L("Finish the visit"), systemImage: f.checksOut ? "log-out" : "badge-check") {
+                NotificationCenter.default.post(name: SchedNoteSync.flush, object: a.id)
+                sheet = .finish
+            }
         }
         if f.status == "completed" && !f.drafts.isEmpty && f.signer != nil { return Primary(title: L("Sign now"), systemImage: "pen-line") { askToSign = SignatureAsk(count: f.drafts.count) { signAll(a, f.drafts) } } }
         if f.status == "completed" && f.canCollect, let invoice {
@@ -317,6 +320,7 @@ struct AppointmentDetailScreen: View {
         if w.canAny(.recordsView, .clientsView) {
             SchedVisitChart(appointmentId: a.id, petId: a.providerClientPetId, petWeightGrams: a.petWeight,
                             canLogWeight: w.can(.appointmentsEdit) && (f.writable || f.waiting),
+                            canReadChart: w.can(.recordsView),
                             onAdd: f.writable && w.can(.recordsCreate) ? { type in addRecord(a, type) } : nil)
         }
         ConsentsCard(context: ConsentContext(act: ConsentAct(appointmentId: a.id), businessName: w.current?.name, clientName: a.clientName,
@@ -355,11 +359,13 @@ struct AppointmentDetailScreen: View {
                                   onAdd: f.writable && workspace.can(.recordsCreate) ? { addRecord(a, nil) } : nil)
             }
         }
-        // Prescriptions written at this visit (docs/prescriptions.md).
-        if a.isClinical {
+        // Prescriptions written at this visit (docs/prescriptions.md) — never on cancelled / no-show visits.
+        if a.isClinical && !f.missed {
             SchedVisitPrescriptions(appointment: a)
         }
-        SchedVisitUpdatesCard(appointment: a, canSend: workspace.can(.appointmentsComplete))
+        if !f.missed {
+            SchedVisitUpdatesCard(appointment: a, canSend: workspace.can(.appointmentsComplete))
+        }
         if f.readsBills {
             SchedVisitBillCard(appointment: a, invoice: invoice, stage: f.stage, collectAmount: f.collectAmount, canCollect: f.canCollect)
         }
@@ -660,7 +666,7 @@ struct AppointmentDetailScreen: View {
     /// The header's ⋯ (web: the visit's dropdown): the less common moves, the risky ones last in red.
     private func menu(_ a: SchedAppointment) -> some View {
         let f = facts(a)
-        let late = f.status == "scheduled" && f.late && f.checkIn
+        let late = f.status == "scheduled" && (a.start ?? .distantFuture) < Date() && f.checkIn
         let cancels = (f.status == "scheduled" || f.status == "checked_in") && f.cancel
         let stops = a.seriesId != nil && f.status == "scheduled" && f.cancel
         return Menu {
@@ -683,6 +689,9 @@ struct AppointmentDetailScreen: View {
             }
             if let stay = f.openStay {
                 Button { pushed = .hospitalization(stay.id) } label: { GlyphLabel(L("Open the hospitalization"), icon: "bed-double") }
+            }
+            if f.status == "completed" && f.edit && workspace.can(.appointmentsCreate) && workspace.can(.clientsView) {
+                Button { sheet = .rebook } label: { GlyphLabel(L("Book follow-up"), icon: "calendar-plus") }
             }
             if workspace.can(.appointmentsCreate) && workspace.can(.clientsView) && !a.isRequested {
                 Button { sheet = .walkIn } label: { GlyphLabel(L("Walk-in"), icon: "zap") }
@@ -725,10 +734,10 @@ struct AppointmentDetailScreen: View {
                 appointment: a,
                 when: f.dayWhen == "past" ? "past" : "future",
                 canMove: f.edit,
-                onMoved: { Task { await load(); sheet = .checkIn } },
-                onNoShow: f.checkIn ? { sheet = .noShow } : nil,
-                onWalkIn: workspace.can(.appointmentsCreate) && workspace.can(.clientsView) ? { sheet = .walkIn } : nil,
-                onRecordPast: f.theyCame || (f.start && f.dayWhen == "past" && (a.start.map { Date().timeIntervalSince($0) } ?? 0) <= 31 * 86_400) ? { sheet = .recordPast } : nil
+                onMoved: { Task { await load(); reopenAs(.checkIn) } },
+                onNoShow: f.checkIn ? { reopenAs(.noShow) } : nil,
+                onWalkIn: workspace.can(.appointmentsCreate) && workspace.can(.clientsView) ? { reopenAs(.walkIn) } : nil,
+                onRecordPast: f.theyCame || (f.start && f.dayWhen == "past" && (a.start.map { Date().timeIntervalSince($0) } ?? 0) <= 31 * 86_400) ? { reopenAs(.recordPast) } : nil
             )
         case .finish:
             SchedFinishSheet(appointment: a, drafts: f.drafts.count, signed: f.signedCount, invoice: invoice, signer: f.signer, collects: f.collects, onAfter: { _ in openBillAfterClosing() }, onEarlierDay: f.start ? { reopenAs(.recordPast) } : nil)
@@ -741,8 +750,8 @@ struct AppointmentDetailScreen: View {
         case .rebook:
             SchedRebookSheet(appointment: a)
         case .stopSeries:
-            ConfirmSheet(title: L("Stop repeating from here"), message: L("Cancel this visit and every later one of the repeating booking?"), confirmTitle: L("Stop repeating"), destructive: true) { _ in
-                let result: SchedStopSeriesResult = try await API.post("/provider-appointments/\(a.id)/stop-series", body: ["reason": nil])
+            ConfirmSheet(title: L("Stop repeating from here"), message: L("Cancel this visit and every later one of the repeating booking?"), confirmTitle: L("Stop repeating"), destructive: true, askReason: true) { reason in
+                let result: SchedStopSeriesResult = try await API.post("/provider-appointments/\(a.id)/stop-series", body: ["reason": reason?.nonEmpty])
                 announceDataChanged()
                 Toast.show(LF("%@ visits cancelled.", String(result.cancelled ?? 0)))
             }

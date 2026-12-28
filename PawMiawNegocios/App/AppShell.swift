@@ -95,32 +95,47 @@ extension EnvironmentValues {
 private struct PhoneShell: View {
     let section: ProviderSection
     let choose: (ProviderSection) -> Void
+    @EnvironmentObject private var workspace: Workspace
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var open = false
     /// While a finger moves the sidebar: how far out it is, 0 (hidden) to 1 (all out).
     @State private var pull: CGFloat?
+    /// Keeps each visited section's NavigationStack & scroll state alive when switching via the drawer.
+    @State private var visited: [ProviderSection] = []
 
     private static let width: CGFloat = 288
     private var shown: CGFloat { pull ?? (open ? 1 : 0) }
+    private var mounted: [ProviderSection] { visited.contains(section) ? visited : visited + [section] }
 
     var body: some View {
         ZStack(alignment: .leading) {
-            NavigationStack {
-                SectionView(section: section)
-                    .providerRoutes()
-                    .toolbar(.hidden, for: .navigationBar)
-                    .safeAreaInset(edge: .top, spacing: 0) { ProviderTopBar() }
-                    // As Gmail: a section's own page opens the sidebar from the left edge too. A page
-                    // opened inside it covers this one, so there the same swipe goes back.
-                    .gesture(SidebarEdgePull(moved: { distance in
-                        pull = min(1, max(0, distance / Self.width))
-                    }, ended: { distance, speed in
-                        settle(opened: speed > 300 || (speed > -300 && distance > Self.width * 0.4))
-                    }))
-                    // VoiceOver stays in the open menu. On the page: a NavigationStack ignores it.
-                    .accessibilityHidden(open)
+            ZStack {
+                ForEach(mounted) { item in
+                    let isActive = item == section
+                    NavigationStack {
+                        SectionView(section: item)
+                            .providerRoutes()
+                            .toolbar(.hidden, for: .navigationBar)
+                            .safeAreaInset(edge: .top, spacing: 0) { ProviderTopBar() }
+                            // As Gmail: a section's own page opens the sidebar from the left edge too. A page
+                            // opened inside it covers this one, so there the same swipe goes back.
+                            .gesture(SidebarEdgePull(moved: { distance in
+                                pull = min(1, max(0, distance / Self.width))
+                            }, ended: { distance, speed in
+                                settle(opened: speed > 300 || (speed > -300 && distance > Self.width * 0.4))
+                            }))
+                            // VoiceOver stays in the open menu. On the page: a NavigationStack ignores it.
+                            .accessibilityHidden(open || !isActive)
+                    }
+                    .opacity(isActive ? 1 : 0)
+                    .allowsHitTesting(isActive)
+                    .zIndex(isActive ? 1 : 0)
+                }
             }
-            .id(section)
             .environment(\.openSidebar, OpenSidebarAction(action: show))
+            .onAppear { if !visited.contains(section) { visited.append(section) } }
+            .onChange(of: section) { _, next in if !visited.contains(next) { visited.append(next) } }
+            .onChange(of: workspace.current?.clinicId) { _, _ in visited = [section] }
 
             Color.black.opacity(0.1)
                 .background(.ultraThinMaterial.opacity(0.4))
@@ -162,7 +177,7 @@ private struct PhoneShell: View {
     }
 
     private func settle(opened: Bool) {
-        withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.3)) {
+        withAnimation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.3)) {
             open = opened
             pull = nil
         }
@@ -254,21 +269,23 @@ struct ProviderTopBar: View {
             Spacer(minLength: 4)
             if workspace.multiLocation { PlacesSwitcherMenu() }
             SearchTopBarButton()
-            RouteLink(ProviderRoute.section(.notifications)) {
-                IconCircleLabel(systemImage: "bell", edge: badges.unreadNotifications > 0 ? Theme.coral : Theme.borderSoft, glyphSize: 20)
-                    .overlay(alignment: .topTrailing) {
-                        if badges.unreadNotifications > 0 {
-                            CountBadge(count: badges.unreadNotifications, color: Theme.coral, cap: 9)
-                                .overlay(Capsule().strokeBorder(Theme.surface, lineWidth: Theme.borderWidth))
-                                .offset(x: 6, y: -6)
+            if workspace.canAny(.notificationsAppointments, .notificationsProviderFollowups, .notificationsRecordsDocumentation, .notificationsBilling, .notificationsClientMessages, .notificationsClientFacingReminders) {
+                RouteLink(ProviderRoute.section(.notifications)) {
+                    IconCircleLabel(systemImage: "bell", edge: badges.unreadNotifications > 0 ? Theme.coral : Theme.borderSoft, glyphSize: 20)
+                        .overlay(alignment: .topTrailing) {
+                            if badges.unreadNotifications > 0 {
+                                CountBadge(count: badges.unreadNotifications, color: Theme.coral, cap: 9)
+                                    .overlay(Capsule().strokeBorder(Theme.surface, lineWidth: Theme.borderWidth))
+                                    .offset(x: 6, y: -6)
+                            }
                         }
-                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(badges.unreadNotifications > 0 ? "\(L("Notifications")), \(badges.unreadNotifications)" : L("Notifications"))
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L("Notifications"))
         }
         .padding(.horizontal, 16)
-        .frame(height: 56)
+        .frame(minHeight: 56)
         .background(Theme.surface)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.borderSoft).frame(height: 1) }
     }
@@ -288,12 +305,39 @@ struct SidebarPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 8) {
-                PlacesSwitcherMenu(sidebar: true)
+                PlacesSwitcherMenu(onOpen: { destination in
+                    switch destination {
+                    case .settings: choose(.settings)
+                    case .locations, .addLocation: choose(.locations)
+                    case .relocate: choose(.relocate)
+                    }
+                }, sidebar: true)
                     .frame(maxWidth: .infinity, alignment: rail.collapsed ? .center : .leading)
                 // One search field in both: folding the sidebar never closes what it opened.
                 let row = rail.collapsed ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
                 row {
                     SearchSidebarField(choose: choose)
+                    if rail.toggle != nil && workspace.canAny(.notificationsAppointments, .notificationsProviderFollowups, .notificationsRecordsDocumentation, .notificationsBilling, .notificationsClientMessages, .notificationsClientFacingReminders) {
+                        Button { choose(.notifications) } label: {
+                            Glyph("bell", size: 16)
+                                .foregroundStyle(selection == .notifications ? Theme.sidebarActiveInk : Theme.inkStrong)
+                                .frame(width: 36, height: 36)
+                                .background(selection == .notifications ? Theme.sidebarActive : Theme.surface, in: Circle())
+                                .overlay(Circle().strokeBorder(badges.unreadNotifications > 0 ? Theme.coral : Theme.sidebarBorder, lineWidth: Theme.borderWidth))
+                                .overlay(alignment: .topTrailing) {
+                                    if badges.unreadNotifications > 0 {
+                                        CountBadge(count: badges.unreadNotifications, color: Theme.coral, cap: 9)
+                                            .overlay(Capsule().strokeBorder(Theme.sidebarBackground, lineWidth: Theme.borderWidth))
+                                            .offset(x: 5, y: -5)
+                                    }
+                                }
+                                .padding(4)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(L("Notifications"))
+                        .accessibilityLabel(badges.unreadNotifications > 0 ? "\(L("Notifications")), \(badges.unreadNotifications)" : L("Notifications"))
+                    }
                     SidebarRailButton()
                 }
             }
@@ -313,7 +357,7 @@ struct SidebarPanel: View {
                                 .tracking(1.75)
                                 .foregroundStyle(Theme.inkSoft)
                                 .lineLimit(1)
-                                .frame(height: 32)
+                                .frame(minHeight: 32)
                                 .padding(.horizontal, 12)
                         }
                         VStack(spacing: 4) {
@@ -366,7 +410,7 @@ private struct SidebarItem: View {
                 }
             }
             .foregroundStyle(selected ? Theme.sidebarActiveInk : Theme.inkSoft)
-            .frame(height: rail.collapsed ? 44 : 32)
+            .frame(minHeight: 44)
             .background {
                 if selected {
                     Capsule().fill(Theme.sidebarActive)
@@ -543,11 +587,13 @@ struct LocationMenu: View {
 private struct SidebarShell: View {
     let selection: ProviderSection
     let choose: (ProviderSection) -> Void
+    @EnvironmentObject private var workspace: Workspace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("pawmiaw.negocios.sidebar.collapsed") private var collapsed = false
-    @State private var path = NavigationPath()
+    @State private var visited: [ProviderSection] = []
 
     private var shape: some InsettableShape { RoundedRectangle(cornerRadius: 26, style: .continuous) }
+    private var mounted: [ProviderSection] { visited.contains(selection) ? visited : visited + [selection] }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -561,16 +607,26 @@ private struct SidebarShell: View {
                 .padding(8)
                 .environment(\.sidebarRail, SidebarRail(collapsed: collapsed, toggle: toggle))
                 .accessibilityElement(children: .contain)
-            NavigationStack(path: $path) {
-                SectionView(section: selection)
-                    .providerRoutes()
-                    .toolbar(.hidden, for: .navigationBar)
+            ZStack {
+                ForEach(mounted) { item in
+                    let isActive = item == selection
+                    NavigationStack {
+                        SectionView(section: item)
+                            .providerRoutes()
+                            .toolbar(.hidden, for: .navigationBar)
+                    }
+                    .opacity(isActive ? 1 : 0)
+                    .allowsHitTesting(isActive)
+                    .accessibilityHidden(!isActive)
+                    .zIndex(isActive ? 1 : 0)
+                }
             }
-            .id(selection)
             .frame(maxWidth: .infinity)
         }
         .background(Theme.canvas.ignoresSafeArea())
-        .onChange(of: selection) { _, _ in path = NavigationPath() }
+        .onAppear { if !visited.contains(selection) { visited.append(selection) } }
+        .onChange(of: selection) { _, next in if !visited.contains(next) { visited.append(next) } }
+        .onChange(of: workspace.current?.clinicId) { _, _ in visited = [selection] }
     }
 
     private func toggle() {

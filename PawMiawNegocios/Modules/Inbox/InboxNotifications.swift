@@ -295,7 +295,7 @@ enum InboxNotificationText {
         case "provider_appointment": return id.map { ProviderRoute.appointment($0) }
         // `{appointmentId}:disputed:{at}`.
         case "visit_dispute": return id.flatMap { $0.split(separator: ":").first.map { ProviderRoute.appointment(String($0)) } }
-        case "provider_follow_up": return .section(.records)
+        case "provider_follow_up": return .section(.due)
         case "provider_record", "records_documentation": return id.map { ProviderRoute.record($0) } ?? .section(.records)
         case "provider_invoice", "invoice", "billing": return .section(.invoices)
         case "client_message": return .section(.clients)

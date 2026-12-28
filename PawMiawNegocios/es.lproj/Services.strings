@@ -867,6 +867,9 @@
 
 "This visit was shorter than planned. Explain why before finishing." = "La visita fue más corta de lo previsto. Explica el motivo antes de terminar.";
 
+"No location: this device can’t give it" = "Sin ubicación: este dispositivo no puede darla";
+"The family sees it drawn as a line in the walk’s report. It may have gaps: the app stops recording when the phone locks." = "La familia lo ve como una línea en el reporte del paseo. Puede tener huecos: la app deja de grabar cuando el teléfono se bloquea.";
+
 "Choose someone else" = "Elegir a otra persona";
 "Reassign anyway" = "Reasignar de todos modos";
 "Choose another time, person or room." = "Elige otra hora, persona o espacio.";

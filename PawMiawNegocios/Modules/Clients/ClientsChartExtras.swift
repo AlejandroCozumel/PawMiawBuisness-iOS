@@ -26,7 +26,7 @@ struct ClientsPrescriptionsCard: View {
 
     var body: some View {
         let rights = StockRxRights(workspace)
-        let canWrite = rights.canWrite && !reading && chart.viewer?.canChange != false
+        let canWrite = rights.canWrite && !reading && !chart.isArchived && chart.viewer?.canChange != false
         if rights.canRead {
             SectionCard(title: L("Prescriptions"), subtitle: L("Signed, printable, and in the family’s app"), icon: "pill", accent: Theme.lime) {
                 // Empty, the button waits in the empty state; once there is one, "another" sits up here.
@@ -42,8 +42,12 @@ struct ClientsPrescriptionsCard: View {
                         } else {
                             ForEach(Array(items.enumerated()), id: \.element.id) { index, prescription in
                                 if index > 0 { RowDivider() }
-                                NavigationLink { StockPrescriptionScreen(prescriptionId: prescription.id) } label: { row(prescription) }
-                                    .buttonStyle(.plain)
+                                if reading {
+                                    row(prescription)
+                                } else {
+                                    NavigationLink { StockPrescriptionScreen(prescriptionId: prescription.id) } label: { row(prescription) }
+                                        .buttonStyle(.plain)
+                                }
                             }
                         }
                     } else if failed {
@@ -79,7 +83,7 @@ struct ClientsPrescriptionsCard: View {
             Spacer(minLength: 6)
             if p.controlled == true { StockControlledChip() }
             StatusChip(text: StockRxWords.state(p.state), state: StockRxWords.stateState(p.state))
-            Glyph("chevron-right", size: 16).foregroundStyle(Theme.inkSoft)
+            if !reading { Glyph("chevron-right", size: 16).foregroundStyle(Theme.inkSoft) }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -109,6 +113,7 @@ private struct ClientsHospitalList: Decodable {
 /// first, each with its status edge, opening its page. Nothing when it has none.
 struct ClientsHospitalCard: View {
     let items: [HospSummary]
+    @Environment(\.chartReading) private var reading
 
     /// Every stay but the cancelled ones (the page reads them with the chart).
     static func load(petId: String) async -> [HospSummary] {
@@ -130,31 +135,34 @@ struct ClientsHospitalCard: View {
         }
     }
 
+    @ViewBuilder
     private func row(_ stay: HospSummary) -> some View {
         let active = stay.status == "admitted" || stay.status == "pending"
-        return RouteLink(ProviderRoute.hospitalization(stay.id)) {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    FlowLayout(spacing: 6) {
-                        HospStatusChip(status: stay.status)
-                        if active, let day = stay.dayNumber { Text(LF("Day %d", day)).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft) }
-                        if active, let triage = stay.triagePriority { HospTriageBadge(priority: triage) }
-                    }
-                    Text([ClientsText.dayTime(stay.admittedAt ?? stay.requestedAt), stay.reason?.nonEmpty].compactMap { $0 }.joined(separator: " · "))
-                        .font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+        let body = HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                FlowLayout(spacing: 6) {
+                    HospStatusChip(status: stay.status)
+                    if active, let day = stay.dayNumber { Text(LF("Day %d", day)).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft) }
+                    if active, let triage = stay.triagePriority { HospTriageBadge(priority: triage) }
                 }
-                Spacer(minLength: 0)
-                Glyph("chevron-right", size: 16).foregroundStyle(Theme.inkSoft)
+                Text([ClientsText.dayTime(stay.admittedAt ?? stay.requestedAt), stay.reason?.nonEmpty].compactMap { $0 }.joined(separator: " · "))
+                    .font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .background(active ? AnyShapeStyle(Theme.wash(Theme.pink, 8)) : AnyShapeStyle(Color.clear))
-            .overlay(alignment: .leading) {
-                Rectangle().fill(ProviderState.hospital(stay.status).color).frame(width: 4)
-            }
-            .contentShape(Rectangle())
+            Spacer(minLength: 0)
+            if !reading { Glyph("chevron-right", size: 16).foregroundStyle(Theme.inkSoft) }
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(active ? AnyShapeStyle(Theme.wash(Theme.pink, 8)) : AnyShapeStyle(Color.clear))
+        .overlay(alignment: .leading) {
+            Rectangle().fill(ProviderState.hospital(stay.status).color).frame(width: 4)
+        }
+        .contentShape(Rectangle())
+        if reading {
+            body
+        } else {
+            RouteLink(ProviderRoute.hospitalization(stay.id)) { body }.buttonStyle(.plain)
+        }
     }
 }
 

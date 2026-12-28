@@ -426,8 +426,8 @@ struct CashAccountScreen: View {
             VStack(spacing: 0) {
                 ForEach(Array(account.open.enumerated()), id: \.element.id) { index, bill in
                     if index > 0 { RowDivider() }
-                    // A store sale opens its sale; a bill opens the bill (its refunds live there).
-                    RouteLink(bill.source == "store" ? ProviderRoute.sale(bill.id) : ProviderRoute.invoice(bill.id)) {
+                    // Open bills go to InvoiceDetailScreen so staff can take a payment or forgive the balance (including store sales on account).
+                    RouteLink(ProviderRoute.invoice(bill.id)) {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(bill.folio).font(.system(size: 14, weight: .bold, design: .monospaced)).foregroundStyle(Theme.inkStrong)
@@ -555,11 +555,11 @@ struct CashAccountScreen: View {
                 let sent: Sent = try await API.post("/provider-finance/clients/\(account.client.id)/remind", body: ["channel": channel, "locale": LocalizationManager.shared.currentLanguage.rawValue])
                 if channel == "whatsapp", let link = sent.link.flatMap(URL.init(string:)) {
                     openURL(link)
-                    Toast.show(L("WhatsApp is open with the message. Send it from there."))
+                    Toast.show(L("WhatsApp prepared with the message. Send it from there."))
                 } else if channel == "app" {
                     Toast.show(LF("Reminder sent to %@’s PawMiaw.", account.client.firstName ?? account.client.name))
                 } else {
-                    Toast.show(LF("Reminder emailed to %@.", account.client.email ?? ""))
+                    Toast.show(LF("Email accepted for delivery to %@.", account.client.email ?? ""))
                 }
                 await loader.load()
             } catch {
@@ -621,8 +621,16 @@ struct CashAccountScreen: View {
                 Glyph("piggy-bank", size: 20).foregroundStyle(Theme.inkSoft)
                 Text(money(account.credit)).font(.brandHeading(20)).monospacedDigit().foregroundStyle(Theme.inkStrong)
                 Spacer(minLength: 8)
-                if canRecord {
-                    PMButton(L("Take a deposit"), systemImage: "hand-coins", variant: .outline, size: .compact) { depositing = true }
+                FlowLayout(spacing: 8) {
+                    if account.credit > 0 && workspace.moneyLevel >= .frontDesk {
+                        RouteLink(ProviderRoute.section(.invoices)) {
+                            Text(L("See deposits"))
+                        }
+                        .buttonStyle(.pm(.outline, size: .compact))
+                    }
+                    if canRecord {
+                        PMButton(L("Take a deposit"), systemImage: "hand-coins", variant: .outline, size: .compact) { depositing = true }
+                    }
                 }
             }
             .padding(16)
@@ -739,14 +747,21 @@ struct CashCollectSheet: View {
             }
         }
         .modifier(CashKeepsRegister(device: device))
-        .onAppear { amount = account.owed; seed += 1 }
+        .onAppear {
+            amount = account.owed
+            if device.sessionId == nil || device.stale { method = "card" }
+            seed += 1
+        }
+        .onChange(of: amount) { _, _ in requestId = cashRequestId() }
     }
 
     private func submit() {
+        guard !working else { return }
         let value = amount ?? 0
         guard form.check([
             ("amount", value <= 0 ? L("Enter the amount received") : value > account.owed ? LF("That is %@ more than they owe.", money(value - account.owed)) : method == "credit" && value > account.credit ? LF("They have %@ of credit", money(account.credit)) : nil),
         ]) else { return }
+        if method != "credit" && device.stale { Toast.error(L("Close yesterday’s register first.")); return }
         if method == "cash" && device.sessionId == nil { Toast.error(L("Open the register to take cash")); return }
         working = true
         Task {
@@ -754,7 +769,7 @@ struct CashCollectSheet: View {
             do {
                 let result: CashCollectResult = try await API.post("/provider-finance/clients/\(account.client.id)/collect", body: [
                     "amount": value, "method": method, "reference": method == "credit" ? nil : reference.nonEmpty,
-                    "registerSessionId": method == "credit" ? nil : device.sessionId, "clientRequestId": requestId,
+                    "registerSessionId": method == "credit" || device.stale ? nil : device.sessionId, "clientRequestId": requestId,
                 ])
                 if result.replayed == true {
                     Toast.show(LF("That payment was already recorded: %@ collected, nothing taken twice.", money(result.collected)))

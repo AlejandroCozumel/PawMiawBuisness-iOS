@@ -287,32 +287,20 @@ final class HomeActions {
         route = .bookVisit(BookingPrefill(day: day))
     }
 
-    func walkIn(clientId: String? = nil, petId: String? = nil, notes: String? = nil) {
-        route = .bookVisit(BookingPrefill(clientId: clientId, petId: petId, notes: notes, walkIn: true))
+    func walkIn(clientId: String? = nil, petId: String? = nil, notes: String? = nil, onTheWayId: String? = nil, emergency: Bool = false) {
+        route = .bookVisit(BookingPrefill(clientId: clientId, petId: petId, notes: notes, walkIn: true, onTheWayId: onTheWayId, emergency: emergency))
     }
 
-    /// "Ya llegaron" on a family's "voy en camino": the warning leaves Home and the walk-in opens with what is known.
+    /// "Ya llegaron" on a family's "voy en camino": opens the walk-in as an emergency and marks the arrival once saved.
     func arrived(_ arrival: HomeArrival) {
-        quickAction = QuickConfirmation(title: L("They’ve arrived"), message: arrival.pet?.name, icon: "door-open") { [weak self] in
-            self?.arrivedConfirmed(arrival)
-        }
-    }
-
-    private func arrivedConfirmed(_ arrival: HomeArrival) {
-        guard !busy.contains(arrival.id) else { return }
-        busy.insert(arrival.id)
-        Task {
-            defer { busy.remove(arrival.id) }
-            do {
-                try await API.send("POST", "/provider-hospital/arrivals/\(arrival.id)/arrived", body: ["appointmentId": nil])
-                announceDataChanged()
-                // Not ported yet: the booking hand-off carries no `onTheWayId`, so the warning is closed here first.
-                let linked = arrival.linked == true
-                walkIn(clientId: linked ? arrival.client?.id : nil, petId: linked ? arrival.pet?.providerClientPetId : nil, notes: arrival.message?.nonEmpty)
-            } catch {
-                Toast.error(error)
-            }
-        }
+        let linked = arrival.linked == true
+        walkIn(
+            clientId: linked ? arrival.client?.id : nil,
+            petId: linked ? arrival.pet?.providerClientPetId : nil,
+            notes: arrival.message?.nonEmpty,
+            onTheWayId: arrival.id,
+            emergency: true
+        )
     }
 
     // MARK: The day, sessions, grooms and home visits

@@ -406,9 +406,9 @@ private struct ModalTitleRow: View {
     var body: some View {
         HStack(alignment: .center, spacing: 13.6) {
             ZStack {
-                Circle().fill(Theme.wash(accent.color, 72))
+                Circle().fill(accent == .coral ? AnyShapeStyle(Theme.destructive) : AnyShapeStyle(Theme.wash(accent.color, 72)))
                 Glyph(systemImage, size: 20.8)
-                    .foregroundStyle(accent == .coral ? Theme.destructive : Theme.inkStrong)
+                    .foregroundStyle(accent.ink)
                 if let url = APIConfig.assetURL(pebbleImageURL) {
                     AsyncImage(url: url) { phase in if let image = phase.image { image.resizable().scaledToFill() } }
                         .clipShape(Circle())
@@ -697,13 +697,24 @@ private struct DiscardQuestion: ViewModifier {
     let onDiscard: () -> Void
     /// Follows `isPresented` without UIKit's slide up: the card shows itself, faded and grown in place.
     @State private var covering = false
+    @State private var confirmedDiscard = false
 
     func body(content: Content) -> some View {
         content
             .onChange(of: isPresented) { _, value in quietly { covering = value } }
-            .fullScreenCover(isPresented: $covering) {
-                DiscardChangesDialog(onKeep: { quietly { isPresented = false } },
-                                     onDiscard: { quietly { isPresented = false }; onDiscard() })
+            .fullScreenCover(isPresented: $covering, onDismiss: {
+                if confirmedDiscard {
+                    confirmedDiscard = false
+                    onDiscard()
+                }
+            }) {
+                DiscardChangesDialog(
+                    onKeep: { quietly { isPresented = false } },
+                    onDiscard: {
+                        confirmedDiscard = true
+                        quietly { isPresented = false }
+                    }
+                )
             }
     }
 

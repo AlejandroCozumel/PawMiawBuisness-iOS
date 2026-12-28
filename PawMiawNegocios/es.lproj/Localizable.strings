@@ -978,6 +978,17 @@
 "Your free trial ends on %@. Add a card before then to keep your plan; if you don't, nothing is charged and the business moves to the Free plan (one person and one location), or pauses if your team is bigger." = "Tu prueba gratis termina el %@. Agrega una tarjeta antes de esa fecha para conservar tu plan; si no, no se cobra nada y el negocio pasa al plan Gratis (una persona y una sede), o se pausa si tu equipo es más grande.";
 "Once you finish there, this business opens here on its own. If it doesn’t, check again." = "En cuanto termines ahí, el negocio se abre aquí solo. Si no, revisa otra vez.";
 
+"Close yesterday’s register first." = "Cierra primero la caja de ayer.";
+"Could not reach the server securely. Check your connection and try again." = "No se pudo conectar de forma segura con el servidor. Revisa tu conexión e intenta de nuevo.";
+"Could not start the Free plan." = "No se pudo activar el plan Gratis.";
+"Enterprise" = "Enterprise";
+"Free" = "Gratis";
+"NO CARD NEEDED" = "SIN TARJETA";
+"No active plan found yet. If you just paid, wait a moment and try again." = "Aún no aparece un plan activo. Si acabas de pagar, espera un momento e intenta de nuevo.";
+"Start on Free" = "Empezar gratis";
+"The request took too long. Please try again." = "La solicitud tardó demasiado. Intenta de nuevo.";
+"Work on your own at one location with the core workspace. Upgrade whenever your team grows." = "Trabaja por tu cuenta en una sede con el espacio esencial. Mejora tu plan cuando tu equipo crezca.";
+
 "Does this service" = "Hacen este servicio";
 "Others on the team" = "Los demás del equipo";
 "Double booking" = "Doble reserva";

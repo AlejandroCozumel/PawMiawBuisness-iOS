@@ -477,10 +477,20 @@ final class CashTenders: ObservableObject {
     }
 
     /// Notes a customer is likely to hand over for this amount: exact, then round figures.
-    static func quickCash(_ amount: Int) -> [Int] {
+    static func quickCash(_ amount: Int, currency: String? = nil) -> [Int] {
         guard amount > 0 else { return [] }
+        let code = (currency ?? Workspace.shared.currency).uppercased()
+        let steps: [Int]
+        switch code {
+        case "USD", "CAD", "EUR":
+            steps = [500, 1000, 2000, 5000, 10_000]
+        case "COP", "CLP", "CRC":
+            steps = [100_000, 500_000, 1_000_000, 2_000_000, 5_000_000]
+        default:
+            steps = [5000, 10_000, 20_000, 50_000, 100_000]
+        }
         var options: [Int] = [amount]
-        for step in [5000, 10_000, 20_000, 50_000, 100_000] {
+        for step in steps {
             let rounded = Int((Double(amount) / Double(step)).rounded(.up)) * step
             if rounded > amount && !options.contains(rounded) { options.append(rounded) }
             if options.count >= 4 { break }
@@ -503,7 +513,15 @@ struct CashTendersView: View {
                     HStack(alignment: .top, spacing: 8) {
                         FlowLayout(spacing: 8) {
                             ForEach(state.methods, id: \.self) { method in
-                                CashMethodPill(title: CashText.method(method), isOn: tender.method == method) { tender.method = method }
+                                CashMethodPill(title: CashText.method(method), isOn: tender.method == method) {
+                                    guard tender.method != method else { return }
+                                    tender.method = method
+                                    tender.tendered = nil
+                                    if method == "credit", let current = tender.amount, current > state.credit {
+                                        tender.amount = state.credit
+                                    }
+                                    tender.revision += 1
+                                }
                             }
                         }
                         if state.tenders.count > 1 {
@@ -527,7 +545,7 @@ struct CashTendersView: View {
                         }
                     }
                     if tender.method == "cash" {
-                        let quick = CashTenders.quickCash(tender.amount ?? 0)
+                        let quick = CashTenders.quickCash(tender.amount ?? 0, currency: state.currency)
                         if !quick.isEmpty {
                             FlowLayout(spacing: 8) {
                                 ForEach(quick, id: \.self) { value in

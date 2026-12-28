@@ -223,12 +223,12 @@ struct HospOnCallPanel: View {
     }
 
     private static func defaultStart() -> Date {
-        Calendar.current.date(bySettingHour: 20, minute: 0, second: 0, of: Date()) ?? Date()
+        DateText.calendar.date(bySettingHour: 20, minute: 0, second: 0, of: Date()) ?? Date()
     }
 
     private static func defaultEnd() -> Date {
-        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
-        return Calendar.current.date(bySettingHour: 8, minute: 0, second: 0, of: tomorrow) ?? tomorrow
+        let tomorrow = DateText.calendar.date(byAdding: .day, value: 1, to: Date()) ?? Date()
+        return DateText.calendar.date(bySettingHour: 8, minute: 0, second: 0, of: tomorrow) ?? tomorrow
     }
 }
 

@@ -453,6 +453,7 @@ private struct StaysRequestSheet: View {
         let species = (request.pets ?? []).map { ($0.species ?? "").lowercased() }
         let petCount = max(1, (request.pets ?? []).count)
         return units.map { unit in
+            let wrongKind = !StaysDay.roomTakes(unitKind: unit.unitKind, stayKind: kind)
             let wrongSpecies = species.contains { unit.species != "any" && !$0.isEmpty && $0 != unit.species }
             let tooSmall = (request.pets ?? []).count > unit.seats
             let days: [String] = kind == "daycare"
@@ -462,11 +463,12 @@ private struct StaysRequestSheet: View {
                 StaysDay.firstFullDay(capacity: unit.seats, stays: rangeStays, unitId: unit.id, kind: kind, from: day, to: kind == "daycare" ? day : request.endDay, pets: petCount)
             }.first
             let unitRate = kind == "daycare" ? unit.dayRateCents : unit.nightlyRateCents
-            let detail = wrongSpecies ? L("Not for this species")
+            let detail = wrongKind ? L("Daycare only")
+                : wrongSpecies ? L("Not for this species")
                 : tooSmall ? LF("Holds %d", unit.seats)
                 : fullOn.map { LF("Full on %@", StaysDay.short($0)) }
                 ?? "\(StaysWords.unitKind(unit.kind)) · \(Money.format(unitRate, currency: settings?.currency))"
-            return RoomChoice(unit: unit, detail: detail, available: !wrongSpecies && !tooSmall && fullOn == nil)
+            return RoomChoice(unit: unit, detail: detail, available: !wrongKind && !wrongSpecies && !tooSmall && fullOn == nil)
         }
     }
 

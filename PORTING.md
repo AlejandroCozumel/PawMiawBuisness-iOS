@@ -93,21 +93,17 @@ Status: ⬜ not started · 🟡 partial (works, more of the web to port; see the
 
 ### Apple and Google
 
-Each button has its own check (`SocialSignIn.appleReady`, `googleReady`). Until it passes, a release
-build doesn't have that button, and a debug build shows it and says it isn't set up. **Both are off,
-and real sign-ins have not been tried.** What the owner has to do, after deploying the backend (it
-must accept `com.pawmiaw.business` as an Apple audience):
+Each button has its own check (`SocialSignIn.appleReady`, `googleReady`): without its setup a release
+build doesn't have that button, and a debug build shows it and says it isn't set up. **Both are set up**
+(24 Dec 2026, first in TestFlight build 9). The same person is the same account in both apps.
 
-- **Apple**
-  1. In Apple Developer, turn on Sign in with Apple for `com.pawmiaw.business`, grouped with the
-     family app's primary App ID (one consent for both; check it when trying account deletion).
-  2. Set `CODE_SIGN_ENTITLEMENTS = PawMiawNegocios.entitlements` (the file is there, not connected)
-     and `PAWMIAW_APPLE_SIGN_IN = YES`.
-  3. Deleting an account that has Apple still asks for Apple again on the web.
-- **Google**
-  1. In the Google Cloud project of `GOOGLE_SERVER_CLIENT_ID`, create an iOS client for
-     `com.pawmiaw.business`.
-  2. Fill in `GOOGLE_IOS_CLIENT_ID` and `GOOGLE_IOS_REVERSED_CLIENT_ID` (both configurations).
+- **Apple**: Sign in with Apple is on for `com.pawmiaw.business`, grouped with the family app's
+  `com.pawmiaw.app` (one consent for both, and Apple's sheet shows the family app's icon the first
+  time). `PawMiawNegocios.entitlements` and `PAWMIAW_APPLE_SIGN_IN = YES`. The backend accepts the bundle id.
+  Deleting an account that has Apple still asks for Apple again on the web.
+- **Google**: the iOS client "PawMiaw Business iOS" is in the Google Cloud project `pawmiaw`
+  (960014443772), the project of `GOOGLE_SERVER_CLIENT_ID`; `GOOGLE_IOS_CLIENT_ID` and
+  `GOOGLE_IOS_REVERSED_CLIENT_ID` in both configurations.
 
 A hidden password's plain text field is empty (`AuthField.readable`): anything that reads the screen
 would find the password there.
@@ -203,7 +199,7 @@ width, so a layout that depends on it keeps its views (`AnyLayout`), never an `i
 
 | Web route | iOS screen (file) | Status | Note |
 |---|---|---|---|
-| (sign-in, business choice) | `Auth/SignInView.swift`, `Auth/WorkspaceChooserView.swift` | ✅ | `Auth/AuthViews.swift` has what the screens are made of. Sign in, sign up, the six-digit code and asking for a new password are in the app; the new password itself is chosen from the emailed link. Every step has the same logo header and opens at its top. Apple and Google are built and off until set up ("Apple and Google" below). |
+| (sign-in, business choice) | `Auth/SignInView.swift`, `Auth/WorkspaceChooserView.swift` | ✅ | `Auth/AuthViews.swift` has what the screens are made of. Sign in, sign up, the six-digit code and asking for a new password are in the app; the new password itself is chosen from the emailed link. Every step has the same logo header and opens at its top. Apple and Google: "Apple and Google" below. |
 | `provider.tsx` (shell, sidebar, switcher) | `App/AppShell.swift`, `App/Sections.swift`, `App/Badges.swift` | ✅ | Tabs on a phone, the sidebar on an iPad; the sidebar's permission, category and money rules; its numbers. Hand-off routes between modules: `.bookVisit`, `.storeCheckout`, `.schedule(filter)`, `.newRecord`, `.olfatoPetChat`. |
 | `provider.index.tsx` | `Modules/Home/` | ✅ | Every row's visit steps (Agenda's sheets), grooms, groups, home visits, emergency arrivals, requests, region form, setup checklist sheets, member welcome. Paused-plan notice and first-run setup wizard open the web. |
 | `provider.schedule.tsx` (+ `provider.agenda.tsx`) | `Modules/Schedule/ScheduleScreen.swift`, `SchedAgendaViews.swift` | ✅ | Day by person/room, week, list; filter by day/person/room; group sessions; online requests. Tap empty time for half an hour, or press, hold and drag for a span up to 3 hours (web's drag across empty time). Visits aren't dragged (the edit sheet moves them). |

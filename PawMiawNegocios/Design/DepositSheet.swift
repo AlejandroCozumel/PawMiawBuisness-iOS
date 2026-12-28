@@ -96,13 +96,15 @@ struct DepositSheet: View {
     }
 
     private func submit() {
+        guard !working else { return }
         guard form.check([("amount", (amount ?? 0) <= 0 ? L("Enter the deposit amount") : nil)]) else { return }
+        if device.stale { Toast.error(L("Close yesterday’s register first.")); return }
         if method == "cash" && device.sessionId == nil { Toast.error(L("Open the register to take a cash deposit")); return }
         let payment: [String: Any?] = [
             "amount": amount ?? 0,
             "method": method,
             "reference": method == "cash" ? nil : reference.nonEmpty,
-            "registerSessionId": device.sessionId,
+            "registerSessionId": device.stale ? nil : device.sessionId,
             "clientRequestId": takeWith != nil ? nil : requestId,
         ]
         working = true

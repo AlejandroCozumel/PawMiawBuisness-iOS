@@ -456,7 +456,7 @@ private struct TeamSettingsSectionPage: View {
             if sizeClass == .regular {
                 TeamSettingsHeader(model: model, open: section)
             }
-            if !workspace.can(.workspaceEdit) {
+            if !workspace.can(.workspaceEdit) && section != .notifications {
                 TeamReadOnlyBanner()
             }
             TeamSettingsSectionBody(section: section, model: model)

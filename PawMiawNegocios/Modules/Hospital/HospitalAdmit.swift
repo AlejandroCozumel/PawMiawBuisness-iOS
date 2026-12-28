@@ -47,6 +47,7 @@ struct HospAdmitSheet: View {
     @State private var wards: [HospRoom] = []
     @State private var occupied: [String: Int] = [:]
     @State private var roomFull: String?
+    @State private var pendingExtra: [String: Any?] = [:]
     @State private var overriding = false
     /// The patient is already in the hospital: its hospitalization, to open instead.
     @State private var existingId: String?
@@ -108,9 +109,11 @@ struct HospAdmitSheet: View {
         }
         .task { await prepare() }
         .onChange(of: client?.id) { _, _ in signHere = client.map { $0.householdId == nil } ?? false }
-        .sheet(isPresented: Binding(get: { roomFull != nil }, set: { if !$0 { roomFull = nil } })) {
+        .sheet(isPresented: Binding(get: { roomFull != nil }, set: { if !$0 { roomFull = nil; pendingExtra = [:] } })) {
             ConfirmSheet(title: L("Place the patient anyway?"), message: roomFull, confirmTitle: L("Place anyway"), destructive: true) { _ in
-                try await submit(extra: ["allowOverCapacity": true])
+                var merged = pendingExtra
+                merged["allowOverCapacity"] = true
+                try await submit(extra: merged)
             }
         }
         .sheet(isPresented: $overriding) {
@@ -123,7 +126,9 @@ struct HospAdmitSheet: View {
                 reasonRequired: true,
                 cancelTitle: L("Not now")
             ) { reason in
-                try await submit(extra: ["admitNow": true, "overrideConsent": true, "overrideDeposit": true, "overrideReason": reason ?? ""])
+                let overridePayload: [String: Any?] = ["admitNow": true, "overrideConsent": true, "overrideDeposit": true, "overrideReason": reason ?? ""]
+                pendingExtra = overridePayload
+                try await submit(extra: overridePayload)
             }
         }
     }
@@ -156,6 +161,7 @@ struct HospAdmitSheet: View {
                 PMTextField(L("Why"), text: $reason, key: "reason", form: form, prompt: L("e.g. Gastroenteritis, dehydrated — IV fluids and monitoring"),
                             multiline: true, required: true, icon: "stethoscope")
                 ToggleRow(title: L("Emergency"), subtitle: L("A critical emergency is never held back by the deposit."), isOn: $emergency, icon: "siren", hue: .peach)
+                    .onChange(of: emergency) { _, on in if on && priority == nil { priority = "urgent" } }
                 if emergency {
                     FormChoices(options: HospWords.priorities.map { OptionCard($0, title: HospWords.triage($0), icon: nil, accent: HospTone.triage($0)) },
                                 selection: $priority, minimum: 140)
@@ -309,7 +315,13 @@ struct HospAdmitSheet: View {
             // A refusal keeps its body: `already_hospitalized` names the hospitalization to open instead.
             let failure: Error = error
             if (failure as? APIError)?.code == "room_full" {
-                if roomFull == nil { roomFull = hospError(failure) } else { throw hospRefusal(failure, fallback: "Could not admit the patient.") }
+                overriding = false
+                if roomFull == nil {
+                    pendingExtra = extra
+                    roomFull = hospError(failure)
+                } else {
+                    throw hospRefusal(failure, fallback: "Could not admit the patient.")
+                }
                 return
             }
             if (failure as? APIError)?.code == "already_hospitalized", let existing = (failure as? APIError)?.body?["hospitalizationId"]?.string {

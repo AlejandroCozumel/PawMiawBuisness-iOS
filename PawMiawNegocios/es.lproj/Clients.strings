@@ -1458,3 +1458,7 @@
 
 /* The Free plan: no Olfato summaries (2026-12-10). */
 "Olfato's summary comes with a paid plan." = "El resumen de Olfato viene con un plan de pago.";
+
+"The file could not be opened." = "No se pudo abrir el archivo.";
+"They have %@ of unused credit on their account." = "Tiene %@ de saldo a favor sin usar en su cuenta.";
+"WhatsApp prepared with the message." = "WhatsApp preparado con el mensaje.";

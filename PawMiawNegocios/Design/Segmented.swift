@@ -303,7 +303,7 @@ struct PillDatePicker: View {
 
     var body: some View {
         PillField(text: text, icon: "calendar")
-            .opensCalendar { DatePicker("", selection: $date, displayedComponents: .date) } zone: { zone ?? .current }
+            .opensCalendar { DatePicker("", selection: $date, displayedComponents: .date) } zone: { zone ?? Workspace.shared.timeZone }
     }
 }
 

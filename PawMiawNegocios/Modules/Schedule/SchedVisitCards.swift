@@ -217,6 +217,7 @@ struct SchedVisitChart: View {
     let petId: String
     let petWeightGrams: Double?
     let canLogWeight: Bool
+    var canReadChart: Bool = true
     /// Record into this visit: "allergy", "diagnosis", "medication", "vaccination".
     var onAdd: ((String) -> Void)? = nil
 
@@ -227,9 +228,26 @@ struct SchedVisitChart: View {
 
     var body: some View {
         Group {
-            if let chart { card(chart) } else if !failed { SectionCard(L("Chart"), icon: "file-text", accent: Theme.blue) { LoadingState() } }
+            if !canReadChart {
+                if canLogWeight || (petWeightGrams ?? 0) > 0 {
+                    SectionCard(L("Weight"), icon: "scale", accent: Theme.blue) {
+                        weightRow(latest: nil)
+                    }
+                }
+            } else if let chart {
+                card(chart)
+            } else if !failed {
+                SectionCard(L("Chart"), icon: "file-text", accent: Theme.blue) { LoadingState() }
+            } else if canLogWeight || (petWeightGrams ?? 0) > 0 {
+                SectionCard(L("Weight"), icon: "scale", accent: Theme.blue) {
+                    weightRow(latest: nil)
+                }
+            }
         }
-        .reloadsOnScope { await load() }
+        .reloadsOnScope {
+            guard canReadChart else { return }
+            await load()
+        }
     }
 
     private func card(_ chart: SchedChartSummary) -> some View {
@@ -424,6 +442,7 @@ struct SchedVisitReportCard: View {
     private enum SaveState { case idle, dirty, saving, saved, error }
 
     @State private var report: SvcReport?
+    @State private var groomView: SvcGroomRequestView?
     @State private var state: SaveState = .idle
     @State private var edits = 0
     @State private var prefilled = false
@@ -447,7 +466,11 @@ struct SchedVisitReportCard: View {
                     .padding(8).background(Theme.wash(Theme.aqua, 22), in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
             }
             if let report {
-                SvcReportForm(report: Binding(get: { report }, set: { change($0) }), category: appointment.serviceCategory, appointmentId: appointment.id, editable: editable)
+                SvcReportForm(report: Binding(get: { report }, set: { change($0) }), category: appointment.serviceCategory, appointmentId: appointment.id, editable: editable,
+                              wanted: groomView?.hasRequest == true ? groomView?.wanted : nil, startedAt: appointment.startedAt)
+                if let groomView, report.kind == "groom", editable {
+                    SvcUsualStyleOffer(view: groomView, report: report, unsaved: state == .dirty, saveFirst: { await save() }, onSaved: { await loadGroomView() })
+                }
             }
             Text(appointment.clientHouseholdId != nil ? L("The family sees this when the visit ends.") : LF("%@ isn’t on PawMiaw — you can send the report by WhatsApp when the visit ends.", NameText.firstName(appointment.clientName)))
                 .font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
@@ -485,15 +508,21 @@ struct SchedVisitReportCard: View {
         onMissing(SvcReportText.missing(appointment.serviceCategory, report))
     }
 
-    /// No report yet: start from what the owner asked for (saved only once someone changes it).
+    /// Loads the groom request so the diff box & "keep as usual" work, and pre-fills an empty report.
     private func prefill() async {
-        guard kind == "groom", appointment.report == nil, editable, !prefilled else { return }
-        let view: SchedGroomView? = try? await API.get("/provider-appointments/\(appointment.id)/groom-request")
-        guard var start = view?.prefill, state == .idle, appointment.report == nil else { return }
+        guard kind == "groom" else { return }
+        await loadGroomView()
+        guard appointment.report == nil, editable, !prefilled else { return }
+        let schedView: SchedGroomView? = try? await API.get("/provider-appointments/\(appointment.id)/groom-request")
+        guard var start = schedView?.prefill, state == .idle, appointment.report == nil else { return }
         start.kind = "groom"
         report = start
         prefilled = true
         onMissing(SvcReportText.missing(appointment.serviceCategory, start))
+    }
+
+    private func loadGroomView() async {
+        groomView = try? await API.get("/provider-appointments/\(appointment.id)/groom-request")
     }
 
     private func change(_ next: SvcReport) {
@@ -504,15 +533,18 @@ struct SchedVisitReportCard: View {
         onMissing(SvcReportText.missing(appointment.serviceCategory, next))
     }
 
-    private func save() async {
-        guard let report else { return }
+    @discardableResult
+    private func save() async -> Bool {
+        guard let report else { return false }
         state = .saving
         do {
             let _: SvcIgnored = try await API.put("/provider-appointments/\(appointment.id)/report", json: report)
             if state == .saving { state = .saved }
+            return true
         } catch {
             state = .error
             Toast.error(error)
+            return false
         }
     }
 }

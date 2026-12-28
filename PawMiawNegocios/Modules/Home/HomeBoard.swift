@@ -283,8 +283,8 @@ struct HomeBoard: View {
             header
             // One board in both: folding the sidebar can change the layout, never what is open in it.
             let layout = sideBySide ? AnyLayout(HStackLayout(alignment: .top, spacing: 16)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
-            // Nothing left today but visits still open from other days: those come first.
-            let needsFirst = !sideBySide && onlyEarlierWork(rows)
+            // Urgent red items (missed hospital doses, overdue checkouts, late home visits) or earlier-day open work lead on iPhone.
+            let needsFirst = !sideBySide && (needs.hasUrgent || onlyEarlierWork(rows))
             layout {
                 if needs.hasAnything && needsFirst { needs }
                 board(rows).frame(maxWidth: .infinity, alignment: .top)
@@ -377,6 +377,7 @@ struct HomeBoard: View {
                 } label: {
                     IconCircleLabel(size: 32, bordered: false)
                 }
+                .accessibilityLabel(L("More options"))
             }
         }
     }

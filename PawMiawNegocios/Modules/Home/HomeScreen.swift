@@ -82,7 +82,7 @@ final class HomeModel: ObservableObject {
         let setUp = current.setupCompletedAt != nil
         let asksChecklist = setUp && w.can(.workspaceEdit)
         let asksReminders = setUp && current.role != nil && current.role != "owner"
-        let asksRelocations = !w.onlyOwnCare && w.canSeeAllLocations && w.can(.appointmentsView) && w.allLocations.contains { $0.status == "paused" }
+        let asksRelocations = !w.onlyOwnCare && w.isOwnerOrAdmin && w.can(.appointmentsView) && w.allLocations.contains { $0.status == "paused" }
         let asksAccess = setUp && w.isOwnerOrAdmin
         let asksRequests = setUp && !w.onlyOwnCare && w.canAny(.staysView, .appointmentsView)
 

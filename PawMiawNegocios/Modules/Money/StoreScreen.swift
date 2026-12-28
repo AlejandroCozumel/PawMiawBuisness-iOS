@@ -65,6 +65,7 @@ private struct CashStorePage: View {
     private var canSell: Bool { workspace.can(.salesSell) }
     private var level: MoneyLevel { workspace.moneyLevel }
     private var canSeeSales: Bool { canSell || level >= .frontDesk }
+    private var canEnterStore: Bool { canSeeSales || workspace.can(.registerManage) }
     private var tabs: [CashStoreTab] {
         var list: [CashStoreTab] = []
         if canSell { list.append(.sell) }
@@ -76,7 +77,7 @@ private struct CashStorePage: View {
     private var current: CashStoreTab { tab.flatMap { tabs.contains($0) ? $0 : nil } ?? tabs.first ?? .settings }
 
     var body: some View {
-        if !canSeeSales {
+        if !canEnterStore {
             PageScroll { NoAccessState(message: L("Ask the workspace owner to let your role sell.")) }
         } else {
             PageScroll(maxWidth: 1180, refresh: { await load() }) {
@@ -405,18 +406,24 @@ struct CashSalesTab: View {
     }
 
     /// The count and the totals go under the list, as on Home.
+    /// Front desk (level 2) sees only today's figures, never multi-day period totals.
     private var totals: some View {
         let standing = filtered.filter { !$0.canceled }
         let returned = standing.reduce(0) { $0 + $1.returnedAmount }
+        let showAmounts = workspace.moneyLevel >= .finances || onToday
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 12) {
                 countText
                 Spacer(minLength: 8)
-                amounts(sold: standing.reduce(0) { $0 + $1.totalAmount - $1.returnedAmount }, returned: returned)
+                if showAmounts {
+                    amounts(sold: standing.reduce(0) { $0 + $1.totalAmount - $1.returnedAmount }, returned: returned)
+                }
             }
             VStack(alignment: .leading, spacing: 4) {
                 countText
-                amounts(sold: standing.reduce(0) { $0 + $1.totalAmount - $1.returnedAmount }, returned: returned)
+                if showAmounts {
+                    amounts(sold: standing.reduce(0) { $0 + $1.totalAmount - $1.returnedAmount }, returned: returned)
+                }
             }
         }
         .padding(.horizontal, 4)

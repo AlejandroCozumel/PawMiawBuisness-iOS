@@ -142,13 +142,14 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = PawMiawNegocios.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = XVMB5B3F2Y;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				GOOGLE_IOS_CLIENT_ID = "";
-				GOOGLE_IOS_REVERSED_CLIENT_ID = "com.pawmiaw.business.google-not-set";
+				GOOGLE_IOS_CLIENT_ID = "960014443772-t98e57nn5b6r26h6er49v2jtkf895k3i.apps.googleusercontent.com";
+				GOOGLE_IOS_REVERSED_CLIENT_ID = "com.googleusercontent.apps.960014443772-t98e57nn5b6r26h6er49v2jtkf895k3i";
 				GOOGLE_SERVER_CLIENT_ID = "960014443772-2bdgi9f9cacgkdted3rab93vd4btf2g3.apps.googleusercontent.com";
 				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "PawMiaw Business";
@@ -164,7 +165,7 @@
 				);
 				MARKETING_VERSION = 1.0;
 				PAWMIAW_API_BASE_URL = "http://localhost:3000/api";
-				PAWMIAW_APPLE_SIGN_IN = NO;
+				PAWMIAW_APPLE_SIGN_IN = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pawmiaw.business;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTS_MACCATALYST = NO;
@@ -183,13 +184,14 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = PawMiawNegocios.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = XVMB5B3F2Y;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				GOOGLE_IOS_CLIENT_ID = "";
-				GOOGLE_IOS_REVERSED_CLIENT_ID = "com.pawmiaw.business.google-not-set";
+				GOOGLE_IOS_CLIENT_ID = "960014443772-t98e57nn5b6r26h6er49v2jtkf895k3i.apps.googleusercontent.com";
+				GOOGLE_IOS_REVERSED_CLIENT_ID = "com.googleusercontent.apps.960014443772-t98e57nn5b6r26h6er49v2jtkf895k3i";
 				GOOGLE_SERVER_CLIENT_ID = "960014443772-2bdgi9f9cacgkdted3rab93vd4btf2g3.apps.googleusercontent.com";
 				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "PawMiaw Business";
@@ -205,7 +207,7 @@
 				);
 				MARKETING_VERSION = 1.0;
 				PAWMIAW_API_BASE_URL = "https://api.pawmiaw.com/api";
-				PAWMIAW_APPLE_SIGN_IN = NO;
+				PAWMIAW_APPLE_SIGN_IN = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pawmiaw.business;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTS_MACCATALYST = NO;

@@ -33,6 +33,8 @@ struct OnboardPlansScreen: View {
     @State private var cycle: PlanCycle = .monthly
     @State private var opened: PlanCatalogEntry?
     @State private var checking = false
+    @State private var startingFree = false
+    @State private var movingToFree = false
 
     /// Free days only for someone who never had a plan (the server says so in `access.hadPlan`).
     private var offersTrial: Bool {
@@ -58,6 +60,7 @@ struct OnboardPlansScreen: View {
                 Text(L("Annual plans bill 10 months upfront.")).font(Theme.text(13)).foregroundStyle(Theme.inkSoft)
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 16, alignment: .top)], spacing: 16) {
+                freeCard
                 ForEach(PlanCatalog.plans) { planCard($0) }
             }
             if !canChoose {
@@ -171,6 +174,50 @@ struct OnboardPlansScreen: View {
         }
     }
 
+    private var freeCard: some View {
+        Card(padding: 20, tint: Hue.mint.color) {
+            Text(L("NO CARD NEEDED").uppercased())
+                .font(.brandText(11, weight: .heavy)).tracking(11 * 0.12).foregroundStyle(Theme.inkOnBright)
+                .padding(.horizontal, 10).padding(.vertical, 4)
+                .background(Hue.mint.color, in: Capsule())
+            Text(L("Free")).font(.brandHeading(28, relativeTo: .title)).foregroundStyle(Theme.inkStrong)
+            Text(L("1 user · 1 location · 1 GB")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blue)
+            Text(L("Work on your own at one location with the core workspace. Upgrade whenever your team grows."))
+                .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+            bullet("1 user · 1 location · 1 GB")
+            bullet("No Olfato AI")
+            Text(L("No charges")).font(.brandHeading(24, relativeTo: .title2)).foregroundStyle(Theme.inkStrong)
+            if canChoose {
+                PMButton(workspace == nil ? L("Start on Free") : L("Continue on Free"), systemImage: "leaf", variant: .outline, fullWidth: true, isWorking: startingFree) {
+                    if workspace != nil {
+                        movingToFree = true
+                    } else {
+                        Task { await startFree() }
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $movingToFree) {
+            if let workspace {
+                WorkspaceFreePlanSheet(workspace: workspace) {
+                    await check()
+                }
+            }
+        }
+    }
+
+    private func startFree() async {
+        startingFree = true
+        defer { startingFree = false }
+        do {
+            let _: EmptyResponse = try await API.post("/provider-subscriptions/free", body: ["newWorkspace": true])
+            await store.load(showLoading: false)
+            if let onClose { onClose() }
+        } catch {
+            Toast.error(error, fallback: L("Could not start the Free plan."))
+        }
+    }
+
     private var enterpriseCard: some View {
         let enterprise = PlanCatalog.enterprise
         return Card(padding: 20, tint: Theme.lavender) {
@@ -178,7 +225,7 @@ struct OnboardPlansScreen: View {
                 .font(.brandText(11, weight: .heavy)).tracking(11 * 0.12).foregroundStyle(Theme.inkStrong)
                 .padding(.horizontal, 10).padding(.vertical, 4)
                 .background(Theme.lavender, in: Capsule())
-            Text("Enterprise").font(.brandHeading(28, relativeTo: .title)).foregroundStyle(Theme.inkStrong)
+            Text(L("Enterprise")).font(.brandHeading(28, relativeTo: .title)).foregroundStyle(Theme.inkStrong)
             Text(L(enterprise.summary)).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blue)
             Text(L(enterprise.description)).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
             ForEach(enterprise.highlights, id: \.self) { bullet($0) }
@@ -219,7 +266,12 @@ struct OnboardPlansScreen: View {
         // Stripe first, so a plan just paid there opens without waiting for its webhook.
         if workspace != nil { await WorkspaceAccess.askStripe() }
         // The plans stay open when it fails, so it says why here.
-        if let error = await store.load(showLoading: false), !(error is CancellationError) { Toast.error(error) }
-        if let onClose, let current = store.current, WorkspaceAccess.isOpen(current) { onClose() }
+        if let error = await store.load(showLoading: false), !(error is CancellationError) {
+            Toast.error(error)
+        } else if let current = store.current, WorkspaceAccess.isOpen(current) {
+            if let onClose { onClose() }
+        } else if opened != nil {
+            Toast.show(L("No active plan found yet. If you just paid, wait a moment and try again."))
+        }
     }
 }

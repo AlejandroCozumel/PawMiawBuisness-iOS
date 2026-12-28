@@ -354,7 +354,8 @@ struct ClientDetailScreen: View {
                 } else {
                     Button(role: .destructive) {
                         let owed = seesMoney && (page.account?.owed ?? 0) > 0 ? Money.format(page.account?.owed, currency: page.account?.currency) : nil
-                        closing = .archiveClient(id: client.id, name: client.ownerName, firstName: client.ownerFirstName?.nonEmpty ?? client.ownerName, owed: owed)
+                        let credit = seesMoney && (page.account?.credit ?? 0) > 0 ? Money.format(page.account?.credit, currency: page.account?.currency) : nil
+                        closing = .archiveClient(id: client.id, name: client.ownerName, firstName: client.ownerFirstName?.nonEmpty ?? client.ownerName, owed: owed, credit: credit)
                     } label: { GlyphLabel(L("Archive client"), icon: "archive") }
                 }
             }

@@ -258,7 +258,7 @@ private struct PlacesLocationsPage: View {
             location: location,
             stats: stats(location.id),
             several: several,
-            here: here ?? (workspace.multiLocation && workspace.selectedLocation?.id == location.id),
+            here: here ?? (workspace.multiLocation && !workspace.allLocationsChosen && workspace.selectedLocation?.id == location.id),
             busy: reactivating == location.id,
             onEdit: { sheet = .edit(location) },
             onGo: { go(location, $0) },
@@ -371,7 +371,8 @@ private struct PlacesLocationsPage: View {
             sheet = nil
             return
         }
-        guard to != .relocate && to != .staff && workspace.multiLocation && workspace.selectedLocation?.id != location.id && workspace.memberLocations.contains(where: { $0.id == location.id }) else {
+        let alreadyHere = !workspace.allLocationsChosen && workspace.selectedLocation?.id == location.id
+        guard to != .relocate && to != .staff && workspace.multiLocation && !alreadyHere && workspace.memberLocations.contains(where: { $0.id == location.id }) else {
             goTo = to.route
             return
         }

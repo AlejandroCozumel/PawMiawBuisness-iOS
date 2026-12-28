@@ -347,7 +347,7 @@ struct ClientsAccountSection: View {
 
     @ViewBuilder
     private func actions(owed: Int) -> some View {
-        if owed > 0 && workspace.can(.salesSell) {
+        if owed > 0 && workspace.can(.salesSell) && workspace.can(.billingRecordPayment) {
             // The Store's counter collects the client's open bills.
             RouteLink(ProviderRoute.storeCheckout(StorePrefill(clientId: client.id))) { GlyphLabel(L("Collect"), icon: "hand-coins") }
                 .buttonStyle(.pm(.primary, size: .compact))

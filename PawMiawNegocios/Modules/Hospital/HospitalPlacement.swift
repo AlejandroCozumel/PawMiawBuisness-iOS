@@ -96,7 +96,7 @@ struct HospPlacementSheet: View {
         }
         async let loadedWards = HospAPI.wards(locationId: detail.locationId)
         async let loadedMembers = HospAPI.members()
-        let board: HospBoard? = try? await API.get("/provider-hospital/board", query: ["locationId": Workspace.shared.locationId])
+        let board: HospBoard? = try? await API.get("/provider-hospital/board", query: ["locationId": detail.locationId ?? Workspace.shared.locationId])
         wards = await loadedWards.filter { $0.status == nil || $0.status == "active" || $0.id == detail.room?.id }
         members = await loadedMembers
         occupied = Dictionary((board?.rooms ?? []).map { ($0.id, $0.occupied ?? 0) }, uniquingKeysWith: { a, _ in a })
@@ -130,7 +130,7 @@ struct HospPlacementSheet: View {
         defer { saving = false }
         do {
             try await model.write("", method: "PATCH", body: body)
-            let raised = (estimate ?? 0) > (detail.estimateAmount ?? 0) && body["estimateAmount"] != nil && detail.isPending
+            let raised = (estimate ?? 0) > (detail.estimateAmount ?? 0) && body["estimateAmount"] != nil
             Toast.show(raised ? L("Saved. The family signs the new estimate.") : L("Saved."))
             roomFull = nil
             dismiss()

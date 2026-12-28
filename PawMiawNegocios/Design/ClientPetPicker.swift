@@ -223,7 +223,7 @@ struct ClientPetPicker: View {
                     adding = NewClient(typed: query ?? "")
                 }
             }
-            if let clientError { Text(clientError).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+            if let clientError { Text(clientError).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coralText) }
         }
         .padding(clientError == nil ? 0 : 12)
         .overlay {
@@ -285,7 +285,7 @@ struct ClientPetPicker: View {
                     }
                 }
             }
-            if let petError { Text(petError).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+            if let petError { Text(petError).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coralText) }
         }
         .padding(petError == nil ? 0 : 12)
         .overlay {

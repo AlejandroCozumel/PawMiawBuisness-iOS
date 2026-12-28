@@ -19,14 +19,32 @@ struct CashQuickEditSaved {
     let taxTreatment: String
     let taxRateBps: Int
     let barcode: String?
+    var quantityOnHand: Int? = nil
 }
 
 extension CashProduct {
     /// The same product with what the quick edit saved.
     fileprivate func updated(_ saved: CashQuickEditSaved) -> CashProduct {
-        CashProduct(catalogItemId: catalogItemId, itemType: itemType, name: saved.name, sku: sku, barcode: saved.barcode, photoUrl: photoUrl, categoryId: categoryId,
+        let updatedStock: CashProductStock? = stock.map { current in
+            guard let qty = saved.quantityOnHand else { return current }
+            let perSale = max(1, current.unitsPerSale ?? 1)
+            let available = qty / perSale
+            let low = current.reorderPoint.map { qty <= $0 } ?? current.lowStock
+            return CashProductStock(
+                inventoryItemId: current.inventoryItemId,
+                unitsPerSale: current.unitsPerSale,
+                available: available,
+                allowBackorder: current.allowBackorder,
+                reorderPoint: current.reorderPoint,
+                lowStock: low,
+                outOfStock: available <= 0,
+                lowStockAlert: current.lowStockAlert,
+                expiredUnits: current.expiredUnits
+            )
+        }
+        return CashProduct(catalogItemId: catalogItemId, itemType: itemType, name: saved.name, sku: sku, barcode: saved.barcode, photoUrl: photoUrl, categoryId: categoryId,
                     unitAmount: saved.unitAmount, currency: currency, productKind: productKind, taxTreatment: saved.taxTreatment, taxRateBps: saved.taxRateBps,
-                    requiresPrescription: requiresPrescription, controlSchedule: controlSchedule, stock: stock)
+                    requiresPrescription: requiresPrescription, controlSchedule: controlSchedule, stock: updatedStock)
     }
 }
 
@@ -189,7 +207,8 @@ struct CashQuickEditSheet: View {
                 onSaved(CashQuickEditSaved(
                     catalogItemId: item.id, name: trimmed, unitAmount: amount, taxTreatment: treatment,
                     taxRateBps: CashCatalogRules.effectiveRate(treatment: treatment, rateBps: ownRate, settings: settings),
-                    barcode: countsStock && canEditInventory ? barcode.nonEmpty : item.inventory?.barcode
+                    barcode: countsStock && canEditInventory ? barcode.nonEmpty : item.inventory?.barcode,
+                    quantityOnHand: countsStock && canEditInventory ? count : nil
                 ))
                 Toast.show(LF("%@ was updated.", trimmed))
                 announceDataChanged()

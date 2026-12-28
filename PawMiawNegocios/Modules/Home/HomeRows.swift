@@ -269,6 +269,7 @@ struct HomeVisitRow: View {
         } label: {
             IconCircleLabel(bordered: false)
         }
+        .accessibilityLabel(L("More options"))
         .disabled(busy)
     }
 

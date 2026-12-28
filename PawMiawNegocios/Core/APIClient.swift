@@ -225,11 +225,17 @@ enum API {
             (data, response) = try await APIConfig.urlSession.data(for: request)
         } catch let error as URLError {
             if error.code == .cancelled { throw CancellationError() }
+            if error.code == .timedOut {
+                throw APIError(status: 0, message: L("The request took too long. Please try again."), code: "timeout", fields: [:])
+            }
+            if error.code == .secureConnectionFailed || error.code == .serverCertificateUntrusted {
+                throw APIError(status: 0, message: L("Could not reach the server securely. Check your connection and try again."), code: "tls_error", fields: [:])
+            }
             throw APIError.offline()
         }
         guard let http = response as? HTTPURLResponse else { throw APIError.offline() }
         guard (200..<300).contains(http.statusCode) else {
-            if http.statusCode == 401, SessionToken.current != nil {
+            if http.statusCode == 401, SessionToken.current != nil, path != "/auth/validate-session" {
                 NotificationCenter.default.post(name: .pawMiawSessionMayHaveExpired, object: nil)
             }
             let error = errorFrom(data: data, status: http.statusCode)
@@ -279,7 +285,14 @@ enum API {
         let raw = try? decoder.decode(JSONValue.self, from: data)
         if let body = try? decoder.decode(ServerErrorBody.self, from: data) {
             // Paused by its plan: one plain sentence, never the server's raw refusal.
-            let message = body.code == "workspace_locked" ? L("This business is paused, so nothing can be changed until its plan is resolved.") : body.error
+            let message: String
+            if body.code == "workspace_locked" {
+                message = L("This business is paused, so nothing can be changed until its plan is resolved.")
+            } else if body.error == "Unauthorized" || body.error == "No autorizado." {
+                message = L("Your session expired. Please sign in again.")
+            } else {
+                message = body.error
+            }
             return APIError(status: status, message: message, code: body.code, fields: body.fields, body: raw)
         }
         let fallback: String

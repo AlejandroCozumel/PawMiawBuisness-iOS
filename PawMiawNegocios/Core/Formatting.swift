@@ -22,6 +22,16 @@ enum PetWeight {
 }
 
 enum Money {
+    static func symbol(for currency: String? = nil) -> String {
+        switch (currency ?? Workspace.shared.currency).uppercased() {
+        case "EUR": "€"
+        case "PEN": "S/"
+        case "GTQ": "Q"
+        case "CRC": "₡"
+        default: "$"
+        }
+    }
+
     /// "$1,234.50 MXN" — the web's `formatMoney`.
     static func format(_ cents: Int?, currency: String? = nil) -> String {
         let value = Double(cents ?? 0) / 100
@@ -32,18 +42,18 @@ enum Money {
         formatter.maximumFractionDigits = 2
         let number = formatter.string(from: NSNumber(value: value)) ?? String(format: "%.2f", value)
         let code = (currency ?? Workspace.shared.currency).uppercased()
-        return "$\(number) \(code)"
+        return "\(symbol(for: code))\(number) \(code)"
     }
 
     /// "$1,234.50" without the currency, for tight rows.
-    static func short(_ cents: Int?) -> String {
+    static func short(_ cents: Int?, currency: String? = nil) -> String {
         let value = Double(cents ?? 0) / 100
         let formatter = NumberFormatter()
-        formatter.locale = Locale(identifier: "en_US")
+        formatter.locale = Locale(identifier: LocalizationManager.shared.currentLanguage == .spanish ? "es_MX" : "en_US")
         formatter.numberStyle = .decimal
         formatter.minimumFractionDigits = 2
         formatter.maximumFractionDigits = 2
-        return "$" + (formatter.string(from: NSNumber(value: value)) ?? String(format: "%.2f", value))
+        return symbol(for: currency) + (formatter.string(from: NSNumber(value: value)) ?? String(format: "%.2f", value))
     }
 
     /// An amount typed by a person to cents; nil when there is none or it can't be read.

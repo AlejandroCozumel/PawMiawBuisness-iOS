@@ -81,6 +81,21 @@ enum Permission: String, CaseIterable {
     case billingApplyDiscount = "billing.apply_discount"
     case billingWaiveVisit = "billing.waive_visit"
     case billingManage = "billing.manage"
+
+    /// Read-only permissions allowed while a paused business is open in read-only mode.
+    var isReadOnly: Bool {
+        switch self {
+        case .appointmentsView, .staysView, .hospitalView, .catalogView, .inventoryView,
+             .clientsView, .recordsView, .followupsView, .inboxView, .staffView,
+             .billingView, .financeDesk, .financeView, .olfatoChat,
+             .notificationsAppointments, .notificationsProviderFollowups,
+             .notificationsRecordsDocumentation, .notificationsBilling,
+             .notificationsClientMessages, .notificationsClientFacingReminders:
+            true
+        default:
+            false
+        }
+    }
 }
 
 /// Money reading in three levels (backend docs/money-access-levels.md):
@@ -142,12 +157,13 @@ enum WorkspaceRole: String, CaseIterable, Identifiable {
 
 /// The kinds of business a workspace runs (`enabledCategories`).
 enum BusinessCategory: String, CaseIterable {
-    case vet, emergency, groomer, boarding, daycare, sitter, walker, trainer, other
+    case vet, emergency, pharmacy, groomer, boarding, daycare, sitter, walker, trainer, other
 
     var label: String {
         switch self {
         case .vet: L("Veterinary clinic")
         case .emergency: L("Emergency")
+        case .pharmacy: L("Pharmacy")
         case .groomer: L("Grooming")
         case .boarding: L("Boarding")
         case .daycare: L("Daycare")

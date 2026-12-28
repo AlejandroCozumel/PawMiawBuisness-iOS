@@ -844,7 +844,7 @@ struct CashFinanceOverview: View {
         let cash = dashboard.cash
         return CashFinCard(title: L("Register"), hint: L("Shifts closed in this period and what their count was off by."), icon: "scale", action: {
             if cashCanRunShift(workspace) {
-                RouteLink(ProviderRoute.section(.store)) { CashFinCardLinkLabel(title: L("Open the register")) }.buttonStyle(.plain)
+                RouteLink(ProviderRoute.storeRegister(locationId: workspace.locationId)) { CashFinCardLinkLabel(title: L("Open the register")) }.buttonStyle(.plain)
             }
         }) {
             if let cash, cash.closedShifts > 0 {

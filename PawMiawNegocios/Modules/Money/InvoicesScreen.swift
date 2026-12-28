@@ -585,8 +585,19 @@ struct InvoicesScreen: View {
                            : workspace.can(.billingFinalizeInvoice) ? L("Send them to the desk when ready") : L("Waiting for someone to review"),
                        icon: "pen-line", accent: Theme.aqua, attention: (summary?.draft.needsPrice ?? 0) > 0,
                        active: (model.filter == .draft || model.filter == .unpriced) && !model.charging) {
-                // With drafts still to price, the number opens those: they are what holds a charge back.
-                toggle((summary?.draft.needsPrice ?? 0) > 0 && model.filter != .draft ? .unpriced : .draft)
+                // With drafts still to price, tap cycles: unpriced -> all drafts -> clear.
+                if (summary?.draft.needsPrice ?? 0) > 0 {
+                    model.charging = false
+                    if model.filter == .unpriced {
+                        model.filter = .draft
+                    } else if model.filter == .draft {
+                        model.filter = nil
+                    } else {
+                        model.filter = .unpriced
+                    }
+                } else {
+                    toggle(.draft)
+                }
             },
             ModuleStat("collected", label: level >= .finances ? L("Collected this month") : L("Collected today"), value: model.collected.map { cashMoney($0) } ?? "—",
                        hint: L("Payments less refunds · see who paid"), icon: "banknote", accent: ProviderState.done.color, active: collectedOn) {

@@ -201,7 +201,7 @@ struct RecordsField: Identifiable {
     // MARK: Option lists
 
     static let diagnosisStatus: [(value: String, label: String)] = [("active", "Active@state"), ("monitoring", "Monitoring"), ("resolved", "Resolved")]
-    static let medicationStatus: [(value: String, label: String)] = [("active", "Active@state"), ("completed", "Completed@state")]
+    static let medicationStatus: [(value: String, label: String)] = [("active", "Active@state"), ("completed", "Completed@state"), ("stopped", "Stopped@state")]
     static let allergyStatus: [(value: String, label: String)] = [("active", "Active@state"), ("inactive", "Inactive@state")]
     static let allergySeverity: [(value: String, label: String)] = [("mild", "Mild"), ("moderate", "Moderate"), ("severe", "Severe")]
     static let routes: [(value: String, label: String)] = [

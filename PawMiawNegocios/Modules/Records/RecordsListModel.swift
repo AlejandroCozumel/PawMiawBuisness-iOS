@@ -224,14 +224,15 @@ final class RecordsListModel: ObservableObject {
         let mine = currentMemberId
         let d = days
         let page = Self.toCompletePage
+        let place = location
 
-        let draftsPage = recordsStart(a.records) { try await RecordsAPI.records(limit: 1, offset: 0, status: "draft", readyToSign: true, member: records.member, unassigned: records.unassigned) }
-        let signedPage = recordsStart(a.records) { try await RecordsAPI.records(limit: 1, offset: 0, status: "active", member: records.member, unassigned: records.unassigned) }
+        let draftsPage = recordsStart(a.records) { try await RecordsAPI.records(limit: 1, offset: 0, status: "draft", readyToSign: true, member: records.member, unassigned: records.unassigned, location: place) }
+        let signedPage = recordsStart(a.records) { try await RecordsAPI.records(limit: 1, offset: 0, status: "active", member: records.member, unassigned: records.unassigned, location: place) }
         let overduePage = recordsStart(a.followUps) { try await RecordsAPI.followUps(limit: 1, offset: 0, kind: "care", member: followUps.member, unassigned: followUps.unassigned, dueTo: d.yesterday) }
         let weekPage = recordsStart(a.followUps) { try await RecordsAPI.followUps(limit: 1, offset: 0, kind: "care", member: followUps.member, unassigned: followUps.unassigned, dueFrom: d.today, dueTo: d.weekEnd) }
         let paperworkPage = recordsStart(a.followUps) { try await RecordsAPI.followUps(limit: page, offset: 0, kind: "paperwork", member: a.followUpsAnyone ? nil : mine) }
-        let toSignPage = recordsStart(a.records && a.signRecords) { try await RecordsAPI.records(limit: page, offset: 0, status: "draft", readyToSign: true, member: a.assignAnyone ? nil : mine) }
-        let unfinishedPage = recordsStart(a.records) { try await RecordsAPI.records(limit: page, offset: 0, status: "draft", unfinished: true, member: a.assignAnyone ? nil : mine) }
+        let toSignPage = recordsStart(a.records && a.signRecords) { try await RecordsAPI.records(limit: page, offset: 0, status: "draft", readyToSign: true, member: a.assignAnyone ? nil : mine, location: place) }
+        let unfinishedPage = recordsStart(a.records) { try await RecordsAPI.records(limit: page, offset: 0, status: "draft", unfinished: true, member: a.assignAnyone ? nil : mine, location: place) }
         let clientsPage = recordsStart { try await RecordsAPI.clients(limit: 50, member: clients.member, unassigned: clients.unassigned) }
 
         drafts = await draftsPage.value?.total

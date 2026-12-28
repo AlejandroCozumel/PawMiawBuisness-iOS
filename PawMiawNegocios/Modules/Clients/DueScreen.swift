@@ -44,6 +44,7 @@ struct DueScreen: View {
     private var canBook: Bool { workspace.can(.appointmentsCreate) && workspace.can(.clientsView) }
     /// Closing a follow-up, or putting it off, is working on follow-ups.
     private var canWorkFollowUps: Bool { workspace.can(.followupsEdit) }
+    private var canCompleteFollowUps: Bool { workspace.can(.followupsComplete) }
 
     var body: some View {
         Group {
@@ -329,6 +330,8 @@ struct DueScreen: View {
                 }
                 .buttonStyle(.pm(.outline, size: .compact))
                 .disabled(working != nil)
+            }
+            if canCompleteFollowUps && canRemind, item.followUpId != nil {
                 PMButton(L("Done"), systemImage: "circle-check", variant: .outline, size: .compact) { done(item) }
                     .disabled(working != nil)
                     .accessibilityHint(L("It was done, or it no longer applies: take it off the list."))
@@ -422,10 +425,11 @@ struct DueScreen: View {
                 }
                 if channel == "whatsapp", let link = result.link.flatMap(URL.init(string:)) {
                     openURL(link)
-                    Toast.show(L("WhatsApp is open with the message."))
+                    Toast.show(L("WhatsApp prepared with the message."))
                 } else {
                     Toast.show(L("Reminder sent in PawMiaw."))
                 }
+                announceDataChanged()
                 await load()
             } catch {
                 Toast.error(error)

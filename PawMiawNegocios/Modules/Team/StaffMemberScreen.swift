@@ -197,7 +197,7 @@ struct StaffMemberScreen: View {
         let wouldTakeVisits = suspended ? (waitingAccess?.contains(Permission.appointmentsComplete.rawValue) ?? false) : member.takesVisits
         let prescribes = workspace.offers(.vet, .emergency)
         let signs = (suspended ? (waitingAccess ?? []) : member.effective).contains(Permission.recordsApprove.rawValue)
-        let credentialsShown = prescribes ? (member.roleKey == "vet" || signs) : member.roleKey != "receptionist"
+        let credentialsShown = prescribes ? (member.roleKey == "vet" || member.roleKey == "support_staff" || signs) : member.roleKey != "receptionist"
         let locations = workspace.activeLocations
 
         ScrollViewReader { proxy in
@@ -237,7 +237,7 @@ struct StaffMemberScreen: View {
                     TeamMemberOnlineCard(memberId: member.id, name: member.shownName, canEdit: canEdit || workspace.can(.workspaceEdit), settings: online, loaded: onlineLoaded) { online = $0 }
                     TeamServiceAreaCard(memberId: member.id, name: member.shownName, canEdit: canEdit)
                 }
-                if locations.count >= 2 {
+                if locations.count >= 2 && member.roleKey != "owner" && member.roleKey != "admin" {
                     TeamMemberLocationsCard(member: member, locations: locations, canEdit: canEdit) { ids in
                         try await save(Changes(locationIds: ids))
                     }

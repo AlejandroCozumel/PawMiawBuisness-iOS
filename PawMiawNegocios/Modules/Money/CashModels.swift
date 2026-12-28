@@ -148,6 +148,7 @@ struct CashSale: Codable, Identifiable, Hashable {
     let note: String?
     let cancelReason: String?
     let canceledAt: String?
+    var receiptEmailedTo: String? = nil
     let lines: [CashSaleLine]
     let payments: [CashSalePayment]
     let returns: [CashSaleReturn]

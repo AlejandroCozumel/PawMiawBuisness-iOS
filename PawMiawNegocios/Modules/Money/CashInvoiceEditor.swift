@@ -650,12 +650,16 @@ struct CashInvoiceEditorSheet: View {
         ]
         if let target { input["status"] = target }
         if !dateLocked { input["issuedAt"] = DateText.dayKey(issuedAt) }
-        if target == "ready_for_payment" { input["dueAt"] = CashDay.today } else if target == "open" { input["dueAt"] = DateText.dayKey(dueAt) }
+        if target == "ready_for_payment" {
+            if bill == nil || bill?.status == "draft" { input["dueAt"] = CashDay.today }
+        } else if target == "open" {
+            input["dueAt"] = DateText.dayKey(dueAt)
+        }
         if let revision = bill?.revision { input["expectedRevision"] = revision }
         if bill == nil, let place = workspace.locationId { input["locationId"] = place }
         if canDiscount {
             input["discountAmount"] = discount ?? 0
-            input["discountReason"] = (discount ?? 0) > 0 ? discountReason.nonEmpty : nil
+            input["discountReason"] = discountNeedsReason ? discountReason.nonEmpty : nil
         }
         working = true
         Task {

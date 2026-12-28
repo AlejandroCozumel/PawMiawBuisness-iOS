@@ -647,8 +647,8 @@ private struct StaysVisitChangeSheet: View {
                 if !overnight { body["durationMinutes"] = minutes }
             }
             if reassigned {
-                body["memberId"] = memberId.nonEmpty
-                body["reason"] = reason.nonEmpty
+                body.updateValue(memberId.nonEmpty, forKey: "memberId")
+                body.updateValue(reason.nonEmpty, forKey: "reason")
             }
             if overlapOk { body["allowDoubleBooking"] = true }
             do {

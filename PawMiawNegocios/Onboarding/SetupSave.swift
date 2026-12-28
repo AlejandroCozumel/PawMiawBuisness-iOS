@@ -114,7 +114,8 @@ extension OnboardSetupModel {
 
     private func saveServices(form: FormState) async {
         let chosen = chosenServices
-        let problem: String? = chosen.isEmpty
+        let stayOnlySelected = !categories.isEmpty && categories.allSatisfy { OnboardSetupModel.stayOnly.contains($0) }
+        let problem: String? = (chosen.isEmpty && !stayOnlySelected)
             ? L("Tick at least one service you offer.")
             : (categoriesWithoutServices.isEmpty ? nil : L("Each kind of care needs at least one service. Tick one, or go back and switch that kind of care off."))
         guard form.check([("services", problem)]) else { return }

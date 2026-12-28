@@ -63,6 +63,7 @@ final class SessionStore: ObservableObject {
     enum Phase: Equatable { case checking, signedOut, signedIn(AuthUser) }
 
     @Published private(set) var phase: Phase = .checking
+    private var revalidatingTask: Task<Void, Never>?
     var user: AuthUser? { if case .signedIn(let user) = phase { return user }; return nil }
 
     private let userKey = "pawmiaw_negocios_user"
@@ -143,23 +144,35 @@ final class SessionStore: ObservableObject {
         try await API.send("POST", "/auth/forget-password", body: ["email": email, "redirectTo": APIConfig.webOrigin.appendingPathComponent("reset-password").absoluteString])
     }
 
-    /// Checks the stored session once with the server; signs out when it ended.
+    /// Checks the stored session once with the server (deduplicated across concurrent 401s); signs out when it ended.
     func revalidate() async {
-        guard SessionToken.current != nil else { phase = .signedOut; return }
-        do {
-            let body: ValidateBody = try await API.get("/auth/validate-session")
-            if body.valid, let user = body.user {
-                remember(user)
-                phase = .signedIn(user)
-            } else {
-                clear()
-            }
-        } catch let error as APIError where error.status == 401 {
-            clear()
-        } catch {
-            // Offline: keep the person signed in with what we know.
-            if case .checking = phase { phase = user.map { .signedIn($0) } ?? .signedOut }
+        if let existing = revalidatingTask {
+            await existing.value
+            return
         }
+        let task = Task { @MainActor in
+            defer { revalidatingTask = nil }
+            guard SessionToken.current != nil else { phase = .signedOut; return }
+            let wasSignedIn = user != nil
+            do {
+                let body: ValidateBody = try await API.get("/auth/validate-session")
+                if body.valid, let user = body.user {
+                    remember(user)
+                    phase = .signedIn(user)
+                } else {
+                    clear()
+                    if wasSignedIn { Toast.error(L("Your session expired. Please sign in again.")) }
+                }
+            } catch let error as APIError where error.status == 401 {
+                clear()
+                if wasSignedIn { Toast.error(L("Your session expired. Please sign in again.")) }
+            } catch {
+                // Offline: keep the person signed in with what we know.
+                if case .checking = phase { phase = user.map { .signedIn($0) } ?? .signedOut }
+            }
+        }
+        revalidatingTask = task
+        await task.value
     }
 
     func signOut() async {

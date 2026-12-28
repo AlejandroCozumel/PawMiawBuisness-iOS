@@ -221,6 +221,10 @@ struct BookingPrefill: Hashable {
     var notes: String? = nil
     /// "Sin cita": the pet is here now.
     var walkIn: Bool = false
+    /// An incoming emergency arrival ("voy en camino") to mark arrived once the walk-in saves.
+    var onTheWayId: String? = nil
+    /// Pre-enables emergency triage on a walk-in.
+    var emergency: Bool = false
 }
 
 /// A sale at the Store, filled in by the screen that sends someone to the counter

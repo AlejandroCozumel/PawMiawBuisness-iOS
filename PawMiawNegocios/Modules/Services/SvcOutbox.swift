@@ -256,12 +256,12 @@ final class SvcOutbox: ObservableObject {
         flushSoon()
     }
 
-    /// "Discard": the press is forgotten, with whatever of the same visit was waiting behind it.
+    /// "Discard": the press is forgotten, with whatever of the same visit (including route batches) was waiting behind it.
     func discard(_ id: String) {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         let target = entries[index]
         set(entries.enumerated().filter { offset, entry in
-            entry.id != id && !(entry.itemId == target.itemId && offset > index && entry.isPress)
+            entry.id != id && !(entry.itemId == target.itemId && offset > index)
         }.map(\.element))
     }
 

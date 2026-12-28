@@ -38,7 +38,8 @@ struct IconBadge: View {
 
     private var inkColor: Color {
         switch ink {
-        case .onAccent: Theme.onBlue
+        case .onAccent:
+            accent == Theme.lime || accent == Theme.mango || accent == Theme.butter ? Theme.inkOnBright : Theme.onBlue
         case .strong: washPercent != nil ? Theme.inkStrong : Theme.inkOnBright
         case .accent: accent
         }

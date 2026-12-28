@@ -157,6 +157,7 @@ enum SearchRules {
         return SearchAction.all.filter { action in
             switch action.offer {
             case .stays where !w.offers(.boarding, .daycare, .sitter): return false
+            case .hospital where !w.offers(.vet, .emergency): return false
             case .grooming where !w.offers(.groomer): return false
             case .groups where !w.offers(.walker, .trainer): return false
             case .homeVisits where !w.offersHomeVisits: return false
@@ -225,7 +226,7 @@ enum SearchText {
 struct SearchAction: Hashable {
     enum Kind { case action, page }
     /// What the business must offer for it to show.
-    enum Offer { case stays, grooming, groups, homeVisits, pharmacy }
+    enum Offer { case stays, hospital, grooming, groups, homeVisits, pharmacy }
     /// What an action opens instead of a page (the web's sheets).
     enum Opens: Hashable { case section(ProviderSection), newAppointment, newClient, newRecord }
 
@@ -259,6 +260,7 @@ struct SearchAction: Hashable {
         SearchAction(id: "page-home", label: "Home", kind: .page, icon: "building-2", opens: .section(.home), keywords: ["inicio", "hoy", "today", "tablero"]),
         SearchAction(id: "page-agenda", label: "Schedule", kind: .page, icon: "calendar-days", opens: .section(.schedule), keywords: ["agenda", "calendario", "calendar", "citas", "appointments", "schedule"], needs: [.appointmentsView]),
         SearchAction(id: "page-stays", label: "Stays", kind: .page, icon: "bed-double", opens: .section(.stays), keywords: ["estancias", "hotel", "guarderia", "daycare", "boarding", "hospedaje"], needs: [.staysView], offer: .stays),
+        SearchAction(id: "page-hospital", label: "Hospital", kind: .page, icon: "hospital", opens: .section(.hospital), keywords: ["hospital", "hospitalizacion", "internados", "jaulas", "urgencias", "ward", "inpatient", "icu"], needs: [.hospitalView], offer: .hospital),
         SearchAction(id: "page-groups", label: "Walks & classes", kind: .page, icon: "dog", opens: .section(.groups), keywords: ["paseos", "clases", "grupal", "grupo", "paseo grupal", "clase grupal", "entrenamiento", "walks", "classes", "group", "training"], needs: [.appointmentsView], offer: .groups),
         SearchAction(id: "page-grooming", label: "Grooming", kind: .page, icon: "scissors", opens: .section(.grooming), keywords: ["estetica", "peluqueria", "bano", "corte", "groomer", "grooms", "bath", "haircut"], needs: [.appointmentsView], offer: .grooming),
         SearchAction(id: "page-home-visits", label: "Home visits", kind: .page, icon: "house", opens: .section(.homeVisits), keywords: ["domicilio", "visitas a domicilio", "a domicilio", "paseos", "paseador", "cuidador", "en casa", "ruta", "walks", "walker", "sitter", "drop-in"], anyOf: [.appointmentsView, .staysView], offer: .homeVisits),

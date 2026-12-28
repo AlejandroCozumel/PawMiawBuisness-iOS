@@ -41,7 +41,13 @@ struct HospUpdatesTab: View {
                         selection: Binding(get: { visibility ?? (onApp ? "owner" : "internal") }, set: { visibility = $0 }),
                         minimum: 140
                     )
-                    if !onApp { HospHint(text: L("The family isn’t on PawMiaw: updates stay with the team. Call them.")) }
+                    if !onApp {
+                        HospHint(text: L("The family isn’t on PawMiaw: updates stay with the team. Call them."))
+                    } else if toFamily {
+                        FormNotice(tone: .warn, message: LF("Visible to %@ in PawMiaw.", detail.client?.name ?? L("the family")), icon: "users")
+                    } else {
+                        HospHint(text: L("Team only — never shown to the family."))
+                    }
                     PMTextField(L("Message"), text: $message, key: "message", form: form,
                                 prompt: toFamily ? LF("e.g. %@ ate a little and is resting. Fluids continue tonight.", detail.patient?.name ?? L("the patient")) : L("e.g. Watch the IV line; restless after 22:00"),
                                 multiline: true, required: true)
@@ -50,7 +56,7 @@ struct HospUpdatesTab: View {
                         FormChoices(options: HospWords.conditions.map { OptionCard($0, title: HospWords.condition($0), icon: nil, accent: HospTone.condition($0)) },
                                     selection: hospClearing($condition), minimum: 120)
                     }
-                    PhotoField(label: L("Photo"), draft: $photo, allowsRemove: false)
+                    PhotoField(label: L("Photo"), draft: $photo, allowsRemove: true)
                     PMButton(toFamily ? L("Send to the family") : L("Save note"), systemImage: "send", fullWidth: true, isWorking: sending) { send() }
                 }
             }

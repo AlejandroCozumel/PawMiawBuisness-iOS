@@ -1172,6 +1172,12 @@
 "Nights, or just the day." = "Noches, o solo el día.";
 "Only rooms that fit can be chosen." = "Solo se pueden elegir las habitaciones que le quedan.";
 
+"Stay deposit · %@" = "Anticipo de estancia · %@";
+
+"Add the emergency contact’s name." = "Agrega el nombre del contacto de emergencia.";
+"Add the emergency contact’s phone." = "Agrega el teléfono del contacto de emergencia.";
+"Enter a price for each extra." = "Ingresa un precio para cada extra.";
+
 "Change the time" = "Cambiar la hora";
 "Choose someone else" = "Elegir a otra persona";
 "Choose someone else." = "Elige a otra persona.";
