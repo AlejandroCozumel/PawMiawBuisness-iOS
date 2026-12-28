@@ -47,7 +47,7 @@ struct RecordDetailScreen: View {
     private var wide: Bool { sizeClass == .regular }
 
     var body: some View {
-        PageScroll(maxWidth: wide ? 1120 : 820, refresh: { await load() }) {
+        PageScroll(refresh: { await load() }) {
             if !access.viewRecords {
                 NoAccessState(message: L("Ask the workspace owner to let your role see records."))
             } else if let record {

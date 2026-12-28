@@ -87,7 +87,7 @@ struct HospUpdatesTab: View {
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(teamOnly ? AnyShapeStyle(Theme.surface) : AnyShapeStyle(Theme.wash(Theme.aqua, 8)), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+                .background(teamOnly ? Theme.surface : Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
                 .overlay {
                     if teamOnly {
                         RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4]))
@@ -236,7 +236,7 @@ struct HospBillTab: View {
                             HStack(alignment: .top, spacing: 10) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(lineLabel(line.label ?? "")).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                                    if line.needsPrice { Chip(text: L("Needs a price"), tone: .custom(Theme.mango), dot: Theme.mango, percent: 18) }
+                                    if line.needsPrice { Chip.missing(L("Needs a price")) }
                                     if let description = line.description?.nonEmpty { Text(lineDescription(description)).font(Theme.text(12)).foregroundStyle(Theme.inkSoft) }
                                 }
                                 Spacer(minLength: 6)
@@ -251,16 +251,9 @@ struct HospBillTab: View {
                     }
                     if unpriced > 0 {
                         RowDivider()
-                        HStack(alignment: .top, spacing: 6) {
-                            Glyph("triangle-alert", size: 14).foregroundStyle(Theme.mango).padding(.top, 1)
-                            Text(unpriced == 1
+                        NoticeCard(tone: .problem, title: unpriced == 1
                                  ? L("A line has no price: the bill can’t be charged until it has one, or is marked a courtesy.")
                                  : LF("%d lines have no price: the bill can’t be charged until they have one, or are marked a courtesy.", unpriced))
-                        }
-                        .font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                        .padding(.horizontal, 16).padding(.vertical, 10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.wash(Theme.mango, 14))
                     }
                 }
                 Card(spacing: 12) {

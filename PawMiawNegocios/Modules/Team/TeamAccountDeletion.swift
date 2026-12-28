@@ -187,7 +187,7 @@ struct TeamAccountDeletionPanel: View {
     var body: some View {
         Group {
             if !statusLoaded {
-                TeamPanel(title: L("Delete account"), systemImage: "trash-2", tint: Theme.coral) {
+                TeamPanel(title: L("Delete account"), systemImage: "trash-2", tint: Theme.destructive) {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 100)
                 }
             } else if isPending || isExecuting {
@@ -222,7 +222,7 @@ struct TeamAccountDeletionPanel: View {
         let outcomes = TeamDeletionWords.scheduledOutcomes(status)
         return TeamPanel(title: isExecuting ? L("Permanent deletion is in progress") : L("Account deletion scheduled"),
                          subtitle: TeamDeletionWords.scheduledSummary(status?.scheduledFor, executing: isExecuting),
-                         systemImage: "clock-3", tint: Theme.coral) {
+                         systemImage: "clock-3", tint: Theme.destructive) {
             if !isExecuting {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(outcomes, id: \.self) { line in Text(line).font(Theme.text(14)).foregroundStyle(Theme.inkSoft) }
@@ -230,13 +230,13 @@ struct TeamAccountDeletionPanel: View {
                 PMButton(L("Cancel account deletion"), isWorking: cancelling) { cancelDeletion() }
             }
         }
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.coral, lineWidth: Theme.borderWidth))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.destructive, lineWidth: Theme.borderWidth))
     }
 
     // MARK: Not scheduled
 
     private var panel: some View {
-        TeamPanel(title: L("Delete account"), subtitle: TeamDeletionWords.summary(graceHours), systemImage: "trash-2", tint: Theme.coral) {
+        TeamPanel(title: L("Delete account"), subtitle: TeamDeletionWords.summary(graceHours), systemImage: "trash-2", tint: Theme.destructive) {
             if expanded {
                 Text((codeSent ? L("Step 2 of 2 · Confirm with the code we emailed you") : L("Step 1 of 2 · Review what permanent deletion removes")).uppercased())
                     .font(Theme.text(12, weight: .bold)).tracking(0.6).foregroundStyle(Theme.destructive)
@@ -251,7 +251,7 @@ struct TeamAccountDeletionPanel: View {
                 }
             }
         }
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.mix(Theme.coral, 58, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.mix(Theme.destructive, 58, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
     }
 
     @ViewBuilder
@@ -299,7 +299,7 @@ struct TeamAccountDeletionPanel: View {
         let owned = impact.ownedHouseholds ?? []
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Glyph("triangle-alert", size: 16).foregroundStyle(Theme.coral)
+                Glyph("triangle-alert", size: 16).foregroundStyle(Theme.destructive)
                 Text(L("This is the permanent deletion boundary"))
             }
             .font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong)
@@ -322,12 +322,12 @@ struct TeamAccountDeletionPanel: View {
             if !(impact.providerWorkspaces ?? []).isEmpty {
                 TeamIconLine(icon: "users", tint: Theme.blue, text: L("Provider workspace records remain business-owned. Your personal profile and staff membership will be removed."))
             }
-            TeamIconLine(icon: "clock-3", tint: Theme.coral, text: "\(L("Permanent deletion begins after")) \(impact.gracePeriodHours ?? 0) \(L("hours. Until then, your account is frozen and you can cancel from the app or the security email."))")
+            TeamIconLine(icon: "clock-3", tint: Theme.destructive, text: "\(L("Permanent deletion begins after")) \(impact.gracePeriodHours ?? 0) \(L("hours. Until then, your account is frozen and you can cancel from the app or the security email."))")
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.coral, lineWidth: Theme.borderWidth))
+        .overlay(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous).strokeBorder(Theme.destructive, lineWidth: Theme.borderWidth))
     }
 
     /// What happens to one household the person owns: theirs to decide when another adult has full access.
@@ -349,7 +349,7 @@ struct TeamAccountDeletionPanel: View {
                 )
                 .disabled(scheduling)
                 if let error = householdErrors[household.id] {
-                    Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral)
+                    FieldError(error)
                 }
             }
         } else {
@@ -381,7 +381,7 @@ struct TeamAccountDeletionPanel: View {
             }
             ForEach(holdLines(impact), id: \.self) { line in
                 HStack(alignment: .top, spacing: 8) {
-                    Glyph("clock-3", size: 16).foregroundStyle(Theme.coral).padding(.top, 2)
+                    Glyph("clock-3", size: 16).foregroundStyle(Theme.destructive).padding(.top, 2)
                     Text(line)
                 }
                 .font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)

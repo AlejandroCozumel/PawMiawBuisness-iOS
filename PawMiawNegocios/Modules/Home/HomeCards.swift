@@ -52,7 +52,7 @@ struct HomeChecklistCard: View {
                 folded: foldedBinding
             )
             if open {
-                RowDivider(color: Theme.aqua)
+                RowDivider()
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(left == 1 ? L("1 thing left to make it work well.") : LF("%d things left to make it work well.", left))
@@ -69,7 +69,6 @@ struct HomeChecklistCard: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background { Rectangle().fill(Theme.wash(Theme.aqua, 8)) }
                 RowDivider()
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(visible.enumerated()), id: \.element.id) { index, item in
@@ -119,7 +118,7 @@ struct HomeChecklistCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .cardSurface(fill: AnyShapeStyle(Theme.surface), accent: Theme.aqua, elevated: true)
+        .cardSurface()
     }
 
     private func dismiss(_ id: String, _ dismissed: Bool) {
@@ -245,17 +244,11 @@ private struct HomeChecklistRow: View {
 
     var body: some View {
         let done = item.done == true
-        let iconShape = RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous)
-        let accent = done ? Hue.mint.color : Theme.aqua
         let why = HomeChecklistMeta.why(item)
 
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 12) {
-                Glyph(HomeChecklistMeta.icon(item.id), size: 16)
-                    .foregroundStyle(Theme.inkStrong)
-                    .frame(width: 34, height: 34)
-                    .background(Theme.wash(accent, done ? 34 : 24), in: iconShape)
-                    .overlay(iconShape.strokeBorder(Theme.mix(accent, 52, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
+                BandIcon(icon: HomeChecklistMeta.icon(item.id), tone: done ? Hue.mint.color : Theme.aqua)
                 Text(HomeChecklistMeta.title(item.id))
                     .font(.brandHeading(15.5, relativeTo: .subheadline))
                     .foregroundStyle(Theme.inkStrong)
@@ -270,11 +263,9 @@ private struct HomeChecklistRow: View {
                     .frame(width: 24, height: 24)
                     .accessibilityLabel(L("Done"))
                 } else {
-                    Circle()
-                        .fill(Theme.surface)
-                        .overlay(Circle().strokeBorder(Theme.borderStrong, lineWidth: Theme.borderWidth))
-                        .frame(width: 24, height: 24)
-                        .accessibilityHidden(true)
+                    Glyph("circle-alert", size: 24)
+                        .foregroundStyle(Theme.destructive)
+                        .accessibilityLabel(L("Missing"))
                 }
             }
 
@@ -316,12 +307,6 @@ private struct HomeChecklistRow: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            Rectangle().fill(done ? AnyShapeStyle(Theme.rowGround(Hue.mint.color)) : AnyShapeStyle(Theme.surface))
-        }
-        .overlay(alignment: .leading) {
-            if done { Rectangle().fill(Hue.mint.color).frame(width: 5) }
-        }
     }
 
     /// Once done: where the team's days and profiles are set (web: "Fija sus días y horarios", "Ver el equipo").
@@ -366,7 +351,8 @@ struct HomeRemindersCard: View {
                 let copy = copy(reminder)
                 let working = busy == reminder.id || (actions?.isBusy("welcome") ?? false)
                 NoticeCard(
-                    tone: .custom(Theme.mango),
+                    // A signature or a license that isn't there is missing; a welcome half done only waits.
+                    tone: reminder.id == "signature" || reminder.id == "credential" ? .problem : .custom(Theme.mango),
                     title: copy.title,
                     message: copy.body,
                     icon: copy.icon,

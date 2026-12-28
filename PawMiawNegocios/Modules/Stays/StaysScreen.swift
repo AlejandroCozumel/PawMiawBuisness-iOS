@@ -76,7 +76,7 @@ private struct StaysPageView: View {
     private var stays: [StaysStay] { page?.items ?? [] }
 
     var body: some View {
-        PageScroll(maxWidth: 1180, refresh: { await load() }) {
+        PageScroll(refresh: { await load() }) {
             header
             tabBar
             switch tab {
@@ -189,7 +189,7 @@ private struct StaysPageView: View {
         }
         stats.append(ModuleStat("requests", label: L("Requests"), value: String(requests),
                                 hint: requests > 0 ? L("Waiting for an answer") : nil,
-                                icon: "mail-question-mark", accent: Theme.pink, attention: requests > 0,
+                                icon: "mail-question-mark", accent: Theme.mango,
                                 active: tab == .requests, action: { tab = .requests }))
         return stats
     }

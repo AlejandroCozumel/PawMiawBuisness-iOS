@@ -356,7 +356,7 @@ private struct HomeDayRow: View {
         if let consents = visit.prep?.consentsMissing, !consents.isEmpty {
             list.append(.chip(LF("Consent missing: %@", consents.joined(separator: ", ")), .danger, icon: "file-pen-line"))
         }
-        if visit.prep?.needsPrice == true { list.append(.chip(L("No price"), .warn, icon: "tag")) }
+        if visit.prep?.needsPrice == true { list.append(.chip(L("No price"), .danger, icon: "circle-alert")) }
         if visit.prep?.groomRequest == false { list.append(.chip(L("No grooming request yet"), .info, icon: "scissors")) }
         if visit.prep?.groomRequest == true { list.append(.chip(L("Owner’s request in"), .good, icon: "scissors")) }
         if visit.prep?.firstVisit == true { list.append(.chip(L("First visit"), .info, icon: "sparkles")) }
@@ -365,7 +365,7 @@ private struct HomeDayRow: View {
             if let balance = recap.balanceDue, balance > 0 { list.append(.chip(LF("Unpaid %@", Money.format(balance, currency: recap.currency)), .danger, icon: "circle-dollar-sign")) }
             if recap.billStatus == "paid" { list.append(.chip(L("Paid@bill"), .good, icon: "circle-dollar-sign")) }
             if (recap.notesToSign ?? 0) > 0 { list.append(.chip(L("Note to sign"), .warn, icon: "notebook-pen")) }
-            if !(recap.reportMissing ?? []).isEmpty { list.append(.chip(L("Report incomplete"), .warn, icon: "clipboard-check")) }
+            if !(recap.reportMissing ?? []).isEmpty { list.append(.chip(L("Report incomplete"), .danger, icon: "circle-alert")) }
         }
         return list
     }

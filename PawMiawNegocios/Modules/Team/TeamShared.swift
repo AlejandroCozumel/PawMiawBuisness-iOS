@@ -89,7 +89,7 @@ struct TeamCardHeader<Aside: View>: View {
         .padding(.horizontal, sizeClass == .regular ? (look == .settings ? 24 : 20) : 16)
         .padding(.vertical, 16)
         .sectionBand(tint)
-        .overlay(alignment: .bottom) { RowDivider(color: tint) }
+        .overlay(alignment: .bottom) { RowDivider(color: Theme.cardRule(tint)) }
     }
 
     private var titleRow: some View {

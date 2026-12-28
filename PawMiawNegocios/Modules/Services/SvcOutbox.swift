@@ -463,7 +463,7 @@ struct SvcPendingLine: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.wash(Theme.mango, 20), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+        .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
     }
 }
 
@@ -537,8 +537,8 @@ struct SvcOfflineBanner: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.wash(Theme.mango, 22), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.mango, 70, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
+            .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
         }
     }
 

@@ -333,7 +333,11 @@ struct ClientsChartView: View {
                 .accessibilityLabel(LF("WhatsApp %@", chart.client.name))
             }
         } else {
-            Text(L("No phone")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+            if chart.client.email?.nonEmpty == nil && chart.client.onPawMiaw != true && chart.client.householdId == nil {
+                Chip.missing(L("No phone"))
+            } else {
+                Text(L("No phone")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+            }
         }
         // It reads the pet's own link: a pet not matched to the family's stays clinic-only.
         ClientsLinkBadge(linked: chart.pet.linked == true)
@@ -409,7 +413,7 @@ struct ClientsChartView: View {
             let owes = (balance.client ?? 0) > 0
             stats.append(ModuleStat("balance", label: L("Balance"), value: owes ? Money.format(balance.client, currency: balance.currency) : L("Nothing owed"),
                                     hint: owes ? LF("%@ owes", NameText.firstName(chart.client.name)) : nil, icon: "circle-dollar-sign", accent: Theme.pink,
-                                    attention: owes, active: tab == .billing, action: { tab = .billing }))
+                                    active: tab == .billing, action: { tab = .billing }))
         }
         return stats
     }

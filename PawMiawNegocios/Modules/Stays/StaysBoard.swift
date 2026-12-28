@@ -178,7 +178,8 @@ struct StaysBoardView: View {
             if let home = row.home {
                 HStack(spacing: 6) {
                     Glyph("house", size: 16).foregroundStyle(Theme.blue)
-                    Text(home.sitterId.isEmpty ? L("No sitter yet") : (home.name ?? L("Sitter"))).lineLimit(1)
+                    if home.sitterId.isEmpty { Chip.missing(L("No sitter yet")) }
+                    else { Text(home.name ?? L("Sitter")).lineLimit(1) }
                 }
                 .font(.brandHeading(16)).foregroundStyle(Theme.inkStrong)
                 Text(L("Home sitting")).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft).lineLimit(1)
@@ -187,7 +188,7 @@ struct StaysBoardView: View {
                 Text(StaysWords.unitKind(unit.kind) + (unit.seats > 1 ? " · " + LF("%d pets", unit.seats) : ""))
                     .font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft).lineLimit(1)
             } else {
-                Text(L("No room yet")).font(.brandHeading(16)).foregroundStyle(Theme.mango)
+                Chip.missing(L("No room yet"))
                 Text(L("Assign one from the stay")).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft).lineLimit(2)
             }
         }

@@ -165,9 +165,10 @@ struct HospDischargeSheet: View {
                         FormFact(L("Deposit"), value: Money.format(bill.depositsPaid, currency: detail.money), icon: "piggy-bank", hue: .mint),
                         FormFact(L("Balance"), value: Money.format(bill.balanceDueAmount, currency: detail.money), icon: "coins", hue: .peach),
                     ], minimum: 120)
+                    if unpriced { FormNotice(tone: .danger, message: L("Something has no price yet: it stays a draft until it has one.")) }
                     ToggleRow(
                         title: L("Keep it a draft to adjust"),
-                        subtitle: unpriced ? L("Something has no price yet: it stays a draft until it has one.")
+                        subtitle: unpriced ? nil
                             : keepDraft ? L("It waits in Invoices › To charge until someone sends it to the front desk.") : L("Off, it goes to the front desk to be charged."),
                         isOn: Binding(get: { keepDraft || unpriced }, set: { keepDraft = $0 })
                     )
@@ -270,7 +271,7 @@ private struct HospTakeHomeRow: View {
             }
         }
         .padding(12)
-        .background(Theme.wash(Theme.aqua, 8), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+        .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 }

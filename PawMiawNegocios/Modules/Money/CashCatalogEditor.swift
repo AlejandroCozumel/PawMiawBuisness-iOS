@@ -387,7 +387,7 @@ struct CashCatalogEditorSheet: View {
             if !isPack && !pickingPack {
                 ToggleRow(title: L("Track stock"), subtitle: L("Count what is on the shelf, get a warning at the reorder point, and log every sale and delivery."), isOn: Binding(get: { trackInventory }, set: { trackInventory = $0; form.clear("trackInventory") }))
                     .id("trackInventory")
-                if let error = form.error("trackInventory") { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+                if let error = form.error("trackInventory") { FieldError(error) }
             }
             if forDelivery && tracksOwnStock && !canEditInventory {
                 Text(L("Its stock settings are set by someone who can change Inventory. Receiving this delivery starts counting it."))

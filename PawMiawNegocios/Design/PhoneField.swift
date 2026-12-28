@@ -203,15 +203,15 @@ struct PhoneField: View {
             }
             .background(Theme.inputFill, in: shape)
             .clipShape(shape)
-            .overlay(shape.strokeBorder(error != nil ? Theme.coral : (typing ? Theme.mango : Theme.borderSoft), lineWidth: Theme.borderWidth))
+            .overlay(shape.strokeBorder(error != nil ? Theme.destructive : (typing ? Theme.mango : Theme.borderSoft), lineWidth: Theme.borderWidth))
             .overlay {
                 if typing || error != nil {
-                    shape.inset(by: -3).strokeBorder(error != nil ? Theme.coral.opacity(0.2) : Theme.mango.opacity(0.5), lineWidth: Theme.borderWidth)
+                    shape.inset(by: -3).strokeBorder(error != nil ? Theme.destructive.opacity(0.2) : Theme.mango.opacity(0.5), lineWidth: Theme.borderWidth)
                 }
             }
             .animation(.easeOut(duration: 0.16), value: typing)
             if let error {
-                Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coralText).fixedSize(horizontal: false, vertical: true)
+                FieldError(error)
             }
             if let hint = hint?.nonEmpty {
                 Text(hint).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).fixedSize(horizontal: false, vertical: true)

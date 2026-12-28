@@ -189,7 +189,7 @@ struct CashPackField: View {
                 .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                 .id(key)
                 if let error = form?.error(key) {
-                    Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral)
+                    FieldError(error)
                 }
             }
         }

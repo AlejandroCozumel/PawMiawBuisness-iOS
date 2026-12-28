@@ -166,7 +166,7 @@ struct StaysReportCardSheet: View {
                     .padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous)
-                        .strokeBorder(Theme.mix(Theme.pink, 55, with: Theme.borderSoft), style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [6, 4])))
+                        .strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [6, 4])))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

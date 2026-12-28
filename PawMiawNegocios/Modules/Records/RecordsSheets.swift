@@ -168,7 +168,7 @@ struct RecordsWaiveSheet: View {
                                     invalid: form.error("reason") != nil)
                             .accessibilityLabel(L("Why"))
                         if let problem = form.error("reason") {
-                            Text(problem).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral)
+                            FieldError(problem)
                         }
                     }
                     .id("reason")

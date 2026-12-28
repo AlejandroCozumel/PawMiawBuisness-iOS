@@ -283,6 +283,7 @@ struct ClientDetailScreen: View {
     private func header(_ client: ClientsClient, proxy: ScrollViewProxy) -> some View {
         let phone = client.ownerPhone?.nonEmpty
         let email = client.ownerEmail?.nonEmpty
+        let missingContact = phone == nil && email == nil && !client.isLinked && !client.isArchived
         let contact = [phone, email].compactMap { $0 }.joined(separator: " · ").nonEmpty ?? L("No contact details yet")
         let book = canBook && !client.isArchived
         let tel = ContactLinks.phone(phone)
@@ -290,7 +291,7 @@ struct ClientDetailScreen: View {
         return ModuleHeader(
             icon: "users-round",
             title: client.ownerName,
-            subtitle: contact,
+            subtitle: missingContact ? nil : contact,
             accent: Theme.lime,
             media: AnyView(Avatar(name: client.ownerName, imageURL: client.photoUrl, size: wide ? 56 : 36)),
             titleAccessory: AnyView(HStack(spacing: 6) {
@@ -302,6 +303,10 @@ struct ClientDetailScreen: View {
             storageKey: "client",
             actions: { headerActions(client, book: book, tel: tel, whatsapp: whatsapp) },
             footer: {
+                if missingContact {
+                    Chip.missing(contact).padding(.horizontal, 16).padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 // Unlinked (by the family or by the business): when, and that what they owe from before stays theirs.
                 if DisconnectedMark.text(at: client.disconnectedAt, by: client.disconnectedBy) != nil {
                     RowDivider()
@@ -402,7 +407,7 @@ struct ClientDetailScreen: View {
                 return (owed ?? 0) > 0 ? L("Nothing overdue") : L("Nothing owed")
             }()
             stats.append(ModuleStat("balance", label: L("Balance"), value: owed.map { money($0) } ?? "—", hint: hint, icon: "badge-dollar-sign", accent: Theme.pink,
-                                    attention: (owed ?? 0) > 0, action: { jump("client-account") }))
+                                    attention: (page.account?.overdue ?? 0) > 0, action: { jump("client-account") }))
         } else {
             stats.append(ModuleStat("balance", label: L("Balance"), value: "—", hint: L("Billing permission required"), icon: "badge-dollar-sign", accent: Theme.pink))
         }
@@ -428,7 +433,7 @@ struct ClientDetailScreen: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.wash(Theme.mango, 10))
+                .background(Theme.surfaceMuted)
                 RowDivider()
             }
             if pets.isEmpty {

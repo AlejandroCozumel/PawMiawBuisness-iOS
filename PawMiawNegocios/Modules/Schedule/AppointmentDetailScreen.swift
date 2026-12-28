@@ -253,7 +253,7 @@ struct AppointmentDetailScreen: View {
     private func page(_ a: SchedAppointment) -> some View {
         let f = facts(a)
         _ = tick
-        return PageScroll(maxWidth: sizeClass == .regular ? 1600 : 820, refresh: { await load() }) {
+        return PageScroll(refresh: { await load() }) {
             header(a, f)
             if sizeClass == .regular {
                 HStack(alignment: .top, spacing: 16) {
@@ -378,19 +378,19 @@ struct AppointmentDetailScreen: View {
         if a.reportKind != nil && (f.status == "in_progress" || f.status == "completed") {
             checks.append(f.reportMissing.isEmpty
                 ? SchedClosingCheck(id: "report", label: L("Report"), value: L("Filled in"), state: .ok)
-                : SchedClosingCheck(id: "report", label: L("Report"), value: LF("Missing: %@", SvcReportText.fieldsText(f.reportMissing)), state: .warn))
+                : SchedClosingCheck(id: "report", label: L("Report"), value: LF("Missing: %@", SvcReportText.fieldsText(f.reportMissing)), state: .missing))
         }
         if canRead && a.reportKind == nil {
             checks.append(f.written
                 ? SchedClosingCheck(id: "note", label: L("Note"), value: L("Written"), state: .ok)
-                : SchedClosingCheck(id: "note", label: L("Note"), value: a.isClinical ? L("Not written yet") : L("No note yet"), state: a.isClinical ? .warn : .pending))
+                : SchedClosingCheck(id: "note", label: L("Note"), value: a.isClinical ? L("Not written yet") : L("No note yet"), state: a.isClinical ? .missing : .pending))
         }
         if f.readsBills {
             let currency = invoice?.currency
             let check: SchedClosingCheck
             switch f.stage {
-            case .needsPrice: check = SchedClosingCheck(id: "bill", label: L("Bill"), value: L("Needs a price"), state: .pending)
-            case .noBill: check = SchedClosingCheck(id: "bill", label: L("Bill"), value: L("No bill yet"), state: .pending)
+            case .needsPrice: check = SchedClosingCheck(id: "bill", label: L("Bill"), value: L("Needs a price"), state: .missing)
+            case .noBill: check = SchedClosingCheck(id: "bill", label: L("Bill"), value: L("No bill yet"), state: .missing)
             case .noCharge: check = SchedClosingCheck(id: "bill", label: L("Bill"), value: L("No charge"), state: .ok)
             case .paid, .covered: check = SchedClosingCheck(id: "bill", label: L("Bill"), value: L("Paid"), state: .ok)
             case .forgiven: check = SchedClosingCheck(id: "bill", label: L("Bill"), value: L("Balance forgiven"), state: .ok)
@@ -578,7 +578,7 @@ struct AppointmentDetailScreen: View {
         if workspace.can(.recordsView) && a.reportKind == nil {
             let signer = f.signer != nil
             if !f.drafts.isEmpty && f.status == "completed" {
-                steps.append(.init(id: "sign", label: L("Signature"), value: LF("%@ to sign", String(f.drafts.count)), extra: signer ? L("Sign it now") : (a.assignedMember?.name.map { LF("Waiting for %@", $0) } ?? L("Waiting for a vet")), state: .attention, systemImage: "pen-line"))
+                steps.append(.init(id: "sign", label: L("Signature"), value: LF("%@ to sign", String(f.drafts.count)), extra: signer ? L("Sign it now") : (a.assignedMember?.name.map { LF("Waiting for %@", $0) } ?? L("Waiting for a vet")), state: .waiting, systemImage: "pen-line"))
             } else if !f.drafts.isEmpty {
                 steps.append(.init(id: "sign", label: L("Signature"), value: L("Draft saved"), extra: signer ? L("Signed when you finish") : L("A vet signs it"), state: .next, systemImage: "pen-line"))
             } else if f.signedCount > 0 {
@@ -595,10 +595,10 @@ struct AppointmentDetailScreen: View {
             case .covered: steps.append(.init(id: "pay", label: L("Payment"), value: L("Nothing to charge"), state: .done, systemImage: "circle-dollar-sign"))
             case .forgiven: steps.append(.init(id: "pay", label: L("Payment"), value: L("Balance forgiven"), extra: invoice?.forgivenAmount.flatMap { $0 > 0 ? Money.format($0, currency: currency) : nil }, state: .done, systemImage: "circle-dollar-sign"))
             case .noCharge: steps.append(.init(id: "pay", label: L("Payment"), value: L("No charge"), state: .done, systemImage: "circle-dollar-sign"))
-            case .ready, .partPaid: steps.append(.init(id: "pay", label: L("Payment"), value: Money.format(f.collectAmount, currency: currency), extra: L("To pay"), state: .attention, systemImage: "circle-dollar-sign"))
-            case .building: steps.append(.init(id: "pay", label: L("Payment"), value: Money.format(invoice?.totalAmount, currency: currency), extra: completed ? L("To pay") : L("On the bill"), state: completed ? .attention : .next, systemImage: "circle-dollar-sign"))
-            case .needsPrice: steps.append(.init(id: "pay", label: L("Payment"), value: L("Needs a price"), state: completed ? .attention : .next, systemImage: "circle-dollar-sign"))
-            case .noBill: steps.append(.init(id: "pay", label: L("Payment"), value: L("No bill yet"), state: .next, systemImage: "circle-dollar-sign"))
+            case .ready, .partPaid: steps.append(.init(id: "pay", label: L("Payment"), value: Money.format(f.collectAmount, currency: currency), extra: L("To pay"), state: .waiting, systemImage: "circle-dollar-sign"))
+            case .building: steps.append(.init(id: "pay", label: L("Payment"), value: Money.format(invoice?.totalAmount, currency: currency), extra: completed ? L("To pay") : L("On the bill"), state: completed ? .waiting : .next, systemImage: "circle-dollar-sign"))
+            case .needsPrice: steps.append(.init(id: "pay", label: L("Payment"), value: L("Needs a price"), state: .attention, systemImage: "circle-dollar-sign"))
+            case .noBill: steps.append(.init(id: "pay", label: L("Payment"), value: L("No bill yet"), state: .attention, systemImage: "circle-dollar-sign"))
             default: steps.append(.init(id: "pay", label: L("Payment"), value: "—", state: f.missed ? .skip : .next, systemImage: "circle-dollar-sign"))
             }
         }

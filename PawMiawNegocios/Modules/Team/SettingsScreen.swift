@@ -249,6 +249,8 @@ private struct TeamSettingsNavCard<Rows: View>: View {
 private struct TeamSettingsNavRow: View {
     let title: String
     let hint: String?
+    /// Nothing given yet where something is needed ("No contact yet"): said in red instead of the hint.
+    var missing: String? = nil
     let icon: String
     var external: Bool = false
     var current: Bool = false
@@ -267,7 +269,8 @@ private struct TeamSettingsNavRow: View {
             .background(current ? AnyShapeStyle(Theme.blue) : AnyShapeStyle(Theme.surfaceMuted), in: Circle())
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                if let hint = hint?.nonEmpty { Text(hint).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1) }
+                if let missing = missing?.nonEmpty { Chip.missing(missing).padding(.top, 2) }
+                else if let hint = hint?.nonEmpty { Text(hint).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1) }
             }
             Spacer(minLength: 8)
             Glyph(external ? "arrow-up-right" : "chevron-right", size: 16).foregroundStyle(Theme.inkSoft)
@@ -351,7 +354,7 @@ struct SettingsScreen: View {
         let city = TeamSettingsAccess.city(timezone)
         if sizeClass == .regular {
             // The web from 768: the rail on the left, the open section beside it.
-            return AnyView(PageScroll(maxWidth: 1200, refresh: { await model.load(workspace) }) {
+            return AnyView(PageScroll(refresh: { await model.load(workspace) }) {
                 TeamSettingsHeader(model: model, open: railSection) { open($0) }
                 HStack(alignment: .top, spacing: 20) {
                     VStack(spacing: 16) { navCards(current, city: city) }
@@ -376,7 +379,8 @@ struct SettingsScreen: View {
     private func navCards(_ current: ProviderWorkspace, city: String) -> some View {
             TeamSettingsNavCard(label: L("On this page")) {
                 row(.profile, hint: current.name)
-                row(.contact, hint: current.email.nonEmpty ?? current.phone.nonEmpty ?? L("No contact yet"))
+                row(.contact, hint: current.email.nonEmpty ?? current.phone.nonEmpty ?? "",
+                    missing: current.email.nonEmpty == nil && current.phone.nonEmpty == nil ? L("No contact yet") : nil)
                 row(.services, hint: LP(current.enabledCategories.count, "1 kind of care", "%d kinds of care"))
                 row(.regional, hint: [city, model.store?.currency].compactMap { $0 }.joined(separator: " · "))
                 row(.legal, hint: model.setup?.legal?.taxId.nonEmpty ?? L("What prints on your documents"))
@@ -389,9 +393,9 @@ struct SettingsScreen: View {
             links(current)
     }
 
-    private func row(_ section: TeamSettingsSection, hint: String) -> some View {
+    private func row(_ section: TeamSettingsSection, hint: String, missing: String? = nil) -> some View {
         Button { open(section) } label: {
-            TeamSettingsNavRow(title: section.title, hint: hint, icon: section.icon, current: sizeClass == .regular && railSection == section)
+            TeamSettingsNavRow(title: section.title, hint: hint, missing: missing, icon: section.icon, current: sizeClass == .regular && railSection == section)
         }
         .buttonStyle(.plain)
     }
@@ -580,10 +584,12 @@ private struct TeamProfileSection: View {
 
     /// "How families see you" (web: the preview box beside the fields).
     private func preview(_ current: ProviderWorkspace?) -> some View {
-        let rows: [(icon: String, value: String, empty: String)] = [
-            ("mail", current?.email ?? "", L("No email yet")),
-            ("phone", current?.phone ?? "", L("No phone yet")),
-            ("map-pin", current?.address ?? "", L("No address yet")),
+        // One way to reach them is enough: with an email, a phone is optional, and the other way round.
+        let reachable = current?.email?.nonEmpty != nil || current?.phone?.nonEmpty != nil
+        let rows: [(icon: String, value: String, empty: String, needed: Bool)] = [
+            ("mail", current?.email ?? "", L("No email yet"), !reachable),
+            ("phone", current?.phone ?? "", L("No phone yet"), !reachable),
+            ("map-pin", current?.address ?? "", L("No address yet"), true),
         ]
         return VStack(alignment: .leading, spacing: 12) {
             Text(L("How families see you").uppercased()).font(.brandText(10.9, weight: .heavy)).tracking(1.5).foregroundStyle(Theme.inkSoft)
@@ -599,10 +605,13 @@ private struct TeamProfileSection: View {
                     let value = row.value.trimmingCharacters(in: .whitespaces)
                     HStack(spacing: 8) {
                         Glyph(row.icon, size: 16).foregroundStyle(Theme.blue)
-                        Text(value.nonEmpty ?? row.empty)
-                            .italic(value.isEmpty)
-                            .foregroundStyle(value.isEmpty ? Theme.inkSoft : Theme.inkStrong)
-                            .lineLimit(1)
+                        if value.isEmpty && row.needed {
+                            Chip.missing(row.empty)
+                        } else if value.isEmpty {
+                            Text(row.empty).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                        } else {
+                            Text(value).foregroundStyle(Theme.inkStrong).lineLimit(1)
+                        }
                     }
                     .font(Theme.text(14))
                 }

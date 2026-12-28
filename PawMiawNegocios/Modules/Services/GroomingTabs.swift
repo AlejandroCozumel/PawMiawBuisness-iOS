@@ -484,7 +484,7 @@ struct SvcCareCard: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.blue, 30, with: Theme.borderSoft), style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4])))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4])))
         } else {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 6) {
                 row(L("Cut"), profile.groomStyle)
@@ -762,7 +762,7 @@ struct SvcGroomDueTab: View {
         .padding(.vertical, 12)
         .padding(.leading, 20)
         .padding(.trailing, 16)
-        .overlay(alignment: .leading) { Rectangle().fill(tone).frame(width: 6) }
+        .overlay(alignment: .leading) { if let edge = Theme.cardEdge(tone) { Rectangle().fill(edge).frame(width: 6) } }
     }
 
     @ViewBuilder private func chips(_ item: SvcDueItem) -> some View {

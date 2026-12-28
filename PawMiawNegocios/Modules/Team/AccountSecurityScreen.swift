@@ -342,7 +342,7 @@ private struct TeamPasswordCard: View {
                                     .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
                                 PMButton(L("Email me the code"), systemImage: "mail", isWorking: sending) { sendCode() }
                                 Color.clear.frame(height: 0).id("code")
-                                if let error = form.error("code") { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+                                if let error = form.error("code") { FieldError(error) }
                             }
                         } else {
                             PMTextField(L("Current password"), text: $current, key: "current", form: form, secure: true, required: !usingCode)

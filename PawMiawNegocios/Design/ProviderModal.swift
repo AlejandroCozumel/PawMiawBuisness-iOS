@@ -305,9 +305,9 @@ struct ProviderModal<Content: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
-        .background(Rectangle().fill(Theme.rowGround(accent.color, times: 2)).ignoresSafeArea(edges: asPage ? .top : []))
+        .background(Rectangle().fill(Theme.cardBand(accent.color)).ignoresSafeArea(edges: asPage ? .top : []))
         .overlay(alignment: .bottom) {
-            Rectangle().fill(Theme.mix(accent.color, 45, with: Theme.borderSoft)).frame(height: 1.5)
+            Rectangle().fill(Theme.cardRule(accent.color)).frame(height: 1.5)
         }
     }
 
@@ -406,7 +406,7 @@ private struct ModalTitleRow: View {
     var body: some View {
         HStack(alignment: .center, spacing: 13.6) {
             ZStack {
-                Circle().fill(accent == .coral ? AnyShapeStyle(Theme.destructive) : AnyShapeStyle(Theme.wash(accent.color, 72)))
+                Circle().fill(accent == .coral ? AnyShapeStyle(Theme.coral) : AnyShapeStyle(Theme.wash(accent.color, 72)))
                 Glyph(systemImage, size: 20.8)
                     .foregroundStyle(accent.ink)
                 if let url = APIConfig.assetURL(pebbleImageURL) {
@@ -661,8 +661,8 @@ struct DiscardChangesDialog: View {
             VStack(spacing: 0) {
                 ModalTitleRow(title: L("Discard the changes?"), subtitle: L("What you wrote here won't be saved."), systemImage: "eraser", accent: .pink)
                     .padding(16)
-                    .background(Rectangle().fill(Theme.rowGround(ModalAccent.pink.color, times: 2)))
-                    .overlay(alignment: .bottom) { Rectangle().fill(Theme.mix(ModalAccent.pink.color, 45, with: Theme.borderSoft)).frame(height: 1.5) }
+                    .background(Rectangle().fill(Theme.surfaceMuted))
+                    .overlay(alignment: .bottom) { Rectangle().fill(Theme.borderSoft).frame(height: 1.5) }
                 HStack(spacing: 12) {
                     PMButton(L("Keep editing"), variant: .outline, size: .modal, fullWidth: true) { leave(onKeep) }
                     PMButton(L("Discard"), variant: .destructive, size: .modal, fullWidth: true) { leave(onDiscard) }
@@ -671,7 +671,7 @@ struct DiscardChangesDialog: View {
                 .background(Theme.surface)
             }
             .clipShape(shape)
-            .overlay(shape.strokeBorder(Theme.mix(ModalAccent.pink.color, 55, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
+            .overlay(shape.strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
             .shadow(color: Theme.navy.opacity(0.22), radius: 30, y: 14)
             .frame(maxWidth: 440)
             .padding(.horizontal, 20)

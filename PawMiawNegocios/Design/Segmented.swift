@@ -16,7 +16,7 @@ struct Segmented<Value: Hashable>: View {
         case solid
         /// Page tabs and switches beside a 40 pt search (provider.clients.tsx, record-bits
         /// `Segmented`, catalog-bits `CatalogSegmented`): a 40 pt track, the chosen option raised
-        /// in white, or filled with its tone's deep shade when it has one.
+        /// in white, or in PAW Blue when the options wear a tone.
         case raised
     }
 
@@ -31,7 +31,7 @@ struct Segmented<Value: Hashable>: View {
         var badge: Int? = nil
         var attention: Bool = false
         /// The option wears its own colour (web `tonedTabClass`): its icon on a tinted chip,
-        /// filled with the tone's deep shade under white ink while chosen.
+        /// PAW Blue under white ink while chosen.
         var tone: ChipTone? = nil
     }
 
@@ -79,20 +79,19 @@ private struct SegmentLabel<Value: Hashable>: View {
 
     private var ink: Color {
         guard chosen else { return Theme.inkSoft }
-        if option.tone != nil { return .white }
-        return solid ? Theme.onBlue : Theme.inkStrong
+        return solid || option.tone != nil ? Theme.onBlue : Theme.inkStrong
     }
 
     private var fill: AnyShapeStyle {
-        if let tone = option.tone { return AnyShapeStyle(tone.fill) }
-        return solid ? AnyShapeStyle(Theme.blue) : AnyShapeStyle(Theme.surface)
+        // Chosen is PAW Blue on every switch; the tone stays in the icon of the options that aren't.
+        return solid || option.tone != nil ? AnyShapeStyle(Theme.blue) : AnyShapeStyle(Theme.surface)
     }
 
     var body: some View {
         HStack(spacing: 6) {
             if let icon = option.icon {
                 if let tone = option.tone {
-                    ToneIcon(icon: icon, tone: tone, selected: chosen)
+                    ToneIcon(icon: icon, tone: tone, selected: chosen, selectedInk: Theme.onBlue)
                 } else if !stretches {
                     Glyph(icon, size: 16)
                 }
@@ -103,7 +102,7 @@ private struct SegmentLabel<Value: Hashable>: View {
                     .font(.brandText(11.2, weight: .heavy))
                     .monospacedDigit()
                     .padding(.horizontal, 6)
-                    .foregroundStyle(chosen && option.tone != nil ? Color.white : Theme.inkStrong)
+                    .foregroundStyle(chosen && option.tone != nil ? Theme.onBlue : Theme.inkStrong)
                     .chipSurface(countFill)
             }
             if let badge = option.badge, badge > 0 {
@@ -135,7 +134,7 @@ private struct SegmentLabel<Value: Hashable>: View {
     private var gutter: CGFloat { stretches ? 10 : (solid ? 14 : 16) }
 
     private var countFill: AnyShapeStyle {
-        if chosen { return option.tone != nil ? AnyShapeStyle(Color.white.opacity(0.2)) : AnyShapeStyle(Theme.wash(Theme.blue, 14)) }
+        if chosen { return option.tone != nil ? AnyShapeStyle(Theme.onBlue.opacity(0.2)) : AnyShapeStyle(Theme.wash(Theme.blue, 14)) }
         return AnyShapeStyle(Theme.inkSoft.opacity(0.12))
     }
 }
@@ -156,7 +155,7 @@ extension Segmented.Option {
 /// `.solid` — and of the Store, Pharmacy, Finance — `.toned`, store-tabs.tsx / `PharmacyTabs`):
 /// a white capsule with a 2 pt edge hugging its tabs. `.solid`: the open tab PAW Blue under its
 /// ink, a pink count bubble. `.toned`: each tab's icon on a 28 chip of its tone, the open one
-/// filled with the tone's deep shade under white, the count bubble swapping colours. On a phone
+/// PAW Blue too under white, the count bubble swapping colours. On a phone
 /// the tabs that aren't open show only their icon (and count).
 struct ToneTabs<Value: Hashable>: View {
     enum Look { case solid, toned }
@@ -218,17 +217,17 @@ struct ToneTabs<Value: Hashable>: View {
 
     private func toned(_ tab: Tab, chosen: Bool) -> some View {
         HStack(spacing: 8) {
-            ToneIcon(icon: tab.icon, tone: tab.tone, selected: chosen, size: 28, glyph: 16)
+            ToneIcon(icon: tab.icon, tone: tab.tone, selected: chosen, size: 28, glyph: 16, selectedInk: Theme.onBlue)
             Text(tab.title).lineLimit(1)
             if let count = tab.count, count > 0 { ToneCount(count: count, tone: tab.tone, selected: chosen) }
         }
         .font(.brandText(14, weight: .bold))
-        .foregroundStyle(chosen ? Color.white : Theme.inkSoft)
+        .foregroundStyle(chosen ? Theme.onBlue : Theme.inkSoft)
         .padding(.leading, 10)
         .padding(.trailing, 16)
         .frame(minWidth: 44, minHeight: 44)
         .background {
-            if chosen { Capsule().fill(tab.tone.fill).shadow(color: Theme.navy.opacity(0.1), radius: 1.5, y: 1) }
+            if chosen { Capsule().fill(Theme.blue).shadow(color: Theme.navy.opacity(0.1), radius: 1.5, y: 1) }
         }
     }
 

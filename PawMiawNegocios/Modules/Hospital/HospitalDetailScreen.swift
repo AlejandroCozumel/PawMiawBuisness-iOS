@@ -233,7 +233,7 @@ struct HospDetailPage: View {
     }
 
     private func content(_ detail: HospDetail) -> some View {
-        PageScroll(maxWidth: 1100, refresh: { await model.load() }) {
+        PageScroll(refresh: { await model.load() }) {
             HospDetailHeader(detail: detail, canOpenChart: workspace.can(.clientsView), week: sheetWeek(detail)) { headerActions(detail) }
             if detail.isPending {
                 HospGatePanel(model: model, detail: detail, canManage: canManage, canOverride: canOverride,
@@ -535,8 +535,8 @@ private struct HospGatePanel: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.wash(Theme.mango, 8), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.mix(Theme.mango, 60, with: Theme.borderSoft), style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [7, 5])))
+        .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [7, 5])))
         .cardShadow()
         .sheet(isPresented: $overriding) {
             let consentOK = consent?.satisfied == true, depositOK = deposit?.satisfied == true
@@ -619,7 +619,7 @@ private struct HospGatePanel: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(tone, ok ? 45 : 60, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.cardEdge(tone) ?? Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     private func ask(notify: Bool) async {

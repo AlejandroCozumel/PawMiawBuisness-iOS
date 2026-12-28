@@ -56,9 +56,9 @@ private struct ToastOverlay: View {
                 // The web's sonner toasts: rich colours, 20 corners, a 16 icon.
                 let tone = item.isError ? Theme.destructive : Theme.blue
                 HStack(alignment: .top, spacing: 10) {
-                    Glyph(item.isError ? "octagon-x" : "circle-check", size: 16)
+                    Glyph(item.isError ? "octagon-x" : "circle-check", size: 18)
                         .foregroundStyle(tone)
-                        .padding(.top, 2)
+                        .padding(.top, 1)
                     Text(item.text)
                         .font(Theme.text(14, weight: .semibold))
                         .foregroundStyle(Theme.inkStrong)
@@ -68,8 +68,8 @@ private struct ToastOverlay: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
                 .frame(maxWidth: 420)
-                .background(Theme.wash(tone, 14), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(tone.opacity(0.45), lineWidth: Theme.borderWidth))
+                .background(item.isError ? AnyShapeStyle(Theme.coralWash) : AnyShapeStyle(Theme.wash(tone, 14)), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(item.isError ? tone : tone.opacity(0.45), lineWidth: Theme.borderWidth))
                 .shadow(color: Theme.navy.opacity(0.14), radius: 24, y: 12)
                 .padding(.horizontal, 20)
                 .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))

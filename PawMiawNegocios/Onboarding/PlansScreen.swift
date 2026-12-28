@@ -47,7 +47,7 @@ struct OnboardPlansScreen: View {
     private var canChoose: Bool { workspace.map(WorkspaceAccess.managesPlan) ?? true }
 
     var body: some View {
-        PageScroll(maxWidth: 1180, refresh: { await check() }) {
+        PageScroll(refresh: { await check() }) {
             Image("Wordmark").resizable().scaledToFit().frame(height: 28).frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
             intro

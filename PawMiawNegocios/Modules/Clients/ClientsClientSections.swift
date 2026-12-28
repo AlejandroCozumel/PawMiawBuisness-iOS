@@ -372,7 +372,7 @@ struct ClientsAccountSection: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(tone.map { AnyShapeStyle(Theme.wash($0, 9)) } ?? AnyShapeStyle(Theme.surface))
+        .background(tone.map { Theme.cardBand($0) } ?? Theme.surface)
     }
 
     private func amount(_ text: String, danger: Bool = false) -> some View {
@@ -692,7 +692,7 @@ private struct ClientsHomeTile<Action: View, Content: View, Below: View>: View {
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous)
-                .strokeBorder(empty ? AnyShapeStyle(Theme.mix(Theme.blue, 30, with: Theme.borderSoft)) : AnyShapeStyle(Theme.borderSoft),
+                .strokeBorder(Theme.borderSoft,
                               style: StrokeStyle(lineWidth: Theme.borderWidth, dash: empty ? [5, 4] : []))
         }
     }

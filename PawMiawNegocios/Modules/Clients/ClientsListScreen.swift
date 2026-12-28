@@ -176,10 +176,10 @@ private struct ClientsDirectory: View {
                                     action: { switchView(.patients) }))
             let due = summary.dueThisWeek ?? 0
             stats.append(ModuleStat("due", label: L("Due this week"), value: "\(due)", hint: L("Vaccines, rechecks and follow-ups"), icon: "bell-ring", accent: Theme.mango,
-                                    attention: due > 0, active: filter == .due, action: { toggle(.due) }))
+                                    active: filter == .due, action: { toggle(.due) }))
             if canSeeOwed, let owing = summary.owing {
                 stats.append(ModuleStat("owing", label: L("Owe money"), value: "\(owing)", icon: "circle-dollar-sign", accent: Theme.pink,
-                                        attention: owing > 0, active: filter == .owing, action: { toggle(.owing) }))
+                                        active: filter == .owing, action: { toggle(.owing) }))
             }
         } else if view == .patients, let summary = patientSummary {
             let pets = summary.pets ?? 0
@@ -199,7 +199,7 @@ private struct ClientsDirectory: View {
             // The same family or pet entered twice: the whole business's open suggestions.
             stats.append(ModuleStat("matches", label: L("Possible matches"), value: "\(suggestions.count)",
                                     hint: canEditClients ? L("Same family or pet twice? Review them") : L("Same family or pet twice?"),
-                                    icon: "git-merge", accent: Theme.coral, attention: true, active: reviewingMatches, action: { reviewingMatches = true }))
+                                    icon: "git-merge", accent: Theme.mango, active: reviewingMatches, action: { reviewingMatches = true }))
         }
         return stats
     }
@@ -371,7 +371,7 @@ private struct ClientsDirectory: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.wash(Theme.mango, 12))
+        .background(Theme.surfaceMuted)
     }
 
     // MARK: Rows
@@ -654,7 +654,7 @@ private struct ClientsClientRow: View {
                         if showOwed {
                             ClientsRowFact(label: L("Owes")) {
                                 if let owed = client.activity?.owedAmount, owed > 0 {
-                                    Text(Money.format(owed, currency: client.activity?.currency)).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.destructive)
+                                    Text(Money.format(owed, currency: client.activity?.currency)).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
                                 } else {
                                     Text("—").font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
                                 }

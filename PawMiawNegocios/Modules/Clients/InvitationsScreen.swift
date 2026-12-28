@@ -260,7 +260,7 @@ struct InvitationsScreen: View {
         ]
         if awaiting > 0 || status == "awaiting_clinic" {
             stats.append(ModuleStat("awaiting", label: L("To confirm"), value: "\(awaiting)", hint: L("Accepted from another account"),
-                                    icon: "shield-check", accent: ClientsInvitationWords.state("awaiting_clinic").color, attention: awaiting > 0,
+                                    icon: "shield-check", accent: ClientsInvitationWords.state("awaiting_clinic").color,
                                     active: status == "awaiting_clinic", action: { toggleStatus("awaiting_clinic") }))
         }
         stats.append(ModuleStat("accepted", label: L("Linked@filter"), value: counts["accepted"].map(String.init) ?? "—", hint: L("Families on PawMiaw"),
@@ -317,7 +317,7 @@ struct InvitationsScreen: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
-                    .background(Theme.wash(Theme.aqua, 14))
+                    .background(Theme.surfaceMuted)
                     RowDivider()
                 }
                 rows
@@ -576,7 +576,7 @@ private struct ClientsInvitationRow: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .leading) { if let stripe { Rectangle().fill(stripe).frame(width: 6) } }
+        .overlay(alignment: .leading) { if let stripe = Theme.cardEdge(stripe) { Rectangle().fill(stripe).frame(width: 6) } }
         .contentShape(Rectangle())
         .onTapGesture { if awaiting { onReview() } else { onOpenClient() } }
     }
@@ -776,7 +776,7 @@ struct ClientsReviewAcceptanceSheet: View {
                     title: L("Confirm who accepted"),
                     subtitle: LF("Invitation for %@", invitation.recipientEmail ?? ""),
                     systemImage: "shield-check",
-                    accent: .coral,
+                    accent: .mango,
                     primaryTitle: canManage ? L("Confirm") : nil,
                     isWorking: approving,
                     cancelTitle: L("Close"),
@@ -806,7 +806,7 @@ struct ClientsReviewAcceptanceSheet: View {
     private var accountBox: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                Avatar(name: account?.name?.nonEmpty ?? account?.email ?? "?", size: 40, tint: Theme.coral)
+                Avatar(name: account?.name?.nonEmpty ?? account?.email ?? "?", size: 40, tint: Theme.mango)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(account?.name?.nonEmpty ?? L("No name on the account")).font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
                     Text(account?.email ?? "—").font(Theme.text(14)).foregroundStyle(Theme.inkSoft).lineLimit(1)

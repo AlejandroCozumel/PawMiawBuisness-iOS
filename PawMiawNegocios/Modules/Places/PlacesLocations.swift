@@ -425,7 +425,11 @@ private struct PlacesLocationCard: View {
             }
 
             // A long address wraps, three lines at most; the whole of it is in the sheet.
-            Text(location.address?.nonEmpty ?? L("No address yet")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).lineLimit(3)
+            if let address = location.address?.nonEmpty {
+                Text(address).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).lineLimit(3)
+            } else {
+                Chip.missing(L("No address yet"), size: .medium)
+            }
 
             FlowLayout(spacing: 16, lineSpacing: 4) {
                 fact("earth", PlacesTimeZones.cityName(location.zone) + (open ? " · " + LF("%@ now", PlacesLocationRules.clock(location.zone)) : ""))

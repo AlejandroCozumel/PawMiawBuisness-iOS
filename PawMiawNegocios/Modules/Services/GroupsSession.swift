@@ -147,7 +147,7 @@ private struct SvcSessionFacts: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.wash(Theme.aqua, 16), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+            .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
             // The header's summary may be folded: when it is, always in sight.
             HStack(spacing: 6) {
                 Glyph("calendar-clock", size: 16)
@@ -310,7 +310,7 @@ struct SvcSessionRoster: View {
                     }
                     if withThem {
                         if gaps.isEmpty { Chip(text: L("Report done"), tone: .good, icon: "clipboard-check") }
-                        else { Chip(text: LF("Report: %@", SvcReportText.fieldsText(gaps)), tone: .warn, icon: "clipboard-list") }
+                        else { Chip.missing(LF("Report: %@", SvcReportText.fieldsText(gaps))) }
                     }
                     if let onMyWayAt = entry?.onMyWayAt, row.status == "scheduled" {
                         Chip(text: LF("On the way since %@", DateText.time(onMyWayAt)), tone: .muted, icon: "navigation")
@@ -335,8 +335,7 @@ struct SvcSessionRoster: View {
                     .font(Theme.text(12))
                 } else {
                     FlowLayout(spacing: 6) {
-                        Glyph("map-pin", size: 14).foregroundStyle(Theme.mango)
-                        Text(L("No address to pick up from.")).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkStrong)
+                        Chip.missing(L("No address to pick up from."))
                         Button { push(.provider(.client(row.providerClientId))) } label: {
                             Text(L("Add it in the client")).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.blue)
                         }
@@ -460,7 +459,7 @@ private struct SvcAddPets: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.wash(Theme.mango, 18), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+            .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
         } else {
             HStack {
                 Spacer(minLength: 0)
@@ -1038,7 +1037,7 @@ struct SvcGroupReportSheet: View {
     }
 
 
-    /// One dog (web: the "Each dog" item): its fields as selects, a note and its photo; mango-edged while something it must have is missing.
+    /// One dog (web: the "Each dog" item): its fields as selects, a note and its photo; red-edged while something it must have is missing.
     private func dogCard(_ pet: SvcSessionPet) -> some View {
         let report = drafts[pet.appointmentId] ?? SvcReport(kind: kind ?? "walk")
         let missing = SvcReportText.missing(session.serviceCategory, report)
@@ -1049,7 +1048,7 @@ struct SvcGroupReportSheet: View {
                 Text(pet.name).font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
                 Spacer(minLength: 8)
                 if !missing.isEmpty {
-                    Text(LF("Missing: %@", SvcReportText.fieldsText(missing))).font(Theme.text(11.2, weight: .bold)).foregroundStyle(Theme.inkSoft)
+                    Chip.missing(LF("Missing: %@", SvcReportText.fieldsText(missing)))
                 }
             }
             // The fields the report must have carry the red mark (web `Field required`).
@@ -1081,7 +1080,7 @@ struct SvcGroupReportSheet: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(missing.isEmpty ? AnyShapeStyle(Theme.borderSoft) : AnyShapeStyle(Theme.mix(Theme.mango, 55, with: Theme.borderSoft)), lineWidth: Theme.borderWidth))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(missing.isEmpty ? AnyShapeStyle(Theme.borderSoft) : AnyShapeStyle(Theme.destructive), lineWidth: Theme.borderWidth))
     }
 
     private func setUp() {

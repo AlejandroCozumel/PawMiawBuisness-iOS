@@ -271,10 +271,10 @@ struct ProviderTopBar: View {
             SearchTopBarButton()
             if workspace.canAny(.notificationsAppointments, .notificationsProviderFollowups, .notificationsRecordsDocumentation, .notificationsBilling, .notificationsClientMessages, .notificationsClientFacingReminders) {
                 RouteLink(ProviderRoute.section(.notifications)) {
-                    IconCircleLabel(systemImage: "bell", edge: badges.unreadNotifications > 0 ? Theme.coral : Theme.borderSoft, glyphSize: 20)
+                    IconCircleLabel(systemImage: "bell", edge: badges.unreadNotifications > 0 ? Theme.destructive : Theme.borderSoft, glyphSize: 20)
                         .overlay(alignment: .topTrailing) {
                             if badges.unreadNotifications > 0 {
-                                CountBadge(count: badges.unreadNotifications, color: Theme.coral, cap: 9)
+                                CountBadge(count: badges.unreadNotifications, color: Theme.destructive, cap: 9)
                                     .overlay(Capsule().strokeBorder(Theme.surface, lineWidth: Theme.borderWidth))
                                     .offset(x: 6, y: -6)
                             }
@@ -323,10 +323,10 @@ struct SidebarPanel: View {
                                 .foregroundStyle(selection == .notifications ? Theme.sidebarActiveInk : Theme.inkStrong)
                                 .frame(width: 36, height: 36)
                                 .background(selection == .notifications ? Theme.sidebarActive : Theme.surface, in: Circle())
-                                .overlay(Circle().strokeBorder(badges.unreadNotifications > 0 ? Theme.coral : Theme.sidebarBorder, lineWidth: Theme.borderWidth))
+                                .overlay(Circle().strokeBorder(badges.unreadNotifications > 0 ? Theme.destructive : Theme.sidebarBorder, lineWidth: Theme.borderWidth))
                                 .overlay(alignment: .topTrailing) {
                                     if badges.unreadNotifications > 0 {
-                                        CountBadge(count: badges.unreadNotifications, color: Theme.coral, cap: 9)
+                                        CountBadge(count: badges.unreadNotifications, color: Theme.destructive, cap: 9)
                                             .overlay(Capsule().strokeBorder(Theme.sidebarBackground, lineWidth: Theme.borderWidth))
                                             .offset(x: 5, y: -5)
                                     }

@@ -187,7 +187,7 @@ struct SchedRepeatFields: View {
         VStack(alignment: .leading, spacing: 4) {
             DayField(label: L("Until"), day: Binding(get: { until }, set: { draft.until = $0 }), min: firstDay, max: SchedRepeat.lastUntil(firstDay))
             if SchedRepeat.untilProblem(firstDay, until) {
-                Text(L("Choose an end date within 26 weeks of the first visit")).font(Theme.text(13, weight: .semibold)).foregroundStyle(Theme.coralText)
+                FieldError(L("Choose an end date within 26 weeks of the first visit"))
             } else if draft.mode == "weekdays" {
                 let days = SchedRepeat.weekdays(draft.weekdays, first: firstDay).map { SchedRepeat.weekdayLabel($0) }.joined(separator: ", ")
                 Text(LF("%@ visits · %@ · until %@", String(dates.count), days, SchedDay.shortLabel(until))).font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
@@ -259,13 +259,13 @@ struct SchedAddressPicker: View {
                 }
             }
             if failed && home == nil {
-                FormNotice(tone: .warn, title: L("Couldn’t load the addresses.")) {
+                FormNotice(tone: .danger, title: L("Couldn’t load the addresses.")) {
                     PMButton(L("Try again"), variant: .link, size: .slim) { Task { await load(selectNew: false) } }
                 }
             } else if home == nil {
                 ProgressView().frame(maxWidth: .infinity)
             } else if addresses.isEmpty {
-                FormNotice(tone: .info, title: L("No address yet"),
+                FormNotice(tone: .danger, title: L("No address yet"),
                            message: canEdit ? L("A home visit needs the client’s address. Add it here.") : L("Ask someone who can edit clients to add the address."),
                            icon: "map-pin") {
                     if canEdit { PMButton(L("Add address"), systemImage: "plus", size: .small) { adding = true } }
@@ -273,7 +273,7 @@ struct SchedAddressPicker: View {
             } else {
                 FormChoices(options: addresses.map(option), selection: $addressId, invalid: error != nil, stacked: true)
             }
-            if let error { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+            if let error { FieldError(error) }
             PMTextField(L("Arrival & access notes"), text: $accessNotes, prompt: L("Ring the side door; the dog barks but is friendly."), hint: L("Travels with this visit. Codes and keys go in the address’s access details."), optional: true, multiline: true, icon: "notebook-pen")
         }
         .task(id: clientId) { await load(selectNew: false) }
@@ -371,9 +371,9 @@ struct SchedTriageFields: View {
                 FormChoices(options: HospWords.priorities.map { OptionCard($0, title: HospWords.triage($0), icon: nil, accent: HospTone.triage($0)) },
                             selection: Binding(get: { draft.priority }, set: { draft.priority = $0; draft.on = true }),
                             invalid: invalid == .priority, minimum: 96)
-                if invalid == .priority { Text(SchedTriageDraft.missingText(.priority)).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+                if invalid == .priority { FieldError(SchedTriageDraft.missingText(.priority)) }
                 PMTextField(L("Why"), text: Binding(get: { draft.reason }, set: { draft.reason = $0; draft.on = true }), prompt: L("Why they came, e.g. Hit by a car, breathing fast"), icon: "stethoscope")
-                if invalid == .reason { Text(SchedTriageDraft.missingText(.reason)).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+                if invalid == .reason { FieldError(SchedTriageDraft.missingText(.reason)) }
                 DisclosureGroup(isExpanded: Binding(get: { showVitals || vitalInvalid != nil }, set: { showVitals = $0 })) {
                     HospVitalsFields(draft: $draft.vitals, invalid: vitalInvalid).padding(.top, 8)
                 } label: {

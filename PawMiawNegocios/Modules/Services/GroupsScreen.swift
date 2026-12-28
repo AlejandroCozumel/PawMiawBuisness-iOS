@@ -104,8 +104,8 @@ private struct SvcGroupsPage: View {
                 ModuleStat("today", label: L("Today"), value: today.map { "\($0.count)" } ?? "—", hint: today == nil ? nil : LP(dogs, "1 dog", "%d dogs"),
                            icon: "calendar-days", accent: Theme.lime, active: tab == .today, action: { tab = .today }),
                 ModuleStat("waiting", label: L("Waitlist"), value: upcoming == nil ? "—" : "\(waiting)", icon: "hourglass", accent: Theme.mango,
-                           attention: waiting > 0, active: tab == .upcoming, action: { tab = .upcoming }),
-                ModuleStat("reports", label: L("Reports to fill"), value: past == nil ? "—" : "\(reports)", icon: "clipboard-list", accent: Theme.pink,
+                           active: tab == .upcoming, action: { tab = .upcoming }),
+                ModuleStat("reports", label: L("Reports to fill"), value: past == nil ? "—" : "\(reports)", icon: "clipboard-list", accent: reports > 0 ? Theme.destructive : Theme.inkSoft,
                            attention: reports > 0, active: tab == .past, action: { tab = .past }),
             ],
             storageKey: "groups"
@@ -211,7 +211,7 @@ private struct SvcSessionDays: View {
             VStack(alignment: .trailing, spacing: 0) {
                 Text(session.placesText).monospacedDigit().foregroundStyle(Theme.inkStrong)
                 if past, let missing = session.reportsMissing, missing > 0 {
-                    Text(LF("%d reports to fill", missing)).foregroundStyle(Theme.pink)
+                    Chip.missing(LF("%d reports to fill", missing))
                 } else if let waiting = session.waitlistCount, waiting > 0 {
                     Text(LF("%d waiting", waiting)).foregroundStyle(Theme.inkSoft)
                 }
@@ -269,7 +269,7 @@ struct SvcTodaySessionCard: View {
                     Glyph(session.serviceCategory == "trainer" ? "graduation-cap" : "dog", size: 20)
                         .foregroundStyle(Theme.inkStrong)
                         .frame(width: 44, height: 44)
-                        .background(Theme.wash(Theme.lime, 35), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+                        .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(session.serviceLabel).font(.brandHeading(18)).foregroundStyle(Theme.inkStrong)
                         Text("\(DateText.time(session.startsAt)) – \(DateText.time(session.endsAt))")
@@ -372,7 +372,7 @@ struct SvcGroupSessionsPointer: View {
                     }
                     .padding(14)
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.blue, 45, with: Theme.borderSoft), style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4])))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4])))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

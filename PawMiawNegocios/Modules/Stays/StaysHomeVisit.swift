@@ -497,7 +497,7 @@ struct StaysVisitMoveSheet: View {
                     FormNotice(message: L("The family and the owners are told at once, as an incident."))
                     VStack(alignment: .leading, spacing: 8) {
                         ChoiceCards(options: reasons, selection: Binding(get: { reason }, set: { reason = $0; form.clear("reason") }))
-                        if let error = form.error("reason") { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+                        if let error = form.error("reason") { FieldError(error) }
                     }
                     .id("reason")
                     PMTextField(L("Anything else (optional)"), text: $note, key: "note", form: form, multiline: true, icon: "notebook-pen")

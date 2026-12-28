@@ -403,7 +403,7 @@ struct StockDetailSheet: View {
                 FlowLayout(spacing: 6) {
                     FilterChip(title: L("Everything"), isSelected: group == .all, tone: Theme.blue) { group = .all }
                     FilterChip(title: L("Came in"), isSelected: group == .came, tone: ProviderState.done.color, dot: ProviderState.done.color) { group = .came }
-                    FilterChip(title: L("Went out"), isSelected: group == .went, tone: Theme.destructive, dot: Theme.destructive) { group = .went }
+                    FilterChip(title: L("Went out"), isSelected: group == .went, tone: Theme.blue, dot: Theme.blue) { group = .went }
                     FilterChip(title: L("Counts"), isSelected: group == .counts, tone: Theme.lime, dot: Theme.lime) { group = .counts }
                 }
                 if listed.isEmpty {
@@ -430,7 +430,7 @@ struct StockDetailSheet: View {
             Text(StockText.signed(delta))
                 .font(.brandHeading(18))
                 .monospacedDigit()
-                .foregroundStyle(delta < 0 ? Theme.destructive : ProviderState.done.color)
+                .foregroundStyle(delta < 0 ? Theme.inkStrong : ProviderState.done.color)
                 .frame(width: 56, alignment: .trailing)
             VStack(alignment: .leading, spacing: 0) {
                 FlowLayout(spacing: 0) {

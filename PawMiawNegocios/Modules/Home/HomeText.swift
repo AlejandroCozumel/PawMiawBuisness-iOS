@@ -108,7 +108,7 @@ enum HomeText {
     /// The row's bill in a few words: "Lista para cobrar · Dr. Ricardo · $500.00 MXN", "Falta precio".
     static func billChip(_ visit: HomeVisit) -> (text: String, tone: Chip.Tone)? {
         guard visit.laneValue == .toPay || visit.laneValue == .done else { return nil }
-        if visit.billing == "needs_price" || visit.billing == "needs_bill" { return (L("Needs a price"), .warn) }
+        if visit.billing == "needs_price" || visit.billing == "needs_bill" { return (L("Needs a price"), .danger) }
         guard let invoice = visit.invoice else { return nil }
         let stage = billStage(visit)
         let amount = Money.format(stage == "building" ? invoice.totalAmount : invoice.balanceDueAmount, currency: invoice.currency)

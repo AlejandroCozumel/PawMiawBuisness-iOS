@@ -233,13 +233,10 @@ struct TeamCredentialsCard: View {
         } content: {
             if data == nil {
                 if failed {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(L("Something went wrong. Try again.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                        PMButton(L("Try again"), variant: .outline, size: .compact) { Task { await load() } }
-                    }
+                    ErrorState(message: L("Something went wrong. Try again.")) { await load() }
                 } else { ProgressView().frame(maxWidth: .infinity, minHeight: 64) }
             } else if (data?.items ?? []).isEmpty {
-                EmptyState(systemImage: "id-card", title: isSelf && prescribing ? L("Add your cédula profesional or license so you can sign prescriptions.") : L("No credentials yet."), accent: Theme.pink)
+                EmptyState(systemImage: "id-card", title: isSelf && prescribing ? L("Add your cédula profesional or license so you can sign prescriptions.") : L("No credentials yet."), accent: isSelf && prescribing ? Theme.destructive : Theme.blue)
             } else {
                 VStack(spacing: 8) {
                     ForEach(data?.items ?? []) { credential in row(credential) }
@@ -287,7 +284,7 @@ struct TeamCredentialsCard: View {
                 Text(name(credential)).font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong)
                 TeamCredentialStatusChip(status: credential.status, verified: credential.verified, registryChecked: credential.registryCheckedAt != nil)
                 if credential.prescribesHere ?? false { Chip(text: L("Prescribes here"), tone: .custom(Theme.blue), icon: "badge-check", percent: 14, weight: .heavy) }
-                if credential.allowsControlled ?? false { Chip(text: L("Controlled substances"), tone: .custom(Theme.coral), percent: 14, weight: .heavy) }
+                if credential.allowsControlled ?? false { Chip(text: L("Controlled substances"), tone: .custom(Theme.destructive), percent: 14, weight: .heavy) }
             }
             if credential.number.nonEmpty != nil || credential.region.nonEmpty != nil {
                 Text([credential.region.nonEmpty, credential.number.nonEmpty].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 14, design: .monospaced)).foregroundStyle(Theme.inkStrong)
@@ -353,8 +350,8 @@ struct TeamCredentialStatusChip: View {
         switch status {
         case "verified": declared
         case "unverified": Chip(text: L("Not declared yet"), tone: .custom(Theme.mango), icon: "circle-dashed", percent: 26, weight: .heavy)
-        case "expired": Chip(text: L("Expired@credential"), tone: .custom(Theme.coral), icon: "file-warning", percent: 26, weight: .heavy)
-        case "invalid": Chip(text: L("Check the number"), tone: .custom(Theme.coral), icon: "file-warning", percent: 26, weight: .heavy)
+        case "expired": Chip(text: L("Expired@credential"), tone: .custom(Theme.destructive), icon: "file-warning", percent: 26, weight: .heavy)
+        case "invalid": Chip(text: L("Check the number"), tone: .custom(Theme.destructive), icon: "file-warning", percent: 26, weight: .heavy)
         case "removed": Chip(text: L("Removed@credential"), tone: .custom(Theme.inkSoft), icon: "file-warning", percent: 26, weight: .heavy)
         default:
             if verified == true { declared }

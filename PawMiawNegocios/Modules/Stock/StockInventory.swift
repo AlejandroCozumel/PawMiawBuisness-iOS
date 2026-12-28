@@ -275,7 +275,7 @@ struct StockInventoryPage: View {
                        icon: "boxes", accent: Theme.aqua),
             ModuleStat("low", label: L("Low stock"), value: loaded ? "\(low)" : "—",
                        hint: loaded ? (low > 0 ? L("Tap to see them") : L("All stocked")) : nil,
-                       icon: "triangle-alert", accent: Theme.lime, attention: low > 0, active: filter == .low,
+                       icon: "triangle-alert", accent: Theme.lime, active: filter == .low,
                        action: { toggle(.low) }),
             ModuleStat("expiring", label: LF("Expiring in %d days", StockRules.expiringDays), value: loaded ? "\(expiring)" : "—",
                        hint: loaded ? (expired > 0 ? (expired == 1 ? L("1 already expired") : LF("%d already expired", expired)) : expiring > 0 ? L("Sell or use these first") : L("Nothing close")) : nil,

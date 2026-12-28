@@ -48,7 +48,7 @@ private struct HospWardPage: View {
     private var canManage: Bool { workspace.can(.hospitalManage) }
 
     var body: some View {
-        PageScroll(maxWidth: 1100, refresh: { await load() }) {
+        PageScroll(refresh: { await load() }) {
             header
             ToneTabs(tabs: tabs, selection: $tab, look: .solid)
             switch tab {
@@ -109,7 +109,7 @@ private struct HospWardPage: View {
                        hint: beds > 0 ? LP(max(0, beds - admitted), "1 place free", "%d places free") : nil,
                        icon: "bed-double", accent: Theme.pink),
             ModuleStat("pending", label: L("Waiting for admission"), value: "\(counts?.pending ?? 0)",
-                       icon: "circle-dashed", accent: Theme.mango, attention: (counts?.pending ?? 0) > 0),
+                       icon: "circle-dashed", accent: Theme.mango),
             ModuleStat("doses", label: L("Doses needing someone"), value: "\(needing)",
                        hint: missed > 0 ? LP(missed, "1 missed", "%d missed") : late > 0 ? LP(late, "1 late", "%d late") : nil,
                        icon: "syringe", accent: Theme.aqua, attention: missed + late > 0),
@@ -298,7 +298,7 @@ private struct HospBoardRow: ViewModifier {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(waiting ? AnyShapeStyle(Theme.wash(Theme.mango, 6)) : AnyShapeStyle(Color.clear), in: Rectangle())
             .overlay(alignment: .leading) {
-                if let edge { Rectangle().fill(edge).frame(width: 4) }
+                if let edge = Theme.cardEdge(edge) { Rectangle().fill(edge).frame(width: 4) }
             }
             .contentShape(Rectangle())
     }

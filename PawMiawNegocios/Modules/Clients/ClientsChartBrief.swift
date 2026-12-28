@@ -99,7 +99,7 @@ struct ClientsChartBrief: View {
                     .font(Theme.text(14)).foregroundStyle(failed || loadFailed || refreshFailed ? Theme.destructive : Theme.inkSoft)
                     .padding(.horizontal, 14).padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.wash(Theme.blue, 6), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+                    .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
             }
             if (failed || nothing) && !reading, let diagnostics = brief?.diagnostics { technical(diagnostics) }
             offLines
@@ -388,7 +388,7 @@ struct ClientsChartBrief: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
-        .background(Theme.wash(Theme.blue, 6), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+        .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
     }
 
     /// A failed summary's codes and counts, for support (web `TechnicalDetails`).

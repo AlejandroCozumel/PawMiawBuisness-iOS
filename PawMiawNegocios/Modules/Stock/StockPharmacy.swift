@@ -154,11 +154,11 @@ private struct StockPharmacyPage: View {
         let expiring = counts?.expiringSoon ?? 0
         var stats: [ModuleStat] = [
             ModuleStat("handover", label: L("To hand over"), value: value(counts?.toHandOver), icon: "package-check", accent: ChipTone.waiting.color,
-                       attention: handOver > 0, active: tab == .todo && focus == .handover,
+                       active: tab == .todo && focus == .handover,
                        action: handOver > 0 ? { tab = .todo; focus = .handover } : nil),
             ModuleStat("refills", label: L("Refills waiting"), value: value(counts?.refillsWaiting),
                        hint: pending > 0 ? LF("%d for a vet to answer", pending) : nil,
-                       icon: "bell-ring", accent: ChipTone.waiting.color, attention: pending > 0, active: tab == .todo && focus == .refills,
+                       icon: "bell-ring", accent: ChipTone.waiting.color, active: tab == .todo && focus == .refills,
                        action: refills > 0 ? { tab = .todo; focus = .refills } : nil),
             ModuleStat("drafts", label: L("Drafts to sign"), value: value(counts?.draftsToSign), icon: "pen-line", accent: ChipTone.upcoming.color,
                        active: tab == .todo && focus == .drafts,
@@ -374,7 +374,7 @@ struct StockPetLine: View {
 /// "Controlled" (or its class) as a pill (web `ControlledPill`): the red tone with the scale.
 struct StockControlledChip: View {
     var label: String? = nil
-    var body: some View { Chip(label ?? L("Controlled"), color: Theme.destructive, percent: 22, icon: "scale", dot: true) }
+    var body: some View { Chip(label ?? L("Controlled"), color: Theme.blue, percent: 22, icon: "scale", dot: true) }
 }
 
 /// A prescription's state as a pill (web `StatePill`).
@@ -414,7 +414,7 @@ struct StockRxChip: View {
 /// "Controlled" on the prescription sheet (web `ControlledChip`): the coral chip with the scale.
 struct StockRxControlledChip: View {
     var label: String? = nil
-    var body: some View { StockRxChip(text: label ?? L("Controlled"), tone: Theme.coral, icon: "scale", strong: true) }
+    var body: some View { StockRxChip(text: label ?? L("Controlled"), tone: Theme.blue, icon: "scale", strong: true) }
 }
 
 /// A number of the prescription form (web `RxField` + `RxSuffixed`): the kit's label, the field

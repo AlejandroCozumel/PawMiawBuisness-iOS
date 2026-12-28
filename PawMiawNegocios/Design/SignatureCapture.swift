@@ -231,7 +231,7 @@ struct SignatureCapture: View {
                 VStack(alignment: .leading, spacing: 6) {
                     control
                     if let error = form?.error(key) {
-                        Text(error).font(Theme.text(13, weight: .semibold)).foregroundStyle(Theme.coralText)
+                        FieldError(error)
                     }
                 }
                 .id(key)
@@ -299,7 +299,7 @@ struct SignatureCapture: View {
             PhotosPicker(selection: $pickerItem, matching: .images) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white)
-                    RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(invalid ? Theme.coral : Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [6, 5]))
+                    RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(invalid ? Theme.destructive : Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [6, 5]))
                     if let scan = draft.scan, let image = UIImage(data: scan) {
                         Image(uiImage: image).resizable().scaledToFit().padding(8).accessibilityLabel(L("The scan you chose"))
                     } else {
@@ -440,7 +440,7 @@ struct EsignTermsPanel: View {
                         .background(Theme.mango.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 ToggleRow(title: L("I agree to sign electronically"), isOn: $accepted)
-                if let error { Text(error).font(Theme.text(13, weight: .semibold)).foregroundStyle(Theme.coralText) }
+                if let error { FieldError(error) }
             } else if failed {
                 Text(L("The terms for signing electronically could not be loaded.")).font(Theme.smallFont).foregroundStyle(Theme.inkSoft)
                 if let retry { PMButton(L("Try again"), systemImage: "arrow.clockwise", variant: .outline, size: .compact, action: retry) }

@@ -80,7 +80,7 @@ private struct CashStorePage: View {
         if !canEnterStore {
             PageScroll { NoAccessState(message: L("Ask the workspace owner to let your role sell.")) }
         } else {
-            PageScroll(maxWidth: 1180, refresh: { await load() }) {
+            PageScroll(refresh: { await load() }) {
                 header
                 ToneTabs(
                     tabs: tabs.map { ToneTabs<CashStoreTab>.Tab($0, title($0), icon: icon($0)) },

@@ -155,7 +155,7 @@ struct ClientsHospitalCard: View {
         .padding(.vertical, 12)
         .background(active ? AnyShapeStyle(Theme.wash(Theme.pink, 8)) : AnyShapeStyle(Color.clear))
         .overlay(alignment: .leading) {
-            Rectangle().fill(ProviderState.hospital(stay.status).color).frame(width: 4)
+            if let edge = Theme.cardEdge(ProviderState.hospital(stay.status).color) { Rectangle().fill(edge).frame(width: 4) }
         }
         .contentShape(Rectangle())
         if reading {
@@ -262,7 +262,7 @@ struct ClientsReportBlock: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.wash(Theme.mango, 16), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+                .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
             }
         }
     }

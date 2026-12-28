@@ -10,11 +10,10 @@ import SwiftUI
 
 // MARK: - Page
 
-/// A page's scrolling column: the provider canvas, a readable width on iPad,
+/// A page's scrolling column: the provider canvas, the full width on every device,
 /// pull to refresh.
 struct PageScroll<Content: View>: View {
     var spacing: CGFloat = 20
-    var maxWidth: CGFloat = 820
     var ground: Color = Theme.canvas
     var refresh: (() async -> Void)? = nil
     @ViewBuilder let content: () -> Content
@@ -22,10 +21,9 @@ struct PageScroll<Content: View>: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: spacing) { content() }
-                .frame(maxWidth: maxWidth, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 16)
-                .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
         .background(ground.ignoresSafeArea())
@@ -336,6 +334,8 @@ struct Chip: View {
     var size: Size = .small
     /// Faint words after the text (a source's day and page). They stay whole; the text truncates first.
     var detail: String? = nil
+    /// How many lines the words may take: one, or three when they list what is missing.
+    private var lines = 1
     @Environment(\.onModuleHero) private var onModuleHero
 
     init(text: String, tone: Tone = .muted, icon: String? = nil, pending: Bool = false, dot: Color? = nil, count: Int? = nil, percent: Double? = nil, ink: Color? = nil, iconInk: AnyShapeStyle? = nil, iconSize: CGFloat? = nil, weight: Font.Weight = .bold, border: Double? = nil, outlined: Bool = false, ring: Bool = false, size: Size = .small, detail: String? = nil) {
@@ -355,6 +355,14 @@ struct Chip: View {
         self.ring = ring
         self.size = size
         self.detail = detail
+    }
+
+    /// Something that has to be there and isn't ("No price", "No bill yet", "No address yet"): red, with the
+    /// alert mark, the same on every screen. What is optional stays grey, what waits for someone stays mango.
+    static func missing(_ text: String, size: Size = .small) -> Chip {
+        var chip = Chip(text: text, tone: .danger, icon: "circle-alert", size: size)
+        chip.lines = 3
+        return chip
     }
 
     /// A chip of a status or hue colour (`.custom(color)`).
@@ -378,7 +386,7 @@ struct Chip: View {
                 Glyph(icon, size: iconSize ?? (size == .small ? 12 : size == .header ? 16 : 14))
                     .modifier(ChipIconInk(color: iconInk))
             }
-            Text(ring ? text.uppercased() : text).lineLimit(1)
+            Text(ring ? text.uppercased() : text).lineLimit(lines).multilineTextAlignment(.leading)
             if let detail {
                 Text(detail)
                     .font(.brandText(fontSize, weight: .semibold))
@@ -403,7 +411,8 @@ struct Chip: View {
         if onModuleHero && size == .header { return AnyShapeStyle(Theme.heroOutline) }
         if outlined { return AnyShapeStyle(Theme.borderSoft) }
         if ring { return AnyShapeStyle(color) }
-        return border.map { AnyShapeStyle(Theme.mix(color, $0, with: Theme.borderSoft)) }
+        // Red is the one tone with an edge of its own: it has to be seen among the others.
+        return (border ?? (tone == .danger ? 55 : nil)).map { AnyShapeStyle(Theme.mix(color, $0, with: Theme.borderSoft)) }
     }
 
     /// The tone's own colour (its dot, edge and ring).
@@ -422,7 +431,7 @@ struct Chip: View {
     private var fill: AnyShapeStyle {
         switch tone {
         case .muted: AnyShapeStyle(Theme.surfaceMuted)
-        case .danger: AnyShapeStyle(Theme.wash(Theme.destructive, 12))
+        case .danger: AnyShapeStyle(Theme.coralWash)
         case .warn: AnyShapeStyle(Theme.wash(Theme.mango, 25))
         case .good: AnyShapeStyle(Theme.wash(Theme.lime, 30))
         case .info: AnyShapeStyle(Theme.wash(Theme.aqua, 22))
@@ -435,7 +444,7 @@ struct Chip: View {
     private var defaultInk: Color {
         switch tone {
         case .muted: Theme.inkSoft
-        case .danger: Theme.destructive
+        case .danger: Theme.coralText
         case .custom: (percent ?? 24) >= 100 ? Theme.inkOnBright : Theme.inkStrong
         default: Theme.inkStrong
         }
@@ -620,15 +629,17 @@ struct ToneIcon: View {
     var size: CGFloat = 24
     var glyph: CGFloat = 14
     var dot: Bool = false
+    /// The ink of the fill it sits on while chosen: white on a deep shade, `Theme.onBlue` on PAW Blue.
+    var selectedInk: Color = .white
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         Group {
             if dot { Circle().frame(width: 8, height: 8) } else { Glyph(icon, size: glyph) }
         }
-        .foregroundStyle(selected ? AnyShapeStyle(Color.white) : quiet)
+        .foregroundStyle(selected ? AnyShapeStyle(selectedInk) : quiet)
         .frame(width: size, height: size)
-        .background(selected ? AnyShapeStyle(Color.white.opacity(0.2)) : AnyShapeStyle(Theme.wash(tone.color, 24)), in: Circle())
+        .background(selected ? AnyShapeStyle(selectedInk.opacity(0.2)) : AnyShapeStyle(Theme.wash(tone.color, 24)), in: Circle())
     }
 
     private var quiet: AnyShapeStyle {
@@ -963,7 +974,7 @@ struct ErrorState: View {
             ? message.replacingOccurrences(of: offlineMessage, with: L("Check your Wi-Fi or mobile data, then try again."))
             : message
         NoticeCard(
-            tone: offline ? .custom(Theme.aqua) : .problem,
+            tone: .problem,
             title: offline ? L("You’re offline") : title ?? L("Couldn’t load this"),
             message: details,
             icon: offline ? "wifi-off" : "triangle-alert",
@@ -973,8 +984,6 @@ struct ErrorState: View {
             isWorking: retrying,
             action: retry.map { work in { runRetry(work) } }
         )
-        .frame(maxWidth: 520)
-        .frame(maxWidth: .infinity)
     }
 
     private func runRetry(_ work: @escaping () async -> Void) {
@@ -1132,7 +1141,7 @@ struct NoticeCard: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.wash(color, 10), in: box)
+        .background(tone == .problem ? AnyShapeStyle(Theme.coralWash) : AnyShapeStyle(Theme.wash(color, 10)), in: box)
         .overlay(box.strokeBorder(Theme.mix(color, 55, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
     }
 
@@ -1148,7 +1157,7 @@ struct NoticeCard: View {
                     onDismiss: onDismiss,
                     dismissLabel: dismissLabel
                 )
-                RowDivider(color: color)
+                RowDivider(color: Theme.cardRule(color))
             }
             Group {
                 if sizeClass == .regular, content == nil, let actionTitle, let action {
@@ -1176,7 +1185,7 @@ struct NoticeCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardSurface(
             fill: AnyShapeStyle(Theme.surface),
-            accent: color,
+            accent: Theme.cardEdge(color),
             elevated: true
         )
     }
@@ -1205,11 +1214,7 @@ struct NoticeCard: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 12) {
                 if let glyph {
-                    Glyph(glyph, size: 20)
-                        .foregroundStyle(Theme.inkStrong)
-                        .frame(width: 40, height: 40)
-                        .background(Theme.surface, in: Circle())
-                        .shadow(color: Theme.navy.opacity(0.08), radius: 1.5, y: 1)
+                    BandIcon(icon: glyph, tone: color)
                 }
                 (Text(title ?? "").font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
                     + Text(byline.map { " · \($0)" } ?? "").font(Theme.text(14)).foregroundStyle(Theme.inkSoft))
@@ -1226,7 +1231,7 @@ struct NoticeCard: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .cardSurface(fill: AnyShapeStyle(Theme.rowGround(color)), accent: color)
+        .cardSurface(fill: AnyShapeStyle(Theme.isUrgent(color) ? Theme.coralWash : Theme.surface), accent: Theme.cardEdge(color))
     }
 }
 
@@ -1604,7 +1609,7 @@ struct SectionCard<Trailing: View, Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 10) {
-                if let icon { IconBadge(icon: icon, accent: accent, size: 32, iconSize: 16, ink: .strong, washPercent: 35) }
+                if let icon { BandIcon(icon: icon, tone: accent) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.brandHeading(18, relativeTo: .headline)).foregroundStyle(Theme.inkStrong).lineLimit(2)
                     if let subtitle = subtitle?.nonEmpty { Text(subtitle).font(Theme.text(13)).foregroundStyle(Theme.inkSoft) }
@@ -1615,7 +1620,7 @@ struct SectionCard<Trailing: View, Content: View>: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .sectionBand(accent)
-            RowDivider(color: accent)
+            RowDivider(color: Theme.cardRule(accent))
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1661,14 +1666,13 @@ struct NeedsCard<Content: View>: View {
     private var headerTone: Color { attentionColor ?? tone }
 
     private var borderAccent: Color? {
-        if let attentionColor { return attentionColor }
-        return tone == Theme.blue ? nil : tone
+        Theme.cardEdge(headerTone)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             CardBandHeader(title: title, icon: icon, count: count, tone: headerTone)
-            RowDivider(color: headerTone)
+            RowDivider(color: Theme.cardRule(headerTone))
             if let hint = hint?.nonEmpty {
                 Text(hint)
                     .font(Theme.text(13.5, weight: attention == .red ? .semibold : .regular))
@@ -1677,7 +1681,7 @@ struct NeedsCard<Content: View>: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background { Rectangle().fill(Theme.wash(headerTone, 8)) }
+                    .background { Rectangle().fill(attention == .red ? Theme.coralWash : Theme.surface) }
                 RowDivider()
             }
             VStack(alignment: .leading, spacing: 0) {
@@ -1728,6 +1732,8 @@ extension EnvironmentValues {
 struct NeedsRow<Trailing: View>: View {
     let title: String
     var hint: String? = nil
+    /// What this row is missing ("No bill yet"), under its hint.
+    var missing: String? = nil
     var icon: String? = nil
     var iconTone: Color = Theme.blue
     var attention: Bool = false
@@ -1773,7 +1779,7 @@ struct NeedsRow<Trailing: View>: View {
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
-                Rectangle().fill(attention ? AnyShapeStyle(Theme.rowGround(Theme.destructive)) : AnyShapeStyle(Theme.surface))
+                Rectangle().fill(attention ? Theme.coralWash : Theme.surface)
             }
             .overlay(alignment: .leading) {
                 if attention { Rectangle().fill(Theme.destructive).frame(width: 5) }
@@ -1784,13 +1790,7 @@ struct NeedsRow<Trailing: View>: View {
     @ViewBuilder
     private var iconView: some View {
         if let icon = icon?.nonEmpty {
-            let shape = RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous)
-            let accent = attention ? Theme.destructive : iconTone
-            Glyph(icon, size: 16)
-                .foregroundStyle(attention ? Theme.destructive : Theme.inkStrong)
-                .frame(width: 34, height: 34)
-                .background(Theme.wash(accent, 24), in: shape)
-                .overlay(shape.strokeBorder(Theme.mix(accent, 50, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
+            BandIcon(icon: icon, tone: attention ? Theme.destructive : iconTone)
         }
     }
 
@@ -1808,6 +1808,7 @@ struct NeedsRow<Trailing: View>: View {
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if let missing = missing?.nonEmpty { Chip.missing(missing).padding(.top, 4) }
         }
     }
 }
@@ -1831,7 +1832,23 @@ struct LinkLine: View {
 extension View {
     func sectionBand(_ tone: Color) -> some View {
         frame(maxWidth: .infinity, alignment: .leading)
-            .background { Rectangle().fill(Theme.rowGround(tone, times: 2)) }
+            .background { Rectangle().fill(Theme.cardBand(tone)) }
+    }
+}
+
+/// The one icon of a card's band and of a row: a rounded chip washed in its tone. The card's colour lives here.
+struct BandIcon: View {
+    let icon: String
+    var tone: Color = Theme.blue
+    var size: CGFloat = 34
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous)
+        Glyph(icon, size: size * 0.47)
+            .foregroundStyle(Theme.isUrgent(tone) ? Theme.destructive : Theme.inkStrong)
+            .frame(width: size, height: size)
+            .background(Theme.wash(tone, 24), in: shape)
+            .overlay(shape.strokeBorder(Theme.mix(tone, 50, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
     }
 }
 
@@ -1850,15 +1867,8 @@ struct CardBandHeader: View {
     var dismissLabel: String? = nil
 
     var body: some View {
-        let iconShape = RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous)
-        return HStack(spacing: 10) {
-            if let icon = icon?.nonEmpty {
-                Glyph(icon, size: 16)
-                    .foregroundStyle(tone == Theme.destructive ? Theme.destructive : Theme.inkStrong)
-                    .frame(width: 32, height: 32)
-                    .background(Theme.wash(tone, 28), in: iconShape)
-                    .overlay(iconShape.strokeBorder(Theme.mix(tone, 55, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
-            }
+        HStack(spacing: 10) {
+            if let icon = icon?.nonEmpty { BandIcon(icon: icon, tone: tone) }
             Text(title)
                 .font(.brandHeading(17, relativeTo: .headline))
                 .foregroundStyle(Theme.inkStrong)
@@ -1923,7 +1933,7 @@ struct BoardSectionCard<Content: View>: View {
             CardBandHeader(title: title, icon: icon, count: count, tone: tone, linkTitle: linkTitle, link: link,
                            accessory: accessory, folded: folded)
             if folded?.wrappedValue != true {
-                RowDivider(color: tone)
+                RowDivider(color: Theme.cardRule(tone))
                 content()
             }
         }
@@ -1972,7 +1982,7 @@ struct EdgeRow<Content: View>: View {
         .padding(.vertical, sizeClass == .regular ? 12 : 14)
         .frame(maxWidth: .infinity, alignment: .leading)
         // A rectangle of its own: given the bare style, a row that is a link rounds it.
-        .background { Rectangle().fill(edge == Theme.borderSoft ? AnyShapeStyle(Theme.surface) : AnyShapeStyle(Theme.rowGround(edge))) }
+        .background { Rectangle().fill(Theme.isUrgent(edge) ? Theme.coralWash : Theme.surface) }
         .overlay(alignment: .leading) { Rectangle().fill(edge).frame(width: 5) }
         .opacity(dimmed ? 0.75 : 1)
         .contentShape(Rectangle())

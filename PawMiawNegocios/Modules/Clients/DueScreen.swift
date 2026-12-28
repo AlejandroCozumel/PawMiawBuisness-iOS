@@ -247,7 +247,7 @@ struct DueScreen: View {
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         // The bucket's colour down the left edge, as on Home: red is late, mango is this week.
-        .overlay(alignment: .leading) { Rectangle().fill(tone).frame(width: 6) }
+        .overlay(alignment: .leading) { if let edge = Theme.cardEdge(tone) { Rectangle().fill(edge).frame(width: 6) } }
     }
 
     /// "3 days overdue · 4 nov".

@@ -200,10 +200,10 @@ private struct ClientsMergeSide<Body: View>: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(stays ? AnyShapeStyle(Theme.wash(Theme.blue, 5)) : AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+        .background(stays ? Theme.surfaceMuted : Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous)
-                .strokeBorder(stays ? Theme.blue : Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: stays ? [] : [6, 5]))
+                .strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: stays ? [] : [6, 5]))
         )
     }
 }
@@ -243,7 +243,7 @@ private struct ClientsMergePair<Source: View, Target: View>: View {
 /// A bulleted line of "What happens".
 private struct ClientsWhatHappensLine: View {
     let text: String
-    var tint: Color = Theme.coral
+    var tint: Color = Theme.mango
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -294,7 +294,7 @@ struct ClientsMatchReviewSheet: View {
     @State private var working: String?
 
     var body: some View {
-        ProviderModal(title: L("Possible matches"), subtitle: subtitle, systemImage: "git-merge", accent: .coral, isWorking: working != nil, cancelTitle: L("Close")) {
+        ProviderModal(title: L("Possible matches"), subtitle: subtitle, systemImage: "git-merge", accent: .mango, isWorking: working != nil, cancelTitle: L("Close")) {
             let open = suggestions.filter { !answered.contains($0.id) }
             if open.isEmpty {
                 EmptyState(systemImage: "circle-check", title: L("Nothing to review"), message: L("When two records look like the same family or pet, they show up here."), accent: Theme.lime)
@@ -305,7 +305,7 @@ struct ClientsMatchReviewSheet: View {
         .presentationDetents([.large])
     }
 
-    /// One pair (web `MatchCard`): "¿Mismo cliente?" with why on a coral band,
+    /// One pair (web `MatchCard`): "¿Mismo cliente?" with why on a neutral band,
     /// the two sides with the arrow, what combining moves, the two answers.
     private func card(_ s: ClientsMatchSuggestion) -> some View {
         Card(padding: 0, spacing: 0) {
@@ -320,7 +320,7 @@ struct ClientsMatchReviewSheet: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.wash(Theme.coral, 8))
+            .background(Theme.surfaceMuted)
             RowDivider()
             ClientsMergePair {
                 ClientsMergeSide(stays: false) { column(s, s.source, other: s.target) }
@@ -436,7 +436,7 @@ struct ClientsMatchBanner: View {
 
     var body: some View {
         let names = suggestions.map { ClientsMatches.otherSideName($0, clientId: clientId) }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        Card(padding: 14, tint: Theme.coral) {
+        Card(padding: 14) {
             HStack(alignment: .top, spacing: 10) {
                 Glyph("git-merge", size: 16).foregroundStyle(Theme.inkStrong).padding(.top, 2)
                 (Text(L("Possible duplicate:")).bold() + Text(" \(names.joined(separator: " · "))"))
@@ -465,7 +465,7 @@ struct ClientsMergeClientSheet: View {
         ProviderModal(
             title: confirming ? LF("Combine %@ into %@?", client.ownerName, target) : L("Combine with another client"),
             subtitle: confirming ? L("Check what moves before you combine.") : LF("Pick the record that stays. %@ moves into it.", client.ownerName),
-            systemImage: "git-merge", accent: .coral,
+            systemImage: "git-merge", accent: .mango,
             isDirty: picked != nil,
             primaryTitle: confirming ? L("Combine") : L("Continue"),
             primaryVariant: confirming ? .destructive : .primary,
@@ -632,7 +632,7 @@ struct ClientsMergePetSheet: View {
         ProviderModal(
             title: confirming ? LF("Combine %@ into %@?", source.name, picked?.name ?? "") : L("Combine with another pet"),
             subtitle: confirming ? L("Check what moves before you combine.") : LF("Pick the pet that stays. %@ moves into it.", source.name),
-            systemImage: "git-merge", accent: .coral,
+            systemImage: "git-merge", accent: .mango,
             isDirty: picked != nil,
             primaryTitle: confirming ? L("Combine") : L("Continue"),
             primaryVariant: confirming ? .destructive : .primary,

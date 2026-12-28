@@ -235,7 +235,9 @@ struct StockPrescriptionSheet: View {
             contextPill(who.petName.nonEmpty ?? L("Patient"), face: true) {
                 PetAvatar(name: who.petName, species: who.species, photoURL: who.photoUrl, size: 20)
             }
-            if chart != nil {
+            if chart != nil && weightGrams == nil && items.contains(where: { $0.doseRate.nonEmpty != nil }) {
+                Chip.missing(L("No weight on file"))
+            } else if chart != nil {
                 contextPill(weightGrams.map { "\(StockDocWords.number(Double($0) / 1000)) kg" + (chart?.weights?.latestAt.map { " · \(DateText.day($0))" } ?? "") } ?? L("No weight on file")) {
                     Glyph("scale", size: 14)
                 }

@@ -582,7 +582,7 @@ struct ConsentsCard: View {
                 Card {
                     VStack(alignment: .leading, spacing: 4) {
                         Label(L("Consents"), systemImage: "signature").font(Theme.sectionFont).foregroundStyle(Theme.inkStrong)
-                        if missing > 0 { StatusChip(text: missing == 1 ? L("1 missing") : LF("%d missing", missing), state: .waiting) }
+                        if missing > 0 { StatusChip(text: missing == 1 ? L("1 missing") : LF("%d missing", missing), state: .problem) }
                     }
                     content
                     if canManage {
@@ -604,7 +604,7 @@ struct ConsentsCard: View {
             ProgressView().frame(maxWidth: .infinity, minHeight: 56)
         } else if let failed, list == nil {
             HStack(spacing: 10) {
-                Text(failed).font(Theme.smallFont).foregroundStyle(Theme.inkSoft)
+                FieldError(failed)
                 PMButton(L("Try again"), variant: .outline, size: .compact) { Task { await load() } }
             }
         } else {
@@ -647,17 +647,21 @@ struct ConsentsCard: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: line.satisfied == true ? "checkmark.seal.fill" : "exclamationmark.circle.fill")
                         .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(line.satisfied == true ? ProviderState.done.color : Theme.goldText)
+                        .foregroundStyle(line.satisfied == true ? ProviderState.done.color : Theme.destructive)
                     Text(line.title ?? "").font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
                     Spacer(minLength: 6)
-                    Text(line.satisfied == true ? L("Signed") : L("Missing")).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft)
+                    if line.satisfied == true {
+                        Text(L("Signed")).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft)
+                    } else {
+                        Chip.missing(L("Missing"))
+                    }
                 }
             }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background((missing > 0 ? Theme.mango : ProviderState.done.color).opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke((missing > 0 ? Theme.mango : Theme.borderSoft).opacity(0.6), lineWidth: Theme.borderWidth))
+        .background(missing > 0 ? AnyShapeStyle(Theme.coralWash) : AnyShapeStyle(Theme.surfaceMuted), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(missing > 0 ? Theme.destructive.opacity(0.55) : Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     // MARK: A consent
@@ -1686,6 +1690,6 @@ struct ConsentEvidenceSheet: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background((result.ok == true ? ProviderState.done.color : Theme.coral).opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background((result.ok == true ? ProviderState.done.color : Theme.destructive).opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }

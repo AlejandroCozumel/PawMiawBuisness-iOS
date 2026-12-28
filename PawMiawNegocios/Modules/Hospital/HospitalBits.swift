@@ -343,8 +343,11 @@ struct HospCatalogSearch: View {
                 Text(item.name).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong).lineLimit(2)
                 Spacer(minLength: 8)
                 if showsPrice {
-                    Text((item.defaultUnitAmount ?? 0) > 0 ? Money.format(item.defaultUnitAmount, currency: item.currency) : L("No price"))
-                        .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                    if (item.defaultUnitAmount ?? 0) > 0 {
+                        Text(Money.format(item.defaultUnitAmount, currency: item.currency)).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                    } else {
+                        Chip.missing(L("No price"))
+                    }
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 10)

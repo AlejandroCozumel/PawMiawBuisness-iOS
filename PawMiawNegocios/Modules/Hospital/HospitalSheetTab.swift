@@ -265,7 +265,7 @@ private struct HospTickSheet: View {
                                         selection: Binding(get: { reason }, set: { reason = $0; form.clear("reason") }), invalid: form.error("reason") != nil, minimum: 140)
                                 .accessibilityElement(children: .contain)
                                 .accessibilityLabel(L("Why"))
-                            if let error = form.error("reason") { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+                            if let error = form.error("reason") { FieldError(error) }
                         }
                         .id("reason")
                     }

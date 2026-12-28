@@ -85,7 +85,7 @@ struct PMButtonStyle: ButtonStyle {
         case .ghost, .link: nil
         case .primary: onBlueHeader ? Theme.heroOutline : nil
         case .outline: onBlueHeader ? Theme.heroOutline : (tint ?? Theme.blue)
-        case .destructive: onBlueHeader ? Theme.heroOutline : Theme.coral
+        case .destructive: onBlueHeader ? Theme.heroOutline : Theme.destructive
         }
     }
 
@@ -103,7 +103,7 @@ struct PMButtonStyle: ButtonStyle {
         switch variant {
         case .primary: AnyShapeStyle(onBlueHeader ? Theme.lime : Theme.blue)
         case .outline: AnyShapeStyle(Theme.surface)
-        case .destructive: AnyShapeStyle(onBlueHeader ? Theme.coral : Theme.coral.opacity(0.1))
+        case .destructive: AnyShapeStyle(onBlueHeader ? Theme.coral : Theme.coralWash)
         case .ghost, .link: AnyShapeStyle(Color.clear)
         }
     }
@@ -182,7 +182,7 @@ struct PMButtonContent: View {
         case .primary: inHeader && onModuleHero ? Theme.inkOnBright : Theme.onBlue
         case .outline: Theme.blue
         case .link: onModuleHero ? Theme.inkStrong : Theme.blue
-        case .destructive: onModuleHero ? .white : Theme.coral
+        case .destructive: onModuleHero ? .white : Theme.coralText
         case .ghost: onModuleHero ? Theme.inkStrong : (tint ?? Theme.inkStrong)
         }
     }

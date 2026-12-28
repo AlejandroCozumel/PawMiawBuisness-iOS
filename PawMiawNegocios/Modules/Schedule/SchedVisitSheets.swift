@@ -616,7 +616,7 @@ struct SchedRecordPastSheet: View {
                         }), icon: "play", hue: .butter)
                         MenuField(label: L("Ended"), options: (quarters.filter { $0 > start } + [1439]).map { ($0, DateText.time(at($0), zone: zone)) }, selection: $end, icon: "badge-check", hue: .butter)
                     }
-                    if let problem { Text(problem).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+                    if let problem { FieldError(problem) }
                 }
                 SchedChargeChoice(modes: modes, mode: $mode, reason: $reason, invoice: invoice, form: form)
             }

@@ -291,7 +291,7 @@ struct CashReturnSheet: View {
                 VStack(spacing: 8) {
                     ForEach(lines) { line in lineRow(line) }
                 }
-                if let error = form.error("lines") { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+                if let error = form.error("lines") { FieldError(error) }
             }
             .id("lines")
             if refund > 0 {
@@ -304,7 +304,7 @@ struct CashReturnSheet: View {
                     if !paidMethods.contains(method) {
                         FormNotice(tone: .warn, message: LF("It was paid by %@: giving it back another way goes on the day’s exceptions.", CashText.method(paidBy).lowercased()))
                     }
-                    if let error = form.error("method") { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+                    if let error = form.error("method") { FieldError(error) }
                     if method != "cash" && method != "credit" {
                         PMTextField(L("Terminal reference (optional)"), text: $reference, icon: "hash")
                     }

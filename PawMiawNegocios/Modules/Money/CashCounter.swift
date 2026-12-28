@@ -736,7 +736,7 @@ struct CashCounter: View {
                             Text(LF("%@ each", cashMoney(line.unit, settings.currency)))
                                 .underline(canOverridePrice, pattern: .dot)
                         } else {
-                            Text(L("No price")).foregroundStyle(Theme.destructive)
+                            Chip.missing(L("No price"))
                         }
                         if line.unitAmount != nil && line.unitAmount != line.product.unitAmount {
                             Text(cashMoney(line.product.unitAmount, settings.currency)).strikethrough().foregroundStyle(Theme.inkSoft)
@@ -850,10 +850,10 @@ struct CashCounter: View {
             }
             .font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft)
         }
-        if let line = needsPatient { NoticeCard(tone: .warning, title: LF("%@ needs a prescription — choose the client and the pet.", line.product.name)) }
-        if let line = needsPrescription { NoticeCard(tone: .warning, title: LF("Choose the prescription for %@.", line.product.name)) }
+        if let line = needsPatient { NoticeCard(tone: .problem, title: LF("%@ needs a prescription — choose the client and the pet.", line.product.name)) }
+        if let line = needsPrescription { NoticeCard(tone: .problem, title: LF("Choose the prescription for %@.", line.product.name)) }
         if let line = needsVet { NoticeCard(tone: .warning, title: LF("%@ is a controlled medicine: ask a vet to hand it over.", line.product.name)) }
-        if let line = needsPrice { NoticeCard(tone: .warning, title: LF("%@ has no price: type one before charging.", line.product.name)) }
+        if let line = needsPrice { NoticeCard(tone: .problem, title: LF("%@ has no price: type one before charging.", line.product.name)) }
     }
 
     @ViewBuilder private var totalsSection: some View {
@@ -889,10 +889,10 @@ struct CashCounter: View {
             }
             .font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft)
         }
-        if let line = needsPatient { NoticeCard(tone: .warning, title: LF("%@ needs a prescription — choose the client and the pet.", line.product.name)) }
-        if let line = needsPrescription { NoticeCard(tone: .warning, title: LF("Choose the prescription for %@.", line.product.name)) }
+        if let line = needsPatient { NoticeCard(tone: .problem, title: LF("%@ needs a prescription — choose the client and the pet.", line.product.name)) }
+        if let line = needsPrescription { NoticeCard(tone: .problem, title: LF("Choose the prescription for %@.", line.product.name)) }
         if let line = needsVet { NoticeCard(tone: .warning, title: LF("%@ is a controlled medicine: ask a vet to hand it over.", line.product.name)) }
-        if let line = needsPrice { NoticeCard(tone: .warning, title: LF("%@ has no price: type one before charging.", line.product.name)) }
+        if let line = needsPrice { NoticeCard(tone: .problem, title: LF("%@ has no price: type one before charging.", line.product.name)) }
         if device.sessionId == nil && !cashCanRunShift(workspace) {
             HStack(spacing: 8) {
                 Glyph("lock", size: 16)
@@ -1349,7 +1349,7 @@ struct CashProductCard: View {
                         if product.unitAmount > 0 {
                             Text(cashMoney(product.unitAmount, product.currency)).font(.brandHeading(16)).monospacedDigit().foregroundStyle(Theme.inkStrong)
                         } else {
-                            Chip(text: L("No price"), tone: .warn)
+                            Chip.missing(L("No price"))
                         }
                         if stockLevel != nil {
                             stockTag

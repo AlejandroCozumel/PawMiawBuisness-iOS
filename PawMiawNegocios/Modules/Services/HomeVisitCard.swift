@@ -55,7 +55,6 @@ struct SvcVisitCard: View {
     let item: SvcHomeVisitItem
     let day: SvcHomeVisitsDay
     let now: Date
-    let highlight: Bool
     let pressing: Bool
     let handlers: SvcVisitHandlers
     /// This phone's press not yet with the server.
@@ -147,9 +146,9 @@ struct SvcVisitCard: View {
         .padding(.trailing, sizeClass == .regular ? 20 : 16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface)
-        .overlay(alignment: .leading) { Rectangle().fill(tone(chip)).frame(width: 6) }
+        .overlay(alignment: .leading) { if let edge = Theme.cardEdge(tone(chip)) { Rectangle().fill(edge).frame(width: 6) } }
         .clipShape(shape)
-        .overlay(shape.strokeBorder(highlight ? AnyShapeStyle(Theme.mix(Theme.blue, 55, with: Theme.borderSoft)) : AnyShapeStyle(Theme.borderSoft),
+        .overlay(shape.strokeBorder(Theme.borderSoft,
                                     lineWidth: Theme.borderWidth))
         .modifier(SvcCardShadow(on: !item.closed))
     }
@@ -368,8 +367,8 @@ struct SvcVisitCard: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.wash(Theme.aqua, 9), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.aqua, 55, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
+            .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
         }
     }
 
@@ -402,8 +401,8 @@ struct SvcVisitCard: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.wash(Theme.mango, 13), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.mango, 70, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
+            .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
         }
     }
 
@@ -533,8 +532,8 @@ private struct SvcVisitTimer: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
-                .background(Theme.wash(tone, 12), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(tone, 60, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
+                .background(Theme.cardBand(tone), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.cardEdge(tone) ?? Theme.borderSoft, lineWidth: Theme.borderWidth))
                 if let checklist = item.checklist, checklist.total > 0 {
                     HStack(spacing: 8) {
                         Glyph("list-checks", size: 16).foregroundStyle(Theme.blue)

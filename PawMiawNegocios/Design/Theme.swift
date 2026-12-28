@@ -58,7 +58,9 @@ enum Theme {
     static let switchOff = Color.scheme(light: (254, 202, 202), dark: (124, 66, 66))        // red-200 / red-400 40%
     static let petFace = Color(red: 241 / 255, green: 228 / 255, blue: 208 / 255)         // --pet-face
     static let petFaceInk = Color(red: 61 / 255, green: 31 / 255, blue: 20 / 255)          // --pet-face-ink (cocoa)
-    /// --destructive: the red of errors and late, paler in dark.
+    /// The one red (28 Dec 2026): something missing, an error, late or refused, and nothing else. Edges, icons,
+    /// asterisks and figures; `coralText` is its darker shade for sentences, `coralWash` the ground behind them,
+    /// `coral` the solid fill under white ink.
     static let destructive = Color.scheme(light: (214, 60, 47), dark: (255, 138, 111))
 
     // MARK: Brand (styles.css: --brand-*; PAW Blue flips to Sky Blue in dark, as on the web)
@@ -71,6 +73,7 @@ enum Theme {
     static let blueWash = Color.scheme(light: (234, 244, 255), dark: (24, 42, 66))
     static let mango = Color(red: 252 / 255, green: 165 / 255, blue: 31 / 255)             // --brand-mango
     static let lime = Color(red: 253 / 255, green: 180 / 255, blue: 14 / 255)              // --brand-lime (MIAW Yellow)
+    /// The red as a solid fill under white ink only, in both themes. Everything else red is `destructive`.
     static let coral = Color(red: 214 / 255, green: 60 / 255, blue: 47 / 255)              // --destructive
     static let coralText = Color.scheme(light: (178, 38, 28), dark: (255, 163, 152))
     static let coralWash = Color.scheme(light: (253, 236, 234), dark: (64, 30, 28))
@@ -104,6 +107,14 @@ enum Theme {
         let dark: Double = tone == mango || tone == destructive ? 12 : 10
         return SchemeWashStyle(color: tone, light: light * times / 100, dark: dark * times / 100)
     }
+
+    // MARK: Cards (28 Dec 2026): every card is neutral; its colour lives in the icon's chip and the count.
+    // Only red reaches the band, the rule and the outline, so what is missing or late is what stands out.
+    static func isUrgent(_ tone: Color) -> Bool { tone == destructive || tone == coral }
+    static func cardBand(_ tone: Color) -> Color { isUrgent(tone) ? coralWash : surfaceMuted }
+    static func cardRule(_ tone: Color) -> Color { isUrgent(tone) ? destructive : borderSoft }
+    /// The outline a toned card takes: red when urgent, else the shared one.
+    static func cardEdge(_ tone: Color?) -> Color? { tone.map(isUrgent) == true ? destructive : nil }
 
     // MARK: Type
     static func heading(_ size: CGFloat, relativeTo style: Font.TextStyle = .title3) -> Font { .brandHeading(size, relativeTo: style) }
@@ -151,7 +162,7 @@ enum ProviderState: String, CaseIterable {
         case .waiting: Color(hex: "#fca51f")
         case .active: Color.scheme(light: (0, 106, 252), dark: (91, 157, 255))
         case .done: Color.scheme(light: (48, 164, 108), dark: (76, 195, 138))
-        case .problem: Color.scheme(light: (214, 60, 47), dark: (255, 122, 107))
+        case .problem: Theme.destructive
         case .closed: Color.scheme(light: (102, 117, 138), dark: (139, 150, 168))
         }
     }

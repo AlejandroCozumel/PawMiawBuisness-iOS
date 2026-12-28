@@ -142,7 +142,7 @@ struct CashStoreSettingsTab: View {
             }
         }
         if isClinic {
-            panel(L("Emergencies"), L("The deposit an emergency starts with, and the charge for coming after hours."), icon: "heart-pulse", accent: Theme.coral) {
+            panel(L("Emergencies"), L("The deposit an emergency starts with, and the charge for coming after hours."), icon: "heart-pulse", accent: Theme.pink) {
                 ToggleRow(title: L("Emergency deposit"), subtitle: L("A triaged emergency starts treatment once it is paid. A critical patient never waits for it; owners and admins can start anyway, with a reason."), isOn: $emergencyOn)
                 if emergencyOn {
                     MoneyField(label: LF("Deposit (%@)", settings.currency), cents: bindOptional(\.emergencyDepositAmount), key: "emergency", form: form)

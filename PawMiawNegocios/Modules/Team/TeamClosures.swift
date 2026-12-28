@@ -101,10 +101,7 @@ struct TeamClosuresCard: View {
             if !loaded {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 64)
             } else if let error {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(error).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                    PMButton(L("Try again"), variant: .outline, size: .compact) { Task { await reload() } }
-                }
+                ErrorState(message: error) { await reload() }
             } else {
                 if current.isEmpty {
                     EmptyState(systemImage: "calendar-off", title: L("No closed dates coming up. Add holidays before families book them."))

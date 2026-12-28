@@ -31,7 +31,7 @@ Status: ⬜ not started · 🟡 partial (works, more of the web to port; see the
 - **One button.** `PMButton` / `.buttonStyle(.pm(...))`: variants `.primary`, `.outline`,
   `.destructive`; sizes `.regular` (48 pt) and `.compact` (40 pt). Never repaint a button's
   height, corners or colour. Small round icon controls (`IconCircleButton`) are not buttons.
-- **Every sheet is a `ProviderModal`** (accent header with its icon, no ✕, Cancel + one
+- **Every sheet is a `ProviderModal`** (neutral header with its accented icon, no ✕, Cancel + one
   primary action, "¿Descartar los cambios?" when dirty: what the asking screen filled in is not
   a change). Plain yes/no and "with a reason" confirmations are `ConfirmSheet`.
 - **A button that opens a form opens a drawer**, never a page, from every screen. A screen opens a

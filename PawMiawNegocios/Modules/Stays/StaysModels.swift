@@ -1038,8 +1038,8 @@ struct StaysTintedRow<Content: View>: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.wash(tint, percent))
-            .overlay(alignment: .leading) { if let edge { Rectangle().fill(edge).frame(width: 3) } }
+            .background(Theme.cardBand(tint))
+            .overlay(alignment: .leading) { if let edge = Theme.cardEdge(edge) { Rectangle().fill(edge).frame(width: 3) } }
             .clipShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
             .contentShape(Rectangle())
     }
@@ -1090,8 +1090,7 @@ struct StaysNoteBlock: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.wash(tint, 14))
-                    .overlay(alignment: .leading) { if tint == Theme.aqua { Rectangle().fill(tint).frame(width: 4) } }
+                    .background(Theme.cardBand(tint))
                     .clipShape(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
             } else {
                 VStack(alignment: .leading, spacing: 4) {

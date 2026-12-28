@@ -278,7 +278,7 @@ struct HospSettingsPanel: View {
                                     }
                                     minutes(L("Day grace"), $feeGrace, key: "feeGrace", hint: L("A discharge this soon into a new day doesn’t charge it."))
                                     if let chosen = services.first(where: { $0.id == feeItemId }), (chosen.defaultUnitAmount ?? 0) <= 0 {
-                                        NoticeCard(tone: .warning, title: L("This service has no price: the bill asks for one before it can be charged. Set it in the Catalog."))
+                                        NoticeCard(tone: .problem, title: L("This service has no price: the bill asks for one before it can be charged. Set it in the Catalog."))
                                     }
                                 }
                             }
@@ -305,7 +305,7 @@ struct HospSettingsPanel: View {
                                     .padding(.horizontal, 16)
                                     .padding(.vertical, 12)
                                     .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(Theme.wash(Theme.aqua, 12), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+                                    .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
                                 }
                             }
                             .padding(16)

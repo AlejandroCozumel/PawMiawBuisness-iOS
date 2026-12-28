@@ -25,10 +25,7 @@ struct TeamMemberHoursCards: View {
         if locations.isEmpty {
             TeamPanel(title: L("Their hours"), subtitle: LF("When %@ takes visits.", member.shownName), systemImage: "clock-3", tint: Theme.aqua) {
                 if let error {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(error).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                        PMButton(L("Try again"), variant: .outline, size: .compact) { Task { await retry() } }
-                    }
+                    ErrorState(message: error) { await retry() }
                 } else if hours == nil {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 64)
                 } else {

@@ -228,7 +228,7 @@ struct DateRangeField: View {
                 }
             }
             .buttonStyle(.plain)
-            if let error { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+            if let error { FieldError(error) }
         }
         .id(key ?? startLabel)
         .pickerPopover(isPresented: $open, height: 560) {
@@ -259,7 +259,7 @@ struct DateRangeField: View {
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
         .background(Theme.inputFill, in: shape)
-        .overlay(shape.strokeBorder(error != nil ? Theme.coral : (open ? Theme.blue : Theme.borderSoft), lineWidth: Theme.borderWidth))
+        .overlay(shape.strokeBorder(error != nil ? Theme.destructive : (open ? Theme.blue : Theme.borderSoft), lineWidth: Theme.borderWidth))
         .contentShape(shape)
     }
 }

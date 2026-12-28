@@ -277,8 +277,7 @@ struct HomeWelcomeScreen: View {
                         }
                     }
                     .padding(20)
-                    .frame(maxWidth: 760, alignment: .leading)
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .scrollDismissesKeyboard(.interactively)
                 // Every step starts at the top, not where the last one ended.

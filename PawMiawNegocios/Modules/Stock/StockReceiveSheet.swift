@@ -253,7 +253,7 @@ struct StockReceiveSheet: View {
                              onScan: { scan in Task { await lookUp(scan) } })
             .id("product")
         if let error = form.error("product") {
-            Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral)
+            FieldError(error)
         }
         if let unknown = unknownCode {
             let creatable = canCreate && Barcode.looksLikeCode(unknown.code)
@@ -628,7 +628,7 @@ struct StockReceiveSheet: View {
                 StockReviewRow(label: L("Lot and expiry")) {
                     Text(lotLine)
                     if let days = expiresIn, days < 0 {
-                        Text(L("Already expired: it will not be sold.")).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.destructive)
+                        Text(L("Already expired: it will not be sold.")).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.coralText)
                     }
                 }
                 if let line = receiptNote.nonEmpty {

@@ -279,12 +279,11 @@ private struct SvcHomeVisitsContent: View {
                 EmptyState(systemImage: "house", title: seesAll && member == nil ? L("No home visits this day") : L("No home visits for you this day"), message: L("Walks, drop-ins and home appointments show up here in the order you’ll make them."),
                            actionTitle: canBook ? L("New visit") : nil, action: { pushed = newVisit() }, accent: Theme.aqua, panel: true)
             } else {
-                let next = shown.first { $0.actions?.arrive == true }
                 let pending = outbox.pending
                 let refused = outbox.failed
                 VStack(spacing: 14) {
                     ForEach(shown) { item in
-                        SvcVisitCard(item: item, day: day, now: now, highlight: isToday && next?.id == item.id, pressing: pending[item.id]?.holdsNextPress == true, handlers: handlers,
+                        SvcVisitCard(item: item, day: day, now: now, pressing: pending[item.id]?.holdsNextPress == true, handlers: handlers,
                                      pending: pending[item.id], failed: refused.filter { $0.itemId == item.id },
                                      tracker: tracker.appointmentId != nil && tracker.appointmentId == item.appointmentId ? tracker : nil,
                                      lastPosition: lastPosition[item.id])
@@ -732,7 +731,7 @@ private struct SvcTeamProgress: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
-            .background(Theme.wash(Theme.lavender, 22))
+            .background(Theme.surfaceMuted)
             .overlay(alignment: .bottom) {
                 StitchedDivider(lineWidth: 1)
             }
@@ -849,10 +848,10 @@ private struct SvcNextVisitBar: View {
             }
             .padding(10)
             .padding(.leading, 2)
-            .cardSurface(accent: over ? Theme.mango : nil)
+            .cardSurface()
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
-            .frame(maxWidth: 820)
+            .frame(maxWidth: .infinity)
         }
     }
 }

@@ -500,7 +500,7 @@ struct SchedGateSheet: View {
             ConsentsCard(context: context, bare: true) { list in satisfied = list.requirement?.satisfied ?? (list.requirement == nil) }
         } else {
             if !prompt.missing.isEmpty {
-                FormNotice(tone: .warn, message: prompt.missing.compactMap(\.title).joined(separator: "\n"), icon: "circle-alert")
+                FormNotice(tone: .danger, message: prompt.missing.compactMap(\.title).joined(separator: "\n"), icon: "circle-alert")
             } else {
                 Text(prompt.message).font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
             }
@@ -509,7 +509,7 @@ struct SchedGateSheet: View {
     }
 
     @ViewBuilder private var depositContent: some View {
-        FormNotice(tone: .warn, title: Money.format(due?.owed ?? 0, currency: due?.currency),
+        FormNotice(tone: .danger, title: Money.format(due?.owed ?? 0, currency: due?.currency),
                    message: due.flatMap { ($0.paid ?? 0) > 0 ? LF("%@ paid of %@.", Money.format($0.paid, currency: $0.currency), Money.format($0.amount, currency: $0.currency)) : nil }
                        ?? L("The store’s emergency deposit (Store → Settings)."),
                    icon: "hand-coins")

@@ -430,7 +430,7 @@ private struct StatCell: View {
             .opacity(stat.muted ? 0.55 : 1)
             Text(stat.value)
                 .font(.brandHeading(wide ? 24 : 18, relativeTo: .title3))
-                .foregroundStyle(stat.attention ? Theme.coral : Theme.inkStrong)
+                .foregroundStyle(stat.attention ? Theme.destructive : Theme.inkStrong)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .padding(.top, wide ? 8 : 4)

@@ -414,7 +414,7 @@ struct AuthCodeField: View {
                 .contentShape(Rectangle())
                 .accessibilityLabel(L("Six-digit email code"))
             }
-            if let error { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+            if let error { FieldError(error) }
         }
         .id("code")
         .onAppear { focused = true }
@@ -431,7 +431,7 @@ struct AuthCodeField: View {
             .frame(maxWidth: 60, minHeight: 60)
             .frame(maxWidth: .infinity)
             .background(Theme.inputFill, in: shape)
-            .overlay(shape.strokeBorder(invalid ? Theme.coral : current ? Theme.blue : Theme.borderSoft, lineWidth: Theme.borderWidth))
+            .overlay(shape.strokeBorder(invalid ? Theme.destructive : current ? Theme.blue : Theme.borderSoft, lineWidth: Theme.borderWidth))
             .animation(.easeOut(duration: 0.15), value: current)
     }
 }

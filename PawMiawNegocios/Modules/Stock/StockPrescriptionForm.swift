@@ -364,7 +364,7 @@ struct StockMedicineForm: View {
                     }
                 } else {
                     PMTextField(L("Medicine (commercial name)"), text: $item.medicineName, key: key("medicineName"), form: form, required: true, icon: "pill")
-                    if let message = error("medicineName"), form.error(key("medicineName")) == nil { fieldError(message) }
+                    if let message = error("medicineName"), form.error(key("medicineName")) == nil { FieldError(message) }
                 }
                 let conflicts = StockRxRules.allergyConflicts(item, sources: allergySources ?? allergies.map { StockAllergySource(trigger: $0) }).map(\.trigger)
                 if !conflicts.isEmpty {
@@ -374,7 +374,7 @@ struct StockMedicineForm: View {
 
             FormBlock(question: .what, title: L("What it is"), systemImage: "flask-conical") {
                 PMTextField(L("Active ingredient"), text: $item.activeIngredient, key: key("activeIngredient"), form: form, hint: mexico ? L("NOM-064 asks for it next to the commercial name.") : nil, optional: !mexico, icon: "flask-conical")
-                if let message = error("activeIngredient"), form.error(key("activeIngredient")) == nil { fieldError(message) }
+                if let message = error("activeIngredient"), form.error(key("activeIngredient")) == nil { FieldError(message) }
                 FormGrid(minimum: 150) {
                     PMTextField(L("Strength"), text: $item.strength, prompt: "250 mg")
                     PMTextField(L("Form"), text: $item.presentation, prompt: L("e.g. tablets"))
@@ -386,13 +386,17 @@ struct StockMedicineForm: View {
                     StockRxNumberField(label: L("Dose"), text: $item.doseAmount, key: key("doseAmount"), form: form, prompt: "1", decimal: true, icon: "hash")
                     PMTextField(L("Unit"), text: $item.doseUnit, prompt: L("tablet, mL, drops"), icon: "ruler")
                 }
-                if let message = error("doseAmount"), form.error(key("doseAmount")) == nil { fieldError(message) }
+                if let message = error("doseAmount"), form.error(key("doseAmount")) == nil { FieldError(message) }
                 FormGrid(minimum: 150) {
                     StockRxNumberField(label: L("Dose by weight"), text: $item.doseRate, key: key("doseRate"), form: form, prompt: "10", decimal: true)
                     MenuField(label: L("Per"), options: StockRxRules.doseRateUnits.map { (value: $0, title: $0) }, selection: $item.doseRateUnit, icon: "ruler")
                 }
-                if let message = error("doseRate"), form.error(key("doseRate")) == nil { fieldError(message) }
-                FormNotice(message: doseMaths, icon: "scale")
+                if let message = error("doseRate"), form.error(key("doseRate")) == nil { FieldError(message) }
+                if weightGrams == nil && item.doseRate.nonEmpty != nil {
+                    FieldError(doseMaths)
+                } else {
+                    FormNotice(message: doseMaths, icon: "scale")
+                }
             }
 
             FormBlock(question: .when, title: L("How it is given"), systemImage: "clock-3") {
@@ -401,7 +405,7 @@ struct StockMedicineForm: View {
                     StockRxNumberField(label: L("Every"), text: $item.everyHours, key: key("everyHours"), form: form, prompt: "12", suffix: L("hours"), decimal: true)
                     StockRxNumberField(label: L("For"), text: $item.durationDays, key: key("durationDays"), form: form, prompt: "7", optional: true, suffix: L("days"))
                 }
-                if let message = error("everyHours") ?? error("durationDays"), form.error(key("everyHours")) == nil, form.error(key("durationDays")) == nil { fieldError(message) }
+                if let message = error("everyHours") ?? error("durationDays"), form.error(key("everyHours")) == nil, form.error(key("durationDays")) == nil { FieldError(message) }
                 ToggleRow(title: L("As needed"),
                           subtitle: item.asNeeded && item.everyHours.nonEmpty == nil ? L("It prints “as needed”, with no fixed interval.")
                             : item.asNeeded ? L("It prints the interval and “as needed”. Empty “Every” if there is no fixed interval.")
@@ -414,11 +418,11 @@ struct StockMedicineForm: View {
                     StockRxNumberField(label: L("Quantity"), text: $item.quantity, key: key("quantity"), form: form, prompt: "1", icon: "hash")
                     PMTextField(L("Of"), text: $item.quantityUnit, prompt: L("boxes, tablets"))
                 }
-                if let message = error("quantity"), form.error(key("quantity")) == nil { fieldError(message) }
+                if let message = error("quantity"), form.error(key("quantity")) == nil { FieldError(message) }
                 StockRxNumberField(label: L("Refills"), text: $item.refills, key: key("refills"), form: form, prompt: "0",
                                  hint: refillCap == 0 ? L("This class allows no refills.") : refillCap < 12 ? LF("Up to %d for this class", refillCap) : L("How many more times it can be filled, up to 12."))
                     .disabled(refillCap == 0 && (item.refills.nonEmpty == nil || item.refills.trimmingCharacters(in: .whitespaces) == "0"))
-                if let message = error("refills"), form.error(key("refills")) == nil { fieldError(message) }
+                if let message = error("refills"), form.error(key("refills")) == nil { FieldError(message) }
             }
 
             FormBlock(question: .health, title: L("Controlled"), systemImage: "triangle-alert") {
@@ -429,7 +433,7 @@ struct StockMedicineForm: View {
                         // A class with fewer refills brings the number down to what it allows.
                         if !value.isEmpty { item.refills = String(min(Int(StockItemDraft.number(item.refills) ?? 0), StockRxRules.maxRefills(value))) }
                     }
-                if let message = error("controlSchedule") { fieldError(message) }
+                if let message = error("controlSchedule") { FieldError(message) }
                 if let schedule = item.controlSchedule.nonEmpty {
                     let validity = StockRxRules.validity(schedule)
                     let lines = [
@@ -462,11 +466,6 @@ struct StockMedicineForm: View {
             let found: [StockStoreProduct] = (try? await API.get("/provider-store/products", query: ["q": text])) ?? []
             products = Array(found.filter { $0.itemType == "product" }.prefix(6))
         }
-    }
-
-    /// Web `FieldError`: 14 semibold in the destructive red.
-    private func fieldError(_ message: String) -> some View {
-        Text(message).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.destructive)
     }
 
     /// What the shelf holds of the Catalog product (web `CatalogStockChip`).

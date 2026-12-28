@@ -168,7 +168,7 @@ struct FormPhoto: View {
                 .frame(maxWidth: 160)
             }
             if let error {
-                Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral).multilineTextAlignment(.center).frame(maxWidth: 160)
+                FieldError(error).multilineTextAlignment(.center).frame(maxWidth: 160)
             }
         }
         .id(key ?? label)

@@ -176,13 +176,13 @@ struct StaysBookingSheet: View {
                     }
                     .padding(.horizontal, 16)
                     .frame(minHeight: 68)
-                    .background(Theme.wash(FormQuestion.price.hue.color, 20), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+                    .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
                 }
                 if zeroTyped {
-                    Text(L("A price is more than $0. To not charge it, leave it empty and give it as a courtesy when charging.")).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.destructive)
+                    FieldError(L("A price is more than $0. To not charge it, leave it empty and give it as a courtesy when charging."))
                 } else if rate == nil {
                     // Booking only holds the room: the bill at check-out is where it gets its price, or goes as a courtesy.
-                    FormNotice(tone: .warn, message: L("No price yet: when charging the check-out, you put one or give it as a courtesy."), icon: "tag")
+                    FormNotice(tone: .info, message: L("No price yet: when charging the check-out, you put one or give it as a courtesy."), icon: "tag")
                 }
             }
             FormBlock(question: .save, title: L("How to save it")) {

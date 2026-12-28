@@ -77,7 +77,7 @@ struct BillingScreen: View {
     private var seatsUsed: Int? { members.flatMap { m in invitations.map { m + $0 } } }
 
     var body: some View {
-        PageScroll(maxWidth: 900, refresh: { await load() }) {
+        PageScroll(refresh: { await load() }) {
             if !canView {
                 NoAccessState(message: L("Ask the workspace owner for business finances to see the plan."))
             } else if let current {

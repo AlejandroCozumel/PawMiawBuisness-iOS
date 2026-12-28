@@ -198,7 +198,7 @@ private struct SchedAgendaPage: View {
     // MARK: Body
 
     var body: some View {
-        PageScroll(maxWidth: sizeClass == .regular ? 1600 : 820, refresh: { await reloadAll() }) {
+        PageScroll(refresh: { await reloadAll() }) {
             header
             controls
             if view != "list" && !asking.isEmpty {
@@ -316,23 +316,22 @@ private struct SchedAgendaPage: View {
         if view != "list" {
             let free = nextFree
             stats.append(ModuleStat("free", label: L("Next free time"), value: nextFreeValue, hint: nextFreeHint, icon: "clock-3", accent: Theme.lime,
-                                    attention: free == -1,
                                     // Not while another day is being read: it would book the one that is leaving.
                                     action: free.map { $0 >= 0 } == true && canCreate && loadedRange == rangeKey ? {
                                         book(day: day, minute: free, memberId: !person.isEmpty && person != "none" ? person : nil)
                                     } : nil))
         }
         stats.append(ModuleStat("requests", label: L("Asked for a change"), value: String(asking.count), hint: asking.isEmpty ? nil : L("Families waiting on you"),
-                                icon: "message-circle-question", accent: Theme.pink, attention: !asking.isEmpty,
+                                icon: "message-circle-question", accent: Theme.mango,
                                 active: view == "list" && listFilters.only == "requests", action: { openList(only: "requests") }))
         if onlineWaiting > 0 || (view == "list" && listFilters.status == "requested") {
             stats.append(ModuleStat("online", label: L("To confirm"), value: String(onlineWaiting), hint: L("Booked online, waiting for you"),
-                                    icon: "globe", accent: ProviderState.waiting.color, attention: onlineWaiting > 0,
+                                    icon: "globe", accent: ProviderState.waiting.color,
                                     active: view == "list" && listFilters.status == "requested", action: { openList(status: "requested") }))
         }
         if let doubled = view == "list" ? listDoubled : doubledCount {
             stats.append(ModuleStat("double", label: L("Double booked"), value: String(doubled), hint: L("Booked over another on purpose"),
-                                    icon: "triangle-alert", accent: Theme.mango, attention: doubled > 0,
+                                    icon: "triangle-alert", accent: Theme.mango,
                                     active: view == "list" && listFilters.only == "double", action: { openList(only: "double") }))
         }
         return stats

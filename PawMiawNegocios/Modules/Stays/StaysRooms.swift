@@ -91,7 +91,7 @@ struct StaysRoomsView: View {
                             }
                             .frame(maxWidth: .infinity, minHeight: 144)
                             .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                                .strokeBorder(Theme.blue.opacity(0.35), style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [6, 4])))
+                                .strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [6, 4])))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -166,7 +166,7 @@ struct StaysRoomsView: View {
         if let cents, cents > 0 {
             Chip(text: "\(Money.format(cents, currency: currency)) \(per)", tone: tone, icon: icon)
         } else {
-            Chip(text: missing, tone: .muted, icon: icon, pending: true)
+            Chip.missing(missing)
         }
     }
 
@@ -185,7 +185,7 @@ struct StaysRoomsView: View {
                 }
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.wash(Theme.butter, 22))
+                .background(Theme.surfaceMuted)
                 StitchedDivider()
                 VStack(alignment: .leading, spacing: 24) {
                     VStack(spacing: 12) {
@@ -248,8 +248,8 @@ struct StaysRoomsView: View {
             }
         }
         .padding(14)
-        .background(Theme.wash(tint, 10), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(tint, 55, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
+        .background(Theme.cardBand(tint), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.cardEdge(tint) ?? Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     private func vaccineToggle(_ key: String) -> some View {

@@ -507,6 +507,6 @@ struct StaysReportCardView: View {
             .padding(16)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .cardSurface(accent: incident ? Theme.pink : Theme.borderSoft, elevated: false)
+        .cardSurface(accent: incident ? Theme.destructive : Theme.borderSoft, elevated: false)
     }
 }

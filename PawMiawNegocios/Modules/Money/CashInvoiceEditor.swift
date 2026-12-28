@@ -232,7 +232,7 @@ struct CashInvoiceEditorSheet: View {
                 }
                 ForEach($lines) { $line in lineEditor($line) }
                 itemSearch
-                if let error = form.error("lines") { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+                if let error = form.error("lines") { FieldError(error) }
             }
             .id("lines")
             discountBlock
@@ -360,7 +360,11 @@ struct CashInvoiceEditorSheet: View {
                 Text(details.compactMap { $0 }.joined(separator: " · ")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
             }
             Spacer(minLength: 8)
-            Text(item.unitAmount > 0 ? cashMoney(item.unitAmount) : L("No price")).font(Theme.text(14, weight: .bold)).monospacedDigit().foregroundStyle(Theme.inkStrong)
+            if item.unitAmount > 0 {
+                Text(cashMoney(item.unitAmount)).font(Theme.text(14, weight: .bold)).monospacedDigit().foregroundStyle(Theme.inkStrong)
+            } else {
+                Chip.missing(L("No price"))
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

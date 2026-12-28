@@ -44,7 +44,7 @@ struct SchedTriageCard: View {
     }
 
     private func card(_ triage: SchedTriage) -> some View {
-        SectionCard(title: L("Triage"), icon: "siren", accent: Theme.destructive) {
+        SectionCard(title: L("Triage"), icon: "siren", accent: triage.triagePriority == "critical" ? Theme.destructive : Theme.blue) {
             if canEdit && !triage.isEmpty {
                 PMButton(L("Change"), systemImage: "pencil", variant: .outline, size: .header) { editing = true }
             }
@@ -75,7 +75,7 @@ struct SchedTriageCard: View {
                     }
                 }
                 if let due = triage.depositDue, due.owed > 0 {
-                    NoticeCard(tone: .warning, title: LF("Emergency deposit owed: %@", Money.format(due.owed, currency: due.currency)),
+                    NoticeCard(tone: .problem, title: LF("Emergency deposit owed: %@", Money.format(due.owed, currency: due.currency)),
                                actionTitle: onTakeDeposit != nil ? L("Take the deposit") : nil, action: onTakeDeposit.map { take in { take(due) } })
                 }
                 if let onHospitalize, hospitalization == nil, triage.triagePriority == "critical" || triage.triagePriority == "urgent" {
@@ -151,12 +151,12 @@ private struct SchedTriageSheet: View {
                         FormChoices(options: HospWords.priorities.map { OptionCard($0, title: HospWords.triage($0), icon: nil, accent: HospTone.triage($0)) },
                                     selection: Binding(get: { draft.priority }, set: { draft.priority = $0; draft.on = true; invalid = nil }),
                                     invalid: invalid == .priority, minimum: 96)
-                        if invalid == .priority { Text(SchedTriageDraft.missingText(.priority)).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+                        if invalid == .priority { FieldError(SchedTriageDraft.missingText(.priority)) }
                     }
                     .id("priority")
                     VStack(alignment: .leading, spacing: 6) {
                         PMTextField(L("Why"), text: Binding(get: { draft.reason }, set: { draft.reason = $0; invalid = nil }), prompt: L("Why they came, e.g. Hit by a car, breathing fast"), required: true, icon: "stethoscope")
-                        if invalid == .reason { Text(SchedTriageDraft.missingText(.reason)).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+                        if invalid == .reason { FieldError(SchedTriageDraft.missingText(.reason)) }
                     }
                 }
                 FormBlock(question: .health, title: L("Quick vitals"), hint: L("A new reading; earlier ones stay on the chart."), systemImage: "activity") {

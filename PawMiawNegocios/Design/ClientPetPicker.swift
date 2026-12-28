@@ -188,7 +188,7 @@ struct ClientPetPicker: View {
     private var clientList: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                (Text(L("Choose client")) + Text(" *").foregroundColor(Theme.coral))
+                (Text(L("Choose client")) + Text(" *").foregroundColor(Theme.destructive))
                     .font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
                 Spacer(minLength: 8)
                 Text((resultCount == 1 ? LF("%@ result", "1") : LF("%@ results", String(resultCount))).uppercased())
@@ -223,7 +223,7 @@ struct ClientPetPicker: View {
                     adding = NewClient(typed: query ?? "")
                 }
             }
-            if let clientError { Text(clientError).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coralText) }
+            if let clientError { FieldError(clientError) }
         }
         .padding(clientError == nil ? 0 : 12)
         .overlay {
@@ -238,7 +238,7 @@ struct ClientPetPicker: View {
     private func chosenRow(_ chosen: PickedClient) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                (Text(L("Client")) + Text(" *").foregroundColor(Theme.coral))
+                (Text(L("Client")) + Text(" *").foregroundColor(Theme.destructive))
                     .font(Theme.text(14, weight: .medium)).foregroundStyle(Theme.inkStrong)
                 Spacer(minLength: 8)
                 Button { listOpen = true } label: {
@@ -266,7 +266,7 @@ struct ClientPetPicker: View {
             VStack(alignment: .leading, spacing: 4) {
                 Group {
                     if petRequired {
-                        Text(pets == .several ? L("Choose pets") : L("Choose pet")) + Text(" *").foregroundColor(Theme.coral)
+                        Text(pets == .several ? L("Choose pets") : L("Choose pet")) + Text(" *").foregroundColor(Theme.destructive)
                     } else {
                         Text(pets == .several ? L("Choose pets") : L("Choose pet"))
                     }
@@ -285,7 +285,7 @@ struct ClientPetPicker: View {
                     }
                 }
             }
-            if let petError { Text(petError).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coralText) }
+            if let petError { FieldError(petError) }
         }
         .padding(petError == nil ? 0 : 12)
         .overlay {
@@ -388,7 +388,7 @@ private struct ClientTile: View {
                     if let contact {
                         MatchText(text: contact, query: query).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).lineLimit(2)
                     } else {
-                        Text(L("No contact yet")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                        Chip.missing(L("No contact yet"))
                     }
                     if let note = note?.nonEmpty {
                         Text(note).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkStrong)

@@ -147,10 +147,7 @@ struct SettingsCard<Content: View, Footer: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
-                Glyph(icon, size: 20)
-                    .foregroundStyle(Theme.inkStrong)
-                    .frame(width: 44, height: 44)
-                    .background(Theme.wash(tone, 38), in: Circle())
+                BandIcon(icon: icon, tone: tone, size: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.brandHeading(24, relativeTo: .title2)).foregroundStyle(Theme.inkStrong)
                     Text(hint).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)

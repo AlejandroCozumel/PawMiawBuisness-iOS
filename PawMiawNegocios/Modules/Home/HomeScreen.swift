@@ -183,7 +183,7 @@ private struct HomeContent: View {
     private var current: ProviderWorkspace? { workspace.current }
 
     var body: some View {
-        PageScroll(maxWidth: 1180, refresh: { await refresh() }) {
+        PageScroll(refresh: { await refresh() }) {
             if let current {
                 // The plan first, then setup (the gate shows the paused screen; a read-only owner or admin sees the day).
                 if workspace.isLocked && !workspace.readOnly {
@@ -201,7 +201,8 @@ private struct HomeContent: View {
                         title: L("Finish setting up your workspace"),
                         message: L("Your business details, hours and services are set up on the web. Home opens here once they are done."),
                         actionTitle: L("Open setup on the web"),
-                        path: "/provider"
+                        path: "/provider",
+                        tone: .problem
                     )
                 } else if !HomeModel.seesAnything(workspace) {
                     EmptyState(systemImage: "calendar-clock", title: L("Nothing on the Home for your role yet."),
@@ -335,7 +336,7 @@ struct HomeWebNotice: View {
             message: message + " " + L("Opens PawMiaw on the web."),
             actionTitle: actionTitle,
             action: { openURL(APIConfig.webOrigin.appendingPathComponent(String(path.dropFirst()))) },
-            accent: tone == .warning ? Theme.mango : Theme.blue,
+            accent: tone == .problem ? Theme.destructive : tone == .warning ? Theme.mango : Theme.blue,
             panel: true
         )
     }

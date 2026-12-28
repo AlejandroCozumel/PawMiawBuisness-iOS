@@ -133,7 +133,7 @@ struct HomeRegionCard: View {
     var body: some View {
         let canEditRegion = workspace.can(.billingManage)
         NoticeCard(
-            tone: .custom(Theme.mango),
+            tone: .problem,
             title: L("Confirm your region and money"),
             message: canEditRegion
                 ? L("Your workspace was set up before we asked. Choose your time zone yourself and check the money — nothing stops meanwhile.")
@@ -154,7 +154,7 @@ struct HomePatientAccessCard: View {
 
     var body: some View {
         NoticeCard(
-            tone: .custom(Hue.mint.color),
+            tone: .custom(Theme.blue),
             title: L("Who sees your patients’ history?"),
             message: L("Choose whether vets and support staff see every patient’s history or only the ones in their care. Recommended: all patients."),
             icon: "file-heart",
@@ -672,7 +672,7 @@ private struct HomeTeamSetupSheet: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(member.name ?? "—").font(Theme.text(16, weight: .semibold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
                                 FlowLayout(spacing: 6) {
-                                    ForEach(member.gaps ?? [], id: \.self) { Chip(text: gap($0), tone: .warn) }
+                                    ForEach(member.gaps ?? [], id: \.self) { $0 == "welcome" ? Chip(text: gap($0), tone: .warn) : Chip.missing(gap($0)) }
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)

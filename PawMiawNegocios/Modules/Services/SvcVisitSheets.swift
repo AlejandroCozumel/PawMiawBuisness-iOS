@@ -114,7 +114,7 @@ struct SvcFinishSheet: View {
                 if drafts > 0 {
                     FormBlock(question: .save, title: L("Signature"), systemImage: "pen-line") { signature }
                 } else if reportVisit && !target.reportMissing.isEmpty {
-                    FormNotice(tone: .warn, title: LF("The report is missing %@", SvcReportText.fieldsText(target.reportMissing)), message: reminder) {
+                    FormNotice(tone: .danger, title: LF("The report is missing %@", SvcReportText.fieldsText(target.reportMissing)), message: reminder) {
                         if onOpenReport != nil {
                             PMButton(L("Fill it in now"), variant: .outline, size: .small) {
                                 dismiss()
@@ -123,9 +123,9 @@ struct SvcFinishSheet: View {
                         }
                     }
                 } else if clinical && drafts + signed == 0 {
-                    FormNotice(tone: .warn, title: L("The visit’s note isn’t written yet"), message: reminder)
+                    FormNotice(tone: .danger, title: L("The visit’s note isn’t written yet"), message: reminder)
                 } else if signed == 0 && !reportVisit && !clinical {
-                    FormNotice(tone: .warn, title: L("No note written yet"), message: L("You can finish now: it stays in “To complete” until it’s done, by the end of today."))
+                    FormNotice(tone: .danger, title: L("No note written yet"), message: L("You can finish now: it stays in “To complete” until it’s done, by the end of today."))
                 }
                 if asksReturn {
                     // Last, once the visit itself is settled: when this pet should come back.

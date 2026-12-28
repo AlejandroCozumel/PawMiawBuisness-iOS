@@ -216,7 +216,7 @@ struct FormBlock<Action: View, Content: View>: View {
         return layout {
             if let mark { FormMark(mark, hue: shownHue) }
             VStack(alignment: .leading, spacing: 2.5) {
-                (Text(title).foregroundColor(Theme.inkStrong) + Text(required ? " *" : "").foregroundColor(Theme.coral))
+                (Text(title).foregroundColor(Theme.inkStrong) + Text(required ? " *" : "").foregroundColor(Theme.destructive))
                     .font(.brandHeading(20, relativeTo: .title3))
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
@@ -733,7 +733,10 @@ struct FormNotice<Content: View, Action: View>: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.wash(tone.color, 14), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+        .background(tone == .danger ? AnyShapeStyle(Theme.coralWash) : AnyShapeStyle(Theme.wash(tone.color, 14)), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+        .overlay {
+            if tone == .danger { RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.destructive.opacity(0.55), lineWidth: Theme.borderWidth) }
+        }
         // Words only read as one; a notice with its own buttons keeps them reachable.
         .accessibilityElement(children: Content.self == EmptyView.self ? .combine : .contain)
     }

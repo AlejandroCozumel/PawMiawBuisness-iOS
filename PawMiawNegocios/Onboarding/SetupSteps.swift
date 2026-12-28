@@ -71,12 +71,12 @@ struct OnboardLocationStep: View {
                     }
                 }
                 if let error = form.error("hours") {
-                    Text(error).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.coral)
+                    FieldError(error)
                 }
             }
             .padding(12)
             .background(Theme.wash(Theme.surfaceMuted, 40), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(form.error("hours") != nil ? Theme.coral : Theme.borderSoft, lineWidth: Theme.borderWidth))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(form.error("hours") != nil ? Theme.destructive : Theme.borderSoft, lineWidth: Theme.borderWidth))
             .id("hours")
             Text(L("Days you close (holidays, vacations) are added later in Availability.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
         }
@@ -125,7 +125,7 @@ struct OnboardWorkStep: View {
                     capacityRow
                 }
                 if let error = form.error("rooms") {
-                    Text(error).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.coral)
+                    FieldError(error)
                 }
             }
         } else if model.hasVisits {
@@ -140,7 +140,7 @@ struct OnboardWorkStep: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     Text(L("How many pets do you take at once?")).font(Theme.text(16, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                    Text("*").font(.brandText(14, weight: .bold)).foregroundStyle(Theme.coral)
+                    Text("*").font(.brandText(14, weight: .bold)).foregroundStyle(Theme.destructive)
                 }
                 Text(L("A groomer drying one dog while bathing another takes 2. People who join your team start with the same."))
                     .font(Theme.text(14)).foregroundStyle(Theme.inkSoft).fixedSize(horizontal: false, vertical: true)

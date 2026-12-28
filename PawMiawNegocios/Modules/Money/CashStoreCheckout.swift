@@ -43,7 +43,7 @@ private struct CashCheckoutPage: View {
             if !workspace.can(.salesSell) {
                 PageScroll { NoAccessState(message: L("Ask the workspace owner to let your role sell.")) }
             } else {
-                PageScroll(maxWidth: 1180) {
+                PageScroll {
                     // The Store's own header, on the Sell tab: the register at this device at the top.
                     ModuleHeader(icon: "shopping-cart", title: L("Store"), subtitle: what, storageKey: "store-checkout") {
                         if let register = device.register {
@@ -86,7 +86,7 @@ private struct CashCheckoutPage: View {
                 .interactiveDismissDisabled(cartBar.itemCount > 0)
                 .task { await load() }
                 .navigationDestination(isPresented: $registerShown) {
-                    PageScroll(maxWidth: 980) {
+                    PageScroll {
                         ModuleHeader(icon: "wallet", title: L("Register"), subtitle: device.register?.name, storageKey: "store-register")
                         CashRegisterTab(device: device)
                     }

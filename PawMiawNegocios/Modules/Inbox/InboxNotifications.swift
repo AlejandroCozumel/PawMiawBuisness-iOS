@@ -317,7 +317,7 @@ enum InboxNotificationText {
         func of(_ icon: String, _ kind: (Color, Color)) -> (icon: String, accent: Color, ink: Color) { (icon, kind.0, kind.1) }
         let source = n.sourceType ?? ""
         if source == "provider_register_open" { return ("wallet", Theme.mango, Theme.inkStrong) }
-        if source == "provider_register_difference" { return ("scale", Theme.coral, Theme.inkStrong) }
+        if source == "provider_register_difference" { return ("scale", Theme.destructive, Theme.inkStrong) }
         if ["provider_invoice", "invoice", "provider_balance"].contains(source) { return ("receipt", Theme.mango, Theme.inkStrong) }
         if source == "provider_record_signature" || source == "provider_record_unsigned" { return of("file-pen", record) }
         if source == "stay" || source.hasPrefix("provider_stay") { return of("bed-double", agenda) }
@@ -351,7 +351,7 @@ enum InboxNotificationText {
     /// A status tag's colour (web `STATUS_ACCENT`): overdue and urgent coral, due and needs-you mango, starts aqua.
     static func statusAccent(_ state: ProviderState) -> Color {
         switch state {
-        case .problem: Theme.coral
+        case .problem: Theme.destructive
         case .waiting: Theme.mango
         default: Theme.aqua
         }
@@ -464,7 +464,7 @@ private struct InboxNotificationsList: View {
             stats: [
                 ModuleStat("unread", label: L("Unread@stat"), value: summary?.unreadCount.map(String.init) ?? "—",
                            hint: urgent > 0 ? (urgent == 1 ? L("1 urgent") : LF("%d urgent", urgent)) : L("Not opened yet"),
-                           icon: "bell", accent: Theme.coral, attention: unread > 0, active: unreadOnly,
+                           icon: "bell", accent: Theme.blue, attention: urgent > 0, active: unreadOnly,
                            action: { unreadOnly.toggle() }),
                 ModuleStat("active", label: L("Active@stat"), value: summary?.activeCount.map(String.init) ?? "—",
                            hint: L("In the list now"), icon: "inbox", accent: Theme.aqua, active: !filtered,
@@ -927,7 +927,7 @@ private struct InboxNotificationRow: View {
             } words: {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     if unread {
-                        Circle().fill(Theme.coral).frame(width: 8, height: 8).accessibilityLabel(L("Unread"))
+                        Circle().fill(Theme.blue).frame(width: 8, height: 8).accessibilityLabel(L("Unread"))
                     }
                     Text(InboxNotificationText.title(notification))
                         .font(.brandHeading(16, relativeTo: .headline))

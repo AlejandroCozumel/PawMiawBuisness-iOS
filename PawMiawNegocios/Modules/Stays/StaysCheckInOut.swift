@@ -62,7 +62,7 @@ struct StaysCheckInSheet: View {
                       isDirty: intake != nil, form: form, primaryTitle: L("Check in"), isWorking: working,
                       primaryIcon: "log-in", primaryDisabled: intake == nil, footerSummary: vaccinesSummary, onPrimary: { checkIn(override: nil) }) {
             if let consentMissing {
-                NoticeCard(tone: .warning, title: LF("%@ can’t check in yet", stay.petNames),
+                NoticeCard(tone: .problem, title: LF("%@ can’t check in yet", stay.petNames),
                            message: L("The service needs these consents signed first.") + " " + consentMissing,
                            actionTitle: workspace.isOwnerOrAdmin ? L("Check in anyway") : nil,
                            action: workspace.isOwnerOrAdmin ? { askingOverride = true } : nil)
@@ -314,7 +314,7 @@ struct StaysCheckOutSheet: View {
                                  icon: "paw-print")
                     })
                     if noRate {
-                        FormNotice(tone: .warn, message: createInvoice ? L("No rate: the bill stays a draft until you put a price on it.") : L("No rate: nothing to charge for the nights."))
+                        FormNotice(tone: createInvoice ? .danger : .info, message: createInvoice ? L("No rate: the bill stays a draft until you put a price on it.") : L("No rate: nothing to charge for the nights."))
                     }
                     if !checkOutDay.isEmpty && checkOutDay != stay.checkOutDay {
                         FormNotice(tone: .warn, message: checkOutDay > stay.checkOutDay
@@ -459,9 +459,10 @@ struct StaysBillChoice: View {
                       isOn: $createInvoice, icon: "receipt")
                 .disabled(!canInvoice)
             if createInvoice {
+                if unpriced { FormNotice(tone: .danger, message: L("Something has no price yet: it stays a draft until it has one.")) }
                 ToggleRow(title: L("Keep it a draft to adjust"),
                           subtitle: unpriced
-                            ? L("Something has no price yet: it stays a draft until it has one.")
+                            ? nil
                             : keepDraft ? L("It waits in Invoices › To charge until someone sends it to the front desk.") : L("Off, it goes to the front desk to be charged."),
                           isOn: Binding(get: { keepDraft || unpriced }, set: { keepDraft = $0 }), icon: "file-text")
                     .disabled(unpriced)

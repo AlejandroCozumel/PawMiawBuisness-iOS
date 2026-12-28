@@ -414,7 +414,7 @@ struct TeamMemberOnlineCard: View {
                     }
                     .padding(.horizontal, 12).padding(.vertical, 6)
                     .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(error != nil ? Theme.destructive : Theme.borderSoft, lineWidth: Theme.borderWidth))
-                    if let error { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+                    if let error { FieldError(error) }
                 }
             }
             let summary = offerSummary(offered: member.offered ?? false, dirty: dirty, takes: isOn)

@@ -161,8 +161,8 @@ struct ClientsRevealedVaultView: View {
                 Text(family && linked ? L("Opening these is recorded and the family is told each time.") : L("Opening these is recorded.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
             }
             .padding(12)
-            .background(Theme.wash(Theme.blue, 6), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.mix(Theme.blue, 45, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
+            .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
             .onChange(of: now >= hideAt) { _, over in if over { onHide() } }
         }
     }

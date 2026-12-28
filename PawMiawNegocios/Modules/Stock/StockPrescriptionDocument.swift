@@ -237,8 +237,8 @@ struct StockPrescriptionDocument: View {
         let mx = header.country == "MX"
         let credentialLabel = mx ? w("cedula") : w("license")
         return VStack(alignment: .leading, spacing: 0) {
-            if preview { band(w("preview"), color: Theme.mango, percent: 18) }
-            if let copy { band(copy == "original" ? w("original") : w("copy"), color: Theme.coral, percent: 12) }
+            if preview { band(w("preview")) }
+            if let copy { band(copy == "original" ? w("original") : w("copy")) }
             // The business and the folio.
             VStack(alignment: .leading, spacing: 6) {
                 Text(header.businessLegalName?.nonEmpty ?? header.businessName).font(.brandHeading(20)).foregroundStyle(Theme.inkStrong)
@@ -286,7 +286,7 @@ struct StockPrescriptionDocument: View {
                         .font(Theme.text(12))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
-                        .background(Theme.wash(Theme.coral, 12), in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
+                        .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
                 }
                 Spacer().frame(height: 64)
                 Rectangle().fill(Theme.inkStrong).frame(height: 1)
@@ -318,7 +318,7 @@ struct StockPrescriptionDocument: View {
             if cancelled {
                 Text(w("cancelled").uppercased())
                     .font(.system(size: 52, weight: .black))
-                    .foregroundStyle(Theme.coral.opacity(0.3))
+                    .foregroundStyle(Theme.destructive.opacity(0.3))
                     .tracking(4)
                     .rotationEffect(.degrees(-18))
                     .allowsHitTesting(false)
@@ -326,12 +326,12 @@ struct StockPrescriptionDocument: View {
         }
     }
 
-    /// The "preview" or "original / copy" band across the top (web: 12 extrabold, tracked, the tone washed).
-    private func band(_ text: String, color: Color, percent: Double) -> some View {
+    /// The "preview" or "original / copy" band across the top (web: 12 extrabold, tracked).
+    private func band(_ text: String) -> some View {
         VStack(spacing: 0) {
             Text(text).font(.brandText(12, weight: .heavy)).tracking(12 * 0.12)
                 .frame(maxWidth: .infinity).padding(.vertical, 6).padding(.horizontal, 20)
-                .background(Theme.wash(color, percent))
+                .background(Theme.surfaceMuted)
             RowDivider()
         }
     }

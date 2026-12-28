@@ -278,7 +278,7 @@ struct CatalogScreen: View {
     // MARK: Page
 
     private var page: some View {
-        PageScroll(maxWidth: wide ? 1180 : 820, refresh: { await load() }) {
+        PageScroll(refresh: { await load() }) {
             header
             VStack(alignment: .leading, spacing: 12) {
                 if !canEdit && !canCreate { readOnlyNote }
@@ -441,7 +441,7 @@ struct CatalogScreen: View {
                             ToneChip(L("Needs restocking"), icon: "triangle-alert", tone: .state(.waiting), count: usesCatalogCounts ? s.restock : nil, isOn: lowOnly) { toggleRestock() }
                         }
                         if s.noPrice > 0 || noPrice {
-                            ToneChip(L("No price"), icon: "tag", tone: .state(.waiting), count: usesCatalogCounts && viewType == nil ? s.noPrice : nil, isOn: noPrice) { toggleNoPrice() }
+                            ToneChip(L("No price"), icon: "circle-alert", tone: .state(.problem), count: usesCatalogCounts && viewType == nil ? s.noPrice : nil, isOn: noPrice) { toggleNoPrice() }
                         }
                         if s.archived > 0 || archived {
                             ToneChip(L("Archived@filter"), icon: "archive", tone: .state(.closed), count: usesCatalogCounts && viewType == nil ? s.archived : nil, isOn: archived) { toggleArchived() }
@@ -1077,21 +1077,20 @@ struct CashCatalogRow: View {
             if let onPrice {
                 Button(action: onPrice) {
                     HStack(spacing: 6) {
-                        Glyph("tag", size: 14)
+                        Glyph("circle-alert", size: 14)
                         Text(L("Set price"))
                     }
                     .font(Theme.text(12, weight: .heavy))
-                    .foregroundStyle(Theme.inkStrong)
+                    .foregroundStyle(Theme.coralText)
                     .padding(.horizontal, 12)
                     .frame(height: wide ? 32 : 36)
-                    .background(Theme.wash(Theme.mango, 14), in: Capsule())
-                    .overlay(Capsule().strokeBorder(Theme.mix(Theme.mango, 55, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
+                    .chipSurface(Theme.coralWash, stroke: AnyShapeStyle(Theme.mix(Theme.destructive, 55, with: Theme.borderSoft)))
                     .fixedSize()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(LF("Set the price of %@", item.name))
             } else {
-                Text(L("No price")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
+                Chip.missing(L("No price"))
                 Text(L("Asked when charging")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
             }
         } else {
@@ -1265,13 +1264,19 @@ struct CashCatalogStockPill: View {
         }
     }
 
-    private var isOut: Bool { if case .out = state { true } else { false } }
+    /// Red: none left, or its stock was never set up.
+    private var isOut: Bool {
+        switch state {
+        case .out, .setup: true
+        default: false
+        }
+    }
 
     private var tone: Color {
         switch state {
-        case .out: ProviderState.problem.color
+        case .out, .setup: ProviderState.problem.color
         case .expired: ChipTone.expired.color
-        case .low, .setup: ProviderState.waiting.color
+        case .low: ProviderState.waiting.color
         default: ProviderState.done.color
         }
     }

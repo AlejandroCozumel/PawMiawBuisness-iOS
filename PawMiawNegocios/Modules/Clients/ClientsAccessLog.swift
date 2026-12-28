@@ -73,7 +73,7 @@ struct ClientsAccessLogCard: View {
             if cursor != nil || error != nil {
                 RowDivider()
                 VStack(spacing: 8) {
-                    if let error { Text(error).font(Theme.text(14)).foregroundStyle(Theme.destructive).multilineTextAlignment(.center) }
+                    if let error { Text(error).font(Theme.text(14)).foregroundStyle(Theme.coralText).multilineTextAlignment(.center) }
                     PMButton(error == nil ? L("Show more") : L("Try again"), variant: .outline, size: .compact, isWorking: loading) { Task { await load(more: cursor != nil) } }
                 }
                 .padding(12)

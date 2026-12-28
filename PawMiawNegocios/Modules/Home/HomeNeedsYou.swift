@@ -186,7 +186,7 @@ struct HomeNeedsYou: View {
 
         // The job itself, on Records › To complete — not the notices about it.
         if let documentation = needs?.followUps?.documentation, documentation > 0 {
-            addLink("docs", "clipboard-pen", LF("%d finished visits still missing their note or report", documentation), hint: nil, attention: false, route: .recordsToComplete)
+            addLink("docs", "clipboard-pen", LF("%d finished visits still missing their note or report", documentation), hint: nil, attention: true, route: .recordsToComplete)
         }
 
         // "Te deben": what clients owe, every bill out of draft with a balance.
@@ -415,9 +415,11 @@ struct HomeChargingBlock: View {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 let amount = item.amount.map { Money.format($0, currency: item.currency) }
                 let route = canOpen ? Self.route(item) : nil
+                let missing = item.state == "no_bill" || item.state == "needs_price"
                 NeedsRow(
                     title: "\((item.petNames ?? [item.petName ?? "—"]).joined(separator: ", ")) · \(Self.what(item))",
-                    hint: [item.earlierDay == true ? when(item) : nil, Self.stage(item.state), amount, item.earlierDay == true ? nil : when(item)].compactMap { $0 }.joined(separator: " · "),
+                    hint: [item.earlierDay == true ? when(item) : nil, missing ? nil : Self.stage(item.state), amount, item.earlierDay == true ? nil : when(item)].compactMap { $0 }.joined(separator: " · "),
+                    missing: missing ? Self.stage(item.state) : nil,
                     first: index == 0
                 ) {
                     if desk && canCharge && item.state == "ready", let route {

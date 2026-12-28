@@ -167,7 +167,6 @@ struct OnboardSetupView: View {
         .padding(.horizontal, 16)
         .padding(.top, 12)
         .padding(.bottom, 8)
-        .frame(maxWidth: 820)
         .frame(maxWidth: .infinity)
         .background { Rectangle().fill(Theme.surface).ignoresSafeArea(edges: .bottom) }
         .overlay(alignment: .top) { Rectangle().fill(Theme.borderSoft).frame(height: 1) }
@@ -225,7 +224,7 @@ struct OnboardBlock<Content: View>: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 4) {
                         Text(title).font(.brandHeading(20, relativeTo: .title3)).foregroundStyle(Theme.inkStrong)
-                        if required { Text("*").font(.brandText(16, weight: .bold)).foregroundStyle(Theme.coral) }
+                        if required { Text("*").font(.brandText(16, weight: .bold)).foregroundStyle(Theme.destructive) }
                     }
                     if let hint { Text(hint).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).fixedSize(horizontal: false, vertical: true) }
                 }
@@ -331,7 +330,7 @@ struct OnboardDetailsStep: View {
                 }
                 .id("categories")
                 if let error = form.error("categories") {
-                    Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral)
+                    FieldError(error)
                 }
             }
         }
@@ -359,7 +358,7 @@ struct OnboardDetailsStep: View {
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: 80, alignment: .topLeading)
             .background(on ? AnyShapeStyle(Theme.wash(hue, 18)) : AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(on ? Theme.blue : (invalid ? Theme.coral : Theme.borderSoft), lineWidth: Theme.borderWidth))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(on ? Theme.blue : (invalid ? Theme.destructive : Theme.borderSoft), lineWidth: Theme.borderWidth))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -399,7 +398,7 @@ struct OnboardServicesStep: View {
         let count = own.filter { model.services[$0.id]?.offered ?? false }.count
         let hue = Hue.category(card.id).color
         let label = card.label ?? card.id
-        return Card(padding: 16, tint: none && form.error("services") != nil ? Theme.coral : nil) {
+        return Card(padding: 16, tint: none && form.error("services") != nil ? Theme.destructive : nil) {
             HStack(spacing: 8) {
                 Glyph(TeamServicesSection.icon(card.id), size: 16).foregroundStyle(Theme.inkStrong)
                     .frame(width: 32, height: 32).background(Theme.wash(hue, 45), in: Circle())
@@ -415,8 +414,7 @@ struct OnboardServicesStep: View {
                     .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
             }
             if none {
-                Text(LF("Tick at least one %1$@ service, or switch %2$@ off. It can’t be saved with none.", label, label))
-                    .font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.coral)
+                FieldError(LF("Tick at least one %1$@ service, or switch %2$@ off. It can’t be saved with none.", label, label))
             }
             VStack(spacing: 8) {
                 ForEach(own, id: \.id) { service in serviceRow(service) }

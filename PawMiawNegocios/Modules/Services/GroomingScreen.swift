@@ -134,7 +134,7 @@ private struct SvcGroomingPage: View {
         var out: [ModuleStat] = [
             ModuleStat("today", label: L("Today’s grooms"), value: today.map { "\($0.total)" } ?? "—", hint: done > 0 ? LF("%d done", done) : nil, icon: "scissors", accent: Theme.pink),
             ModuleStat("progress", label: L("In progress"), value: today.map { "\($0.inProgress)" } ?? "—", hint: waiting > 0 ? LF("%d waiting", waiting) : nil, icon: "shower-head", accent: Theme.aqua),
-            ModuleStat("ready", label: L("Ready for pickup"), value: today.map { "\($0.ready)" } ?? "—", icon: "package-check", accent: Theme.lime, attention: (today?.ready ?? 0) > 0),
+            ModuleStat("ready", label: L("Ready for pickup"), value: today.map { "\($0.ready)" } ?? "—", icon: "package-check", accent: Theme.mango),
         ]
         if canSeePets {
             out.append(ModuleStat("due", label: L("Due back"), value: overdue.map(String.init) ?? "—", hint: (overdue ?? 0) > 0 ? L("Overdue") : nil, icon: "bell-ring", accent: Theme.mango,
@@ -389,7 +389,7 @@ private struct SvcGroomCard: View {
         .padding(.vertical, 14)
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .leading) { Rectangle().fill(ProviderState.groom(stage).color).frame(width: 4) }
+        .overlay(alignment: .leading) { if let edge = Theme.cardEdge(ProviderState.groom(stage).color) { Rectangle().fill(edge).frame(width: 4) } }
         .opacity(busy ? 0.85 : 1)
     }
 
@@ -463,7 +463,7 @@ private struct SvcGroomCard: View {
                         PMButton("PawMiaw", systemImage: "smartphone", variant: .outline, size: .header) { onTell("app") }.disabled(busy)
                     }
                     if item.client.phone?.nonEmpty == nil && item.client.onPawMiaw != true {
-                        Text(L("No phone, and not on PawMiaw.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                        Chip.missing(L("No phone, and not on PawMiaw."))
                     }
                 }
                 // Handing the pet over is finishing the visit, and that is where it's charged.

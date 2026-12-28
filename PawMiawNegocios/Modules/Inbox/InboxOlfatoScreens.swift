@@ -645,7 +645,7 @@ struct InboxOlfatoNoticeGate: View {
     @State private var saving = false
 
     var body: some View {
-        PageScroll(maxWidth: 1000) {
+        PageScroll {
             ModuleHeader(icon: ProviderSection.olfato.headerIcon, title: ProviderSection.olfato.title,
                          media: AnyView(Image("OlfatoFace").resizable().scaledToFit().accessibilityHidden(true)))
             Card {
@@ -661,7 +661,7 @@ struct InboxOlfatoNoticeGate: View {
                     ToggleRow(title: L("I’ve read this and our clients are informed as our policies require"), isOn: $checked, icon: "shield")
                         .onChange(of: checked) { _, value in if value { error = nil } }
                     if let error {
-                        Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral)
+                        FieldError(error)
                     }
                 }
                 HStack {

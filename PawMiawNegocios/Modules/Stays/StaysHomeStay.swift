@@ -224,7 +224,7 @@ struct StaysHomeStayView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.wash(Theme.blue, 10), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+            .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
         }
     }
 
@@ -586,7 +586,7 @@ private struct StaysHomeFinishSheet: View {
                 DayField(label: L("Last day"), day: $checkOutDay, min: stay.checkInDay, icon: "calendar-days")
                 if noRate {
                     // No rate bills the nights or visits at $0: the server keeps that bill a draft until it has a price.
-                    FormNotice(tone: .warn, message: createInvoice ? L("No rate: the bill stays a draft until you put a price on it.") : L("No rate: nothing to charge for the nights or visits."))
+                    FormNotice(tone: createInvoice ? .danger : .info, message: createInvoice ? L("No rate: the bill stays a draft until you put a price on it.") : L("No rate: nothing to charge for the nights or visits."))
                 } else {
                     FormNotice(message: home.priceUnit == "night"
                                ? LF("Billed per night, %@ each.", Money.format(home.rateCents, currency: stay.stayCurrency))
@@ -599,7 +599,7 @@ private struct StaysHomeFinishSheet: View {
                             FormChoices(options: [OptionCard("returned", title: L("Returned to the family"), description: L("Recorded now"), icon: "key-round", hue: .lavender),
                                                   OptionCard("later", title: L("They’ll be returned later"), description: L("Record it on the stay when they are"), icon: "key-round", hue: .lavender)],
                                         selection: Binding(get: { keysChoice }, set: { keysChoice = $0; form.clear("keys") }), invalid: form.error("keys") != nil)
-                            if let error = form.error("keys") { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+                            if let error = form.error("keys") { FieldError(error) }
                         }
                         .id("keys")
                     }

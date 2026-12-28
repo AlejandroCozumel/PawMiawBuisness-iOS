@@ -5,6 +5,22 @@ section bands and capsule filters live in `Design/`. Screens supply localized la
 Use the shared controls for new screens and give an existing control a new case when the same interaction needs another
 appearance. The web spec remains the reference for corresponding business workflows and state meanings.
 
+## What a colour means (28 Dec 2026)
+- **Red is for four things: missing and needed, an error, overdue, refused.** Nothing else is red, except the bell's and the
+  sidebar's unread count (the iPhone's own convention). In the feed itself unread is blue.
+  - Missing: `Chip.missing(L("No price"))` (red wash, red edge, the alert mark), the same on every screen. In a row of
+    `NeedsRow` or a settings row, pass `missing:`. Never grey words for something that has to be there.
+  - A field that was refused: `form` paints it (red edge, red ground) and says why with `FieldError(text)`. Use `FieldError` for any
+    error sentence inside a form or sheet. Never a bare red `Text`.
+  - Something that didn't load: `ErrorState`. A page or box notice: `NoticeCard(tone: .problem)`.
+- **Mango** waits on someone, or is due soon (to sign, to confirm, low stock). **Grey** is optional and not given. **Lime** is done.
+- The red inks: `Theme.destructive` for edges, icons, asterisks and figures; `Theme.coralText` for sentences; `Theme.coralWash` for
+  the ground; `Theme.coral` only as a solid fill under white ink.
+- **Cards are neutral**: `surface`, a `surfaceMuted` band, a `borderSoft` edge. A card's colour lives in its small `BandIcon` and its count,
+  never in its frame or band. Only a red card (`Theme.isUrgent`) has a coloured band and edge. The helpers are `Theme.cardBand`,
+  `cardRule` and `cardEdge`; a hand-drawn card uses them too.
+- **Chosen is PAW Blue** on every switch and tab bar, whatever the option's tone.
+
 ## The frame
 - Phone: the shell draws the web's top bar (sidebar button, wordmark, bell) and the slide-in sidebar. **There is no tab bar.**
   A section's root screen has its system navigation bar hidden: **no `.toolbar` items on a root screen** (they would not show).
@@ -17,7 +33,7 @@ appearance. The web spec remains the reference for corresponding business workfl
 - A screen pushed from another (a visit, a client, a record…): `.providerPage(title)` shows the back button with the centered
   `Wordmark` on iPhone (and `<` alone on iPad, with no duplicate inline text title) above the page's own `ModuleHeader`.
 - Use `PageScroll { … }` for the page body. It supplies the warm neutral canvas (`#fafaf8` in light appearance), a 16 pt gutter,
-  20 pt between sections by default and a readable content width on iPad.
+  20 pt between sections by default. The page fills the full width on every device; never cap it. Use more columns on iPad.
 
 ## The page header (every page)
 `ModuleHeader(icon:title:subtitle:accent:media:titleAccessory:stats:actionsOnRow:storageKey:) { actions } footer: { … }`
@@ -36,8 +52,8 @@ appearance. The web spec remains the reference for corresponding business workfl
 
 ## Cards
 - The module hero, standalone `WeekCard` calendars, agenda grids and main cards share a 2 pt outline and a short, soft shadow.
-  Blue is the default outline color. Semantic warning outlines use the same width. Use `.cardSurface()` for specialized content.
-- `SectionCard(title, subtitle:, icon:, accent:) { trailing } content: { … }` uses a tinted section band inside the outer frame.
+  The outline is `borderSoft`; a red card's outline is red, at the same width. Use `.cardSurface()` for specialized content.
+- `SectionCard(title, subtitle:, icon:, accent:) { trailing } content: { … }` uses a neutral section band inside the outer frame; `accent` colours its icon only (red also colours the band and edge).
   Draw bands edge to edge and let the card clip its outer corners. Divide rows with `RowDivider()`.
 - In a detail view, put contact details, times, and other standalone information in titled `SectionCard` sections.
   Use `DetailContact(name:phone:route:)` for the person and phone, with a client route only when access permits it.
@@ -56,7 +72,7 @@ appearance. The web spec remains the reference for corresponding business workfl
 - `NeedsCard(title:icon:count:hint:tone:attention:more:seeAll:) { NeedsRow(title:hint:first:) { trailing } … }` — Home's "Te necesita" blocks.
 - `LinkLine(title:icon:hint:attention:)` — a one-line card that opens a page.
 - Use `BoardSectionCard(title:count:tone:linkTitle:link:accessory:folded:)` for operational groups such as Home’s Grooming,
-  Stays arrivals and departures, hospital wards, and grooming stages. Its tinted band carries the count and available actions.
+  Stays arrivals and departures, hospital wards, and grooming stages. Its neutral band carries the count and available actions.
   The group retains its own rows and empty state. Supply a binding when the group can be collapsed.
 - `EdgeRow(edge:time:timeNote:timeNoteColor:showsChevron:dimmed:) { … }` — a row with the 3 pt state edge and the 84 pt time column.
 - `NoticeCard(tone:title:message:icon:look:byline:actionTitle:action:)` or `NoticeCard(tone:title:icon:look:) { content }` — every
@@ -86,11 +102,11 @@ appearance. The web spec remains the reference for corresponding business workfl
   `bordered: false`). `IconCircleLabel(systemImage:size:tint:bordered:)` — the same look as a `Menu`'s label (every ⋯ menu).
 - `Segmented(options: [.init(value, title, icon:, count:, badge:, attention:, tone:)], selection:, look: .solid | .raised, label:, fill:)` —
   `.solid` = Día/Semana/Lista (blue, 42); `.raised` = page tabs and switches beside a 40 search (Clientes/Pacientes, Todos/Mías, the
-  Records views, the Catalog's switch): white raised, or an option's `tone` (deep shade, white ink, its icon on a chip). `count` = a
+  Records views, the Catalog's switch): white raised, or PAW Blue when the options wear a `tone` (the icons of the others stay on tinted chips). `count` = a
   quiet number (iPad only), `badge` = a bubble (red with `attention`, else mango). `fill` = phones share the width and drop plain
   icons. Never a system segmented `Picker`.
 - `ToneTabs(tabs: [.init(value, title, icon:, tone:, count:)], selection:, look: .toned | .solid, height:, label:)` — a page's tab
-  bar in a 2 pt white capsule. `.toned` (Tienda, Farmacia, Finanzas): the open tab filled with its tone's deep shade, icons on 28
+  bar in a 2 pt white capsule. `.toned` (Tienda, Farmacia, Finanzas): the open tab PAW Blue, the closed ones' icons on tinted 28
   chips, swapping count bubbles. `.solid` (Estancias, Hospital, Estética, Paseos, Domicilio at `height: 44`): the open tab PAW
   Blue, a pink count. On a phone the closed tabs show their icon only.
 - `ChipTone` (Theme): `.page`, `.hue(Hue)`, `.state(ProviderState)`, `.expired` (+ `.waiting`, `.sky`… shorthands): the web's
@@ -144,12 +160,12 @@ appearance. The web spec remains the reference for corresponding business workfl
 
 ## Sheets (the web's drawers/modals)
 `ProviderModal(title:subtitle:systemImage:accent:isDirty:form:primaryTitle:primaryVariant:isWorking:cancelTitle:steps:onBack:secondaryActions:primaryIcon:primaryDisabled:onPrimary:) { … }`
-uses a tinted header with a handle and round icon or photo, a neutral body and the shared footer.
+uses a neutral header (red for `coral`) with a handle and round icon or photo, a neutral body and the shared footer.
 - `steps: ModalSteps(["The place", "Clock and hours"], icons:, current:)` or `ModalSteps(steps: [(title, icon)], current:)` — the web's
   `ProviderModalSteps`, on its own row under the title. Never in the body.
 - `onBack:` — past the first step the footer's Cancel becomes "‹ Atrás". `secondaryActions: [ModalAction(title, icon:, variant:, tint:) { }]`
   — more footer buttons between the primary and Cancel ("Archivar", "Guardar borrador", "Copiar solo el enlace"). Never in the body.
-- Accents (`ModalAccent`): `butter` (default), `aqua`, `pink`, `mango`, `lime`, `lavender`, `mint`, `coral`, `sky` (`--brand-sky`
+- Accents (`ModalAccent`) colour the header's icon: `butter` (default), `aqua`, `pink`, `mango`, `lime`, `lavender`, `mint`, `coral`, `sky` (`--brand-sky`
   #eaf4ff), `grey` (`--ink-soft`: a death, an ending), `peach` (`--hue-peach`), `.hue(Hue)` (a room's kind, a role).
 Inside: `ModalSection(title:subtitle:systemImage:tint:)` (a hairline between parts). Small yes/no: `ConfirmSheet`. Every sheet a
 business screen opens goes through these.

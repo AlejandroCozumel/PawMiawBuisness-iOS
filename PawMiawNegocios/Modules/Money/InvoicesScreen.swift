@@ -154,8 +154,8 @@ enum CashBillRules {
         }
         if isCollectible(bill) { return bill.dueAt.map { (LF("Due %@", day($0)), false) } }
         if bill.status == "draft" {
-            if lineCount(bill) == 0 { return (L("No items yet"), false) }
-            if bill.totalAmount <= 0 { return (L("No price yet"), false) }
+            if lineCount(bill) == 0 { return (L("No items yet"), true) }
+            if bill.totalAmount <= 0 { return (L("No price yet"), true) }
             return (canFinalize ? L("Ready to send") : L("Waiting for review"), false)
         }
         if fullyGivenBack(bill) { return nil }
@@ -491,7 +491,7 @@ struct InvoicesScreen: View {
     }
 
     private var page: some View {
-        PageScroll(maxWidth: 980, refresh: { await reload() }) {
+        PageScroll(refresh: { await reload() }) {
             header
             if !model.charging {
                 SearchField(prompt: L("Folio, client or pet"), text: $model.search)
@@ -1021,14 +1021,14 @@ struct CashInvoiceStatusChip: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Circle().fill(state.color).frame(width: 6, height: 6)
+            if late { Glyph("circle-alert", size: 12) } else { Circle().fill(state.color).frame(width: 6, height: 6) }
             Text(text).lineLimit(1)
         }
         .font(Theme.text(12, weight: .bold))
-        .foregroundStyle(late ? Theme.destructive : Theme.inkStrong)
+        .foregroundStyle(late ? Theme.coralText : Theme.inkStrong)
         .padding(.horizontal, 10)
         .frame(height: 24)
-        .background(Theme.wash(state.color, late ? 10 : 18), in: Capsule())
+        .background(late ? AnyShapeStyle(Theme.coralWash) : AnyShapeStyle(Theme.wash(state.color, 18)), in: Capsule())
         .overlay(Capsule().strokeBorder(Theme.mix(state.color, 55, with: Theme.borderSoft), lineWidth: Theme.borderWidth))
         .fixedSize()
     }
@@ -1099,10 +1099,10 @@ struct CashChargingRow: View {
 
     private var stage: (String, ProviderState) {
         switch item.state {
-        case "needs_price": (L("Needs a price"), .waiting)
+        case "needs_price": (L("Needs a price"), .problem)
         case "unsent": (L("Being built"), .active)
         case "ready": (L("Ready to charge"), .waiting)
-        default: (L("No bill yet"), .closed)
+        default: (L("No bill yet"), .problem)
         }
     }
 
@@ -1113,17 +1113,20 @@ struct CashChargingRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\((item.petNames ?? [item.petName]).joined(separator: ", ")) · \(what)").font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
                     Text([item.clientName, item.vetName].compactMap { $0?.nonEmpty }.joined(separator: " · ")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                    // Under the names: beside them, neither fit a phone.
+                    Text(item.earlierDay ? "\(CashBillRules.day(item.day)) · \(DateText.time(item.at))" : "\(L("Today")) · \(DateText.time(item.at))")
+                        .font(Theme.text(12, weight: item.earlierDay ? .bold : .regular)).monospacedDigit()
+                        .foregroundStyle(item.earlierDay ? Theme.coralText : Theme.inkSoft)
+                        .lineLimit(1)
                 }
-                Spacer(minLength: 8)
-                Text(item.earlierDay ? "\(CashBillRules.day(item.day)) · \(DateText.time(item.at))" : "\(L("Today")) · \(DateText.time(item.at))")
-                    .font(Theme.text(12, weight: item.earlierDay ? .bold : .regular)).monospacedDigit()
-                    .foregroundStyle(item.earlierDay ? Theme.destructive : Theme.inkSoft)
-                    .lineLimit(1)
+                Spacer(minLength: 0)
             }
             HStack(spacing: 12) {
-                CashBillStageBadge(text: stage.0, state: stage.1)
+                if stage.1 == .problem { Chip.missing(stage.0, size: .medium) } else { CashBillStageBadge(text: stage.0, state: stage.1) }
                 Spacer(minLength: 8)
-                Text(item.amount.map { cashMoney($0, item.currency) } ?? "—").font(.brandHeading(16)).monospacedDigit().foregroundStyle(Theme.inkStrong)
+                if let amount = item.amount {
+                    Text(cashMoney(amount, item.currency)).font(.brandHeading(16)).monospacedDigit().foregroundStyle(Theme.inkStrong)
+                }
                 if canCharge && item.state == "ready" {
                     PMButton(L("Charge"), systemImage: "hand-coins", variant: .outline, size: .compact) { onOpen(true) }
                 }

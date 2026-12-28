@@ -437,7 +437,7 @@ struct TeamRangesEditor: View {
             }
             if let problem {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(TeamHours.problemText(problem)).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral)
+                    FieldError(TeamHours.problemText(problem))
                     if problem == .endBeforeStart {
                         Text(L("Open past midnight? End this day at Midnight and start the next one at 12:00 AM.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
                     }

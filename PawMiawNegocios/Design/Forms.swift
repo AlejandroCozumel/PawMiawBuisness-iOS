@@ -131,7 +131,7 @@ struct FieldLabel: View {
             } else {
                 Text(title).font(Theme.text(14, weight: .medium)).foregroundStyle(Theme.inkStrong)
             }
-            if required { Text("*").font(.brandText(caps ? 12 : 14, weight: .bold)).foregroundStyle(Theme.coral) }
+            if required { Text("*").font(.brandText(caps ? 12 : 14, weight: .bold)).foregroundStyle(Theme.destructive) }
             if optional {
                 if caps {
                     Text("· \(L("optional"))").font(.brandText(12, weight: .semibold)).foregroundStyle(Theme.inkSoft)
@@ -140,6 +140,23 @@ struct FieldLabel: View {
                 }
             }
         }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// What is wrong with a field, under it: the alert mark and the sentence, in red. Every field, choice and
+/// section of a form says it with this.
+struct FieldError: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 5) {
+            Glyph("circle-alert", size: 14).padding(.top, 1.5)
+            Text(text).font(Theme.text(13, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(Theme.coralText)
         .accessibilityElement(children: .combine)
     }
 }
@@ -254,10 +271,7 @@ struct FormField<Control: View>: View {
                 FieldLabel(label, caps: caps, required: required, optional: optional).padding(.bottom, caps ? 0 : 2)
             }
             tile.overlay { menu }
-            if let error {
-                Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coralText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            if let error { FieldError(error) }
             if let hint = hint?.nonEmpty {
                 Text(hint)
                     .font(Theme.text(strongHint ? 14 : 12, weight: strongHint ? .semibold : .regular))
@@ -297,15 +311,15 @@ struct FormField<Control: View>: View {
         .padding(.trailing, framed ? (below ? 12 : 14) : 0)
         .padding(.vertical, framed ? (below ? 12 : 10) : 0)
         .frame(maxWidth: .infinity, minHeight: tiled ? (report.multiline ? 112 : (labelInside ? 64 : 52)) : nil, alignment: .leading)
-        .background(framed ? AnyShapeStyle(Theme.inputFill) : AnyShapeStyle(Color.clear), in: shape)
+        .background(framed ? AnyShapeStyle(invalid ? Theme.coralWash : Theme.inputFill) : AnyShapeStyle(Color.clear), in: shape)
         .overlay {
             if framed {
-                shape.strokeBorder(invalid ? Theme.coral : (report.focused ? Theme.mango : Theme.borderSoft), lineWidth: Theme.borderWidth)
+                shape.strokeBorder(invalid ? Theme.destructive : (report.focused ? Theme.mango : Theme.borderSoft), lineWidth: Theme.borderWidth)
             }
         }
         .overlay {
             if framed && (report.focused || invalid) {
-                shape.inset(by: -3).strokeBorder(invalid ? Theme.coral.opacity(0.2) : Theme.mango.opacity(0.5), lineWidth: Theme.borderWidth)
+                shape.inset(by: -3).strokeBorder(invalid ? Theme.destructive.opacity(0.2) : Theme.mango.opacity(0.5), lineWidth: Theme.borderWidth)
             }
         }
         .contentShape(shape)
@@ -319,7 +333,7 @@ struct FormField<Control: View>: View {
             ? Text(label.uppercased()).font(.brandText(11, weight: .bold)).tracking(11 * 0.12)
             : Text(label).font(Theme.text(12, weight: .semibold))
         return (name.foregroundColor(Theme.inkSoft)
-            + Text(required ? " *" : "").font(Theme.text(12, weight: .bold)).foregroundColor(Theme.coral)
+            + Text(required ? " *" : "").font(Theme.text(12, weight: .bold)).foregroundColor(Theme.destructive)
             + Text(optional ? " · \(L("optional"))" : "").font(Theme.text(12)).foregroundColor(Theme.inkSoft))
             .lineLimit(1)
             .truncationMode(.tail)
@@ -348,15 +362,15 @@ struct FieldChrome: ViewModifier {
             .padding(.horizontal, inTile ? 0 : 16)
             .padding(.vertical, multiline && !inTile ? 12 : 0)
             .frame(minHeight: inTile ? (multiline ? 72 : 24) : (multiline ? 112 : 48), alignment: multiline ? .topLeading : .leading)
-            .background(inTile ? Color.clear : Theme.inputFill, in: shape)
+            .background(inTile ? Color.clear : invalid ? Theme.coralWash : Theme.inputFill, in: shape)
             .overlay {
                 if !inTile {
-                    shape.strokeBorder(invalid ? Theme.coral : (focused ? Theme.mango : Theme.borderSoft), lineWidth: Theme.borderWidth)
+                    shape.strokeBorder(invalid ? Theme.destructive : (focused ? Theme.mango : Theme.borderSoft), lineWidth: Theme.borderWidth)
                 }
             }
             .overlay {
                 if !inTile && (focused || invalid) {
-                    shape.inset(by: -3).strokeBorder(invalid ? Theme.coral.opacity(0.2) : Theme.mango.opacity(0.5), lineWidth: Theme.borderWidth)
+                    shape.inset(by: -3).strokeBorder(invalid ? Theme.destructive.opacity(0.2) : Theme.mango.opacity(0.5), lineWidth: Theme.borderWidth)
                 }
             }
             .animation(.easeOut(duration: 0.18), value: focused)

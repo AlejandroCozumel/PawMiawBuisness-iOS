@@ -20,7 +20,7 @@ enum SchedNoteSync {
 
 /// A step of the visit (arrive, the visit, sign, pay), shown as one of the header's numbers.
 struct SchedJourneyStep: Identifiable {
-    enum State { case done, now, next, attention, skip }
+    enum State { case done, now, next, waiting, attention, skip }
     let id: String
     let label: String
     let value: String
@@ -33,7 +33,7 @@ struct SchedJourneyStep: Identifiable {
     var stat: ModuleStat {
         ModuleStat(id, label: label, value: value, hint: extra,
                    icon: state == .done ? "check" : systemImage,
-                   accent: state == .done ? Theme.lime : state == .attention ? Theme.pink : state == .now ? Theme.aqua : Theme.surfaceMuted,
+                   accent: state == .done ? Theme.lime : state == .attention ? Theme.destructive : state == .waiting ? Theme.mango : state == .now ? Theme.aqua : Theme.surfaceMuted,
                    attention: state == .attention, active: state == .now, muted: state == .next || state == .skip)
     }
 }
@@ -178,8 +178,8 @@ private struct SchedLockCard<Content: View>: View {
         .padding(.horizontal, 24)
         .padding(.vertical, 48)
         .frame(maxWidth: .infinity)
-        .background(Theme.wash(tint, fill), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.mix(tint == Theme.aqua ? Theme.blue : tint, border, with: Theme.borderSoft), style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4])))
+        .background(Theme.cardBand(tint), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4])))
     }
 }
 
@@ -297,7 +297,7 @@ struct SchedToSignBanner: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .cardSurface(fill: AnyShapeStyle(Theme.wash(Theme.lime, 12)), accent: Theme.lime, elevated: false)
+        .cardSurface(elevated: false)
     }
 }
 
@@ -329,9 +329,13 @@ struct SchedVisitClosing: View {
                         .frame(width: 24, height: 24)
                         .background(disc(check.state), in: Circle())
                     Text(check.label).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).frame(width: 96, alignment: .leading)
-                    Text(check.value).font(Theme.text(14, weight: check.state == .ok || check.state == .pending ? .regular : .bold))
-                        .foregroundStyle(check.state == .missing ? Theme.destructive : check.state == .warn ? Theme.inkStrong : Theme.inkSoft)
-                        .lineLimit(1)
+                    if check.state == .missing {
+                        Chip.missing(check.value)
+                    } else {
+                        Text(check.value).font(Theme.text(14, weight: check.state == .warn ? .bold : .regular))
+                            .foregroundStyle(check.state == .warn ? Theme.inkStrong : Theme.inkSoft)
+                            .lineLimit(1)
+                    }
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 16)
@@ -941,7 +945,11 @@ struct SchedVisitBillCard: View {
 
     var body: some View {
         SectionCard(title: L("The visit’s bill"), icon: "receipt", accent: Theme.blue) {
-            StatusChip(text: stage.label, state: stage.state)
+            if stage == .needsPrice || stage == .noBill {
+                Chip.missing(stage.label)
+            } else {
+                StatusChip(text: stage.label, state: stage.state)
+            }
         } content: {
             VStack(alignment: .leading, spacing: 12) {
                 if let invoice {
@@ -961,7 +969,7 @@ struct SchedVisitBillCard: View {
                             }
                             Spacer(minLength: 8)
                             if line.needsPrice {
-                                StatusChip(text: L("Needs a price"), state: .waiting)
+                                Chip.missing(L("Needs a price"))
                             } else {
                                 Text(Money.format(line.lineTotalAmount, currency: currency)).font(Theme.text(15, weight: .bold)).foregroundStyle(Theme.inkStrong)
                             }
@@ -1033,7 +1041,7 @@ struct SchedVisitGroupCard: View {
                             }
                             .padding(.horizontal, 12)
                             .padding(.vertical, 10)
-                            .background(Theme.wash(Theme.aqua, 14), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+                            .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)

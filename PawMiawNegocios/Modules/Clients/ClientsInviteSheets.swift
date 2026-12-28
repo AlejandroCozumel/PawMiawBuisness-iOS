@@ -188,7 +188,7 @@ struct ClientsInviteSheet: View {
                         ForEach(activePets) { pet in petTile(pet) }
                     }
                 }
-                if let error { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+                if let error { FieldError(error) }
             }
             .padding(error == nil ? 0 : 12)
             .overlay {
@@ -355,7 +355,7 @@ struct ClientsBulkInviteSheet: View {
                 }
             }
         }
-        if let error { Text(error).font(Theme.text(12, weight: .medium)).foregroundStyle(Theme.coral) }
+        if let error { FieldError(error) }
         list(invalid: error != nil)
             .id("list")
         Text(LF("Up to %d at a time. Clients with no email are invited one by one: copy their link and send it by WhatsApp.", Self.limit)).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
@@ -385,7 +385,7 @@ struct ClientsBulkInviteSheet: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(invalid ? Theme.coral : Theme.borderSoft, lineWidth: Theme.borderWidth))
+        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(invalid ? Theme.destructive : Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     private func row(_ client: ClientsClient, invalid: Bool) -> some View {

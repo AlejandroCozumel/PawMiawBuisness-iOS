@@ -58,7 +58,7 @@ struct FinanceScreen: View {
     }
 
     private var page: some View {
-        PageScroll(maxWidth: 1000, refresh: { await loadDashboard() }) {
+        PageScroll(refresh: { await loadDashboard() }) {
             header
             controls
             content
@@ -1082,7 +1082,11 @@ private struct CashFinTrend: View {
                     }
                 }
                 .chartXAxis {
-                    AxisMarks { _ in AxisValueLabel().font(Theme.text(11)).foregroundStyle(Theme.inkSoft) }
+                    // A month of days doesn't fit under the bars: about seven of them are named, none at the edges, where it would be cut.
+                    let step = max(1, Int((Double(rows.count) / 7).rounded(.up)))
+                    AxisMarks(values: rows.enumerated().filter { $0.offset % step == step / 2 && (step == 1 || $0.offset + step / 2 < rows.count) }.map(\.element.label)) { _ in
+                        AxisValueLabel().font(Theme.text(11)).foregroundStyle(Theme.inkSoft)
+                    }
                 }
                 .frame(height: 288)
                 FlowLayout(spacing: 16) {

@@ -79,8 +79,7 @@ struct InboxOlfatoThread: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 18)
-                .frame(maxWidth: 760, alignment: .leading)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(Theme.canvas.ignoresSafeArea())
@@ -232,7 +231,6 @@ struct InboxOlfatoThread: View {
         .padding(.horizontal, 12)
         .padding(.top, 12)
         .padding(.bottom, 12)
-        .frame(maxWidth: 768)
         .frame(maxWidth: .infinity)
         .background(Theme.canvas.ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) { RowDivider() }

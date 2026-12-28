@@ -819,7 +819,7 @@ struct ClientsChartFiles: View {
                         Glyph(file.mimeType == "application/pdf" ? "file-text" : "file", size: 40)
                             .foregroundStyle(Theme.inkSoft)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .background(Theme.wash(Theme.aqua, 10))
+                            .background(Theme.surfaceMuted)
                     }
                 }
                 .clipped()
@@ -938,7 +938,7 @@ struct ClientsChartBilling: View {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(Money.format(invoice.totalAmount, currency: invoice.currency)).font(Theme.text(14, weight: .bold)).monospacedDigit().foregroundStyle(Theme.inkStrong)
                 if toPay {
-                    Text(LF("%@ to pay", Money.format(invoice.balanceDueAmount, currency: invoice.currency))).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.destructive)
+                    Text(LF("%@ to pay", Money.format(invoice.balanceDueAmount, currency: invoice.currency))).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkStrong)
                 }
             }
         }
