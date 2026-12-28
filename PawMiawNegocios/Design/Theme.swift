@@ -94,8 +94,8 @@ enum Theme {
 
     // MARK: Module hero
     static let heroOutline = blueFixed
-    static var heroFill: some ShapeStyle { wash(heroOutline, 45) }
-    static var heroChipFill: some ShapeStyle { wash(heroOutline, 15) }
+    /// Light enough that the page's red and its yellow action stand out before it does.
+    static var heroFill: some ShapeStyle { SchemeWashStyle(color: heroOutline, light: 0.13, dark: 0.22) }
     /// The soft ink on a tinted ground, where `inkSoft` falls under 4.5:1.
     static let inkMuted = Color.scheme(light: (74, 90, 113), dark: (190, 190, 202))
 

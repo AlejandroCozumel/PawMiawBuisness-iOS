@@ -479,17 +479,17 @@ private struct StatChip: View {
         .opacity(stat.muted ? 0.6 : 1)
         .padding(.horizontal, 12)
         .frame(minHeight: 32)
-        .chipSurface(stat.active ? AnyShapeStyle(Color.white) : AnyShapeStyle(Theme.heroChipFill),
-                     edge: stat.active ? Theme.heroOutline : Theme.heroOutline.opacity(0.55))
+        .chipSurface(stat.active ? Theme.heroOutline : Theme.surface,
+                     edge: stat.active ? Theme.heroOutline : Theme.heroOutline.opacity(0.4))
         .accessibilityAddTraits(stat.active ? .isSelected : [])
     }
 
     private var dotColor: Color {
-        if stat.accent == Theme.blue { return Theme.heroOutline }
-        return stat.accent
+        if stat.active { return .white }
+        return stat.accent == Theme.blue ? Theme.heroOutline : stat.accent
     }
 
-    private var ink: Color { stat.active ? Theme.inkOnBright : Theme.inkStrong }
+    private var ink: Color { stat.active ? .white : Theme.inkStrong }
     private var valueInk: Color { stat.attention ? .white : ink }
 }
 

@@ -37,7 +37,7 @@ appearance. The web spec remains the reference for corresponding business workfl
 
 ## The page header (every page)
 `ModuleHeader(icon:title:subtitle:accent:media:titleAccessory:stats:actionsOnRow:storageKey:) { actions } footer: { … }`
-- Every module hero uses a 45% PAW Blue wash, an outline in full PAW Blue, adaptive heading ink, and a faint paw.
+- Every module hero uses a light PAW Blue wash (`Theme.heroFill`: 13% by day, 22% by night), an outline in full PAW Blue, adaptive heading ink, and a faint paw.
   For the module icon use `ProviderSection.x.headerAccent` and `.headerIcon`. The chat toolbar shares the hero surface.
 - With a summary, iPhone starts folded and iPad starts open. Pass a stable `storageKey` to remember the user's choice per page.
   A title-only header has no fold control. Status badges stay visible in both modes.
