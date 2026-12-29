@@ -664,8 +664,8 @@ struct LocationMenu: View {
 extension View {
     /// A page's bar. Root sections hide the system bar and keep the wordmark (`ProviderTopBar`). An
     /// opened page's bar says what is open (the owner, 29 Dec 2026): on a phone its `ModuleHeader` puts
-    /// its photo, name, line and round buttons there; on an iPad only once the header is scrolled past.
-    /// Until there is a header (loading, an error), a phone's bar has the page's title.
+    /// its photo, name, line and round buttons there; on an iPad the wordmark, and its photo and name
+    /// once the header is scrolled past. Until there is a header (loading, an error), a phone's bar has the page's title.
     func providerPage(_ title: String, root: Bool = false) -> some View {
         modifier(ProviderPageBar(title: title, root: root))
     }
@@ -730,6 +730,10 @@ private struct ProviderPageBar: ViewModifier {
                             .frame(height: 26)
                             .accessibilityLabel(title.nonEmpty ?? "PawMiaw")
                             .accessibilityAddTraits(.isHeader)
+                    }
+                } else if isPresented, !headerInBar {
+                    ToolbarItem(placement: .principal) {
+                        BarWordmark().frame(idealWidth: page.width, maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }

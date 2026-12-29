@@ -170,8 +170,8 @@ by itself (`PageBar`, set by `providerPage`): a page never draws its bar.
   colour, or initials), the name, one line, and the header's round buttons (`tool`, the fold's). The card
   under it starts with its chips and has no title row; with nothing else to say it isn't drawn. Folded,
   the card still shows its numbers and its actions.
-- **Tablet, iPad and an open fold**: the card stays whole; the photo and the name come into the bar once
-  the card is scrolled past.
+- **Tablet, iPad and an open fold**: the card stays whole and the bar has the wordmark beside the back
+  button (never an empty bar); the photo and the name take its place once the card is scrolled past.
 - `barLine` is the bar's line where the subtitle is too long or says something else first (whose pet it
   is): keep it to one short fact or two. A sentence never goes in the bar. What the bar cuts (a long
   name) or leaves out is in the card.

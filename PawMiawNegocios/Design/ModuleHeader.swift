@@ -8,7 +8,7 @@
 //
 //  On an opened page its name goes in the page's bar (`PageBar`): on a phone the photo, the name, one
 //  line and the round buttons live there and the card starts with its chips; on an iPad the card stays
-//  whole and the bar takes the photo and the name once the card is scrolled past.
+//  whole and the bar's wordmark gives way to the photo and the name once the card is scrolled past.
 //
 
 import SwiftUI
@@ -39,6 +39,14 @@ extension EnvironmentValues {
 struct HeaderInBar: PreferenceKey {
     static let defaultValue = false
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+/// The wordmark beside an iPad's back button, where the name comes once the header is scrolled past.
+struct BarWordmark: View {
+    var body: some View {
+        Image("Wordmark").resizable().scaledToFit().frame(height: 26)
+            .accessibilityLabel("PawMiaw")
+    }
 }
 
 /// One line of the bar, which says when it didn't fit.
@@ -230,10 +238,14 @@ struct ModuleHeader<Actions: View, Footer: View>: View {
         .toolbar {
             if let pageBar {
                 ToolbarItem(placement: .principal) {
-                    barIdentity(phone: pageBar.phone)
-                        .opacity(pageBar.phone || passed ? 1 : 0)
-                        .animation(.easeOut(duration: 0.18), value: passed)
-                        .accessibilityHidden(!pageBar.phone && !passed)
+                    ZStack(alignment: .leading) {
+                        // An iPad's bar is never empty: the wordmark until the name takes its place.
+                        if !pageBar.phone { BarWordmark().opacity(passed ? 0 : 1).accessibilityHidden(passed) }
+                        barIdentity(phone: pageBar.phone)
+                            .opacity(pageBar.phone || passed ? 1 : 0)
+                            .accessibilityHidden(!pageBar.phone && !passed)
+                    }
+                    .animation(.easeOut(duration: 0.18), value: passed)
                 }
             }
         }
