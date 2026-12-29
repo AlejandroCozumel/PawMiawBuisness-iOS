@@ -35,6 +35,7 @@ enum StringTables {
         "HomeHomeVisits.swift": "Home",
         "HomeModels.swift": "Home",
         "HomeNeedsYou.swift": "Home",
+        "HomeOfferCard.swift": "Home",
         "HomeParts.swift": "Home",
         "HomeRequests.swift": "Home",
         "HomeRows.swift": "Home",

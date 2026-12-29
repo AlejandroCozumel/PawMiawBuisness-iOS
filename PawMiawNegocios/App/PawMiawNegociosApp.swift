@@ -131,7 +131,7 @@ struct WorkspaceGate: View {
                 // A plan in trouble asks Stripe first (back from its page, a payment may be in).
                 if workspace.phase == .ready {
                     Task {
-                        if WorkspaceAccess.inTrouble(workspace.current) { await WorkspaceAccess.askStripe() }
+                        if WorkspaceAccess.inTrouble(workspace.current) { await WorkspaceAccess.askStore() }
                         await workspace.refresh()
                     }
                 } else if workspace.phase == .none {
@@ -145,8 +145,8 @@ struct WorkspaceGate: View {
 }
 
 /// A business its plan paused (PawMiawIos docs/provider-plan-lifecycle-audit.md §3.2):
-/// whoever manages the plan reads what happened and the way to reopen it (paid on the
-/// web, or Stripe's page for the bill owed); owners and admins may read it meanwhile;
+/// whoever manages the plan reads what happened and the way to reopen it (the plans, the
+/// store's page, or Stripe's for the bill owed); owners and admins may read it meanwhile;
 /// everyone else learns it is paused, that their work is saved, and who can fix it.
 struct WorkspacePausedView: View {
     let workspace: ProviderWorkspace
@@ -195,7 +195,7 @@ struct WorkspacePausedView: View {
                 PMButton(manages || legacy ? L("I already did: check again") : L("Check again"), variant: .outline, fullWidth: true, isWorking: checking) {
                     checking = true
                     // Stripe first, so a payment its webhook hasn't brought yet opens the business now.
-                    Task { if !legacy { await WorkspaceAccess.askStripe() }; await store.load(); checking = false }
+                    Task { if !legacy { await WorkspaceAccess.askStore() }; await store.load(); checking = false }
                 }
                 if WorkspaceAccess.mayReadWhileLocked(workspace) {
                     PMButton(L("See it read-only"), systemImage: "eye", variant: .outline, fullWidth: true) { store.enterReadOnly() }
@@ -208,7 +208,7 @@ struct WorkspacePausedView: View {
         }
         .task(id: workspace.clinicId) { await loadOwner() }
         .sheet(isPresented: $choosingPlan) {
-            OnboardPlansScreen(workspace: workspace) { choosingPlan = false }.presentationSizing(.page)
+            OnboardPlansScreen(workspace: workspace) { _ in choosingPlan = false }.presentationSizing(.page)
         }
         .sheet(isPresented: $choosingFree) {
             WorkspaceFreePlanSheet(workspace: workspace) { await store.load() }
@@ -229,7 +229,11 @@ struct WorkspacePausedView: View {
     }
 
     @ViewBuilder private var planButton: some View {
-        if reason == "payment_failed" {
+        if reason == "payment_failed", !WorkspaceAccess.onStripe(workspace) {
+            if WorkspaceAccess.onAppStore(workspace) {
+                PMButton(L("Open the App Store"), systemImage: "smartphone", fullWidth: true) { PlanPurchase.manage() }
+            }
+        } else if reason == "payment_failed" {
             // A new card pays the bill and the renewals; paying the bill alone keeps the old card on file.
             PMButton(L("Update card and pay"), systemImage: "credit-card", fullWidth: true, isWorking: updatingCard) {
                 updatingCard = true

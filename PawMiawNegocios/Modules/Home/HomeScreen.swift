@@ -60,6 +60,9 @@ final class HomeModel: ObservableObject {
     @Published var groomingFailed = false
     @Published var homeVisits: HomeVisitsDay?
     @Published var checklist: HomeChecklist?
+    /// What a Free business may be offered (its card, HomeOfferCard); read now and then, not every 30 s.
+    @Published var offer: PlanOffer?
+    private var offerRead: (clinic: String, at: Date)?
     @Published var reminders: [HomeMemberReminder] = []
     @Published var relocations: [HomeRelocationVisit] = []
     @Published var familyRequests: [HomeFamilyRequest] = []
@@ -110,6 +113,18 @@ final class HomeModel: ObservableObject {
         asksPatientAccess = await accessCall?.needsChoice == true
         relocations = await relocationsCall?.visits ?? []
         familyRequests = await requestsCall?.items ?? []
+
+        // Whoever pays for the plan: the card, and the App Store listening for a purchase approved later.
+        if setUp, WorkspaceAccess.managesPlan(current), WorkspaceAccess.isOpen(current) {
+            if offerRead?.clinic != current.clinicId || Date().timeIntervalSince(offerRead?.at ?? .distantPast) > 600 || offer?.card != nil && WorkspaceAccess.phase(current) != "free",
+               let read = try? await PlanOffer.read() {
+                offer = read
+                offerRead = (current.clinicId, Date())
+                await PlanPurchase.listen(read, organizationId: current.organizationId)
+            }
+        } else {
+            offer = nil
+        }
 
         // Grooming and home visits read their own day lists, as the web's board does.
         let modules = today?.hub?.modules ?? []
@@ -267,6 +282,7 @@ private struct HomeContent: View {
                     HomeClockCheck()
                 }
             }
+            if let offer = model.offer, offer.card != nil { HomeOfferCard(offer: offer) { withAnimation { model.offer = nil } } }
             if model.asksPatientAccess { HomePatientAccessCard() }
             // An invited member's items left for later: their signature, their credential, the welcome.
             if !model.reminders.isEmpty {

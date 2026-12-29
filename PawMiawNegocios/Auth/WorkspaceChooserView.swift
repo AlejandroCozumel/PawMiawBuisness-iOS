@@ -39,8 +39,9 @@ struct WorkspaceChooserView: View {
 struct NoWorkspaceView: View {
     @EnvironmentObject private var workspace: Workspace
     @EnvironmentObject private var session: SessionStore
-    /// The plans, in the app: the web's checkout makes the business (PlanPurchase).
+    /// The plans, for someone whose Free business is already another one.
     @State private var choosingPlan = false
+    @State private var opening = false
     @State private var checking = false
     /// Bumped by "Check again": the invitations are read again.
     @State private var checks = 0
@@ -53,19 +54,33 @@ struct NoWorkspaceView: View {
     }
 
     var body: some View {
-        ProviderModal(title: L("Let's get you set up"), cancelTitle: L("Sign out"), onCancel: { Task { await session.signOut() } }) {
+        PlanHeroPage(art: .crew, hue: .sky, title: L("Let's get you set up"), linkTitle: L("Sign out"), onLink: { Task { await session.signOut() } }) {
             VStack(alignment: .leading, spacing: 16) {
                 WorkspaceInvitations(retry: checks)
                 FilledGrid(minimum: 320, fills: true) {
-                    OnboardTile(title: L("Open my business"), detail: L("14 days free, no card."), icon: "store", hue: .sky) { choosingPlan = true }
+                    OnboardTile(title: L("Open my business"), detail: L("Start free. No card."), icon: "store", hue: .sky, isWorking: opening) { openBusiness() }.disabled(opening)
                     join
                 }
             }
-            .padding(.top, 8)
         }
         .environment(\.modalAsPage, true)
         .sheet(isPresented: $choosingPlan) {
-            OnboardPlansScreen(workspace: nil) { choosingPlan = false }.presentationSizing(.page)
+            OnboardPlansScreen(workspace: nil) { _ in choosingPlan = false }.presentationSizing(.page)
+        }
+    }
+
+    /// The business opens on Free, and setup starts; what else it may have is asked once it is ready.
+    private func openBusiness() {
+        opening = true
+        Task {
+            defer { opening = false }
+            do {
+                let _: EmptyResponse = try await API.post("/provider-subscriptions/free", body: ["newWorkspace": true])
+                await workspace.load(showLoading: false)
+            } catch let error as APIError where error.code == "free_plan_used" {
+                choosingPlan = true
+            } catch is CancellationError {
+            } catch { Toast.error(error) }
         }
     }
 

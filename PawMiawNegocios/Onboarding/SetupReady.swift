@@ -2,9 +2,10 @@
 //  SetupReady.swift
 //  PawMiawNegocios
 //
-//  After setup's last save: "Veterinaria Sol is ready" and three things that help
-//  on day one. Each opens the workspace right at that place; "Go to Home" just
-//  opens it. The gate opens the workspace once it is read again, so it is read
+//  After setup's last save: "Veterinaria Sol is ready!" and the one choice left, try
+//  Business for the free days or stay on Free. With nothing to choose (a plan already
+//  paid, free days used and no store, someone who doesn't manage the plan) it is a few
+//  things that help on day one, each opening the workspace right at that place. The gate opens the workspace once it is read again, so it is read
 //  here and not when setup ends.
 //
 
@@ -48,34 +49,109 @@ extension OnboardSetupModel {
 }
 
 struct OnboardReadyPage: View {
+    let workspace: ProviderWorkspace
     let name: String
     let unpriced: Bool
     let staysOnly: Bool
     @EnvironmentObject private var store: Workspace
+    @Environment(\.horizontalSizeClass) private var sizeClass
     /// Which of the ways in is opening.
     @State private var opening: String?
+    @State private var offer: PlanOffer?
+    /// The offer was asked for (read or not): what the page is about is known.
+    @State private var asked = false
+    @State private var tries = true
+    @State private var starting = false
+    @State private var showsPlans = false
+    @State private var done: PlanDonePage.Kind?
+
+    /// The owner of a business on Free with something to try or to buy; anyone else goes straight to work.
+    private var chooses: Bool {
+        guard WorkspaceAccess.managesPlan(workspace), WorkspaceAccess.phase(workspace) == "free", let offer else { return false }
+        return offer.trial.eligible || offer.payments.appStore != nil
+    }
 
     var body: some View {
-        ProviderModal(title: LF("%@ is ready", name), primaryTitle: L("Go to Home"), isWorking: opening == "home", primaryDisabled: opening != nil,
-                      showsCancel: false, onPrimary: { open(nil, "home") }) {
-            VStack(alignment: .leading, spacing: 16) {
-                IconBadge(icon: "party-popper", accent: Theme.lime, size: 72, iconSize: 32, ink: .strong, washPercent: 45)
-                OnboardLine(L("Three things that help on day one:"))
-                FilledGrid(minimum: 260, fills: true) {
-                    tile("client", .client, L("Add your first client"), "user-plus", .sky)
-                    tile("team", .team, L("Invite your team"), "users-round", .lavender)
-                    if staysOnly {
-                        tile("stayPrices", .stayPrices, L("Set your stay prices"), "badge-dollar-sign", .peach)
-                    } else if unpriced {
-                        tile("prices", .prices, L("Set your prices"), "badge-dollar-sign", .peach)
-                    } else {
-                        tile("visit", .visit, L("Book a visit"), "calendar-plus", .butter)
-                    }
-                }
+        Group {
+            if let done {
+                PlanDonePage(kind: done, doneTitle: L("Go to Home"), isWorking: opening == "home", linkTitle: L("Invite your team"), onLink: { open(.team, "team") }) { open(nil, "home") }
+            } else if !asked {
+                LoadingState().frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.surface.ignoresSafeArea())
+            } else if chooses {
+                choice
+            } else {
+                dayOne
             }
-            .padding(.top, 8)
         }
         .environment(\.modalAsPage, true)
+        .task {
+            if WorkspaceAccess.managesPlan(workspace) { offer = try? await PlanOffer.read() }
+            asked = true
+        }
+        .sheet(isPresented: $showsPlans) {
+            OnboardPlansScreen(workspace: workspace, picks: PlanCatalog.featuredKey, doneTitle: L("Go to Home"), onInvite: { showsPlans = false; open(.team, "team") }) { changed in
+                showsPlans = false
+                if changed { open(nil, "home") }
+            }
+            .presentationSizing(.page)
+        }
+    }
+
+    // MARK: Try Business, or stay on Free
+
+    private var choice: some View {
+        let business = PlanCatalog.plans.first { $0.key == PlanCatalog.featuredKey } ?? PlanCatalog.plans[0]
+        let trial = offer?.trial.eligible == true ? offer?.trial : nil
+        return PlanHeroPage(art: .crew, hue: .sky, title: LF("%@ is ready!", name), message: L("How do you want to start?"),
+                            primaryTitle: !tries ? L("Start on Free") : trial.map { LF("Start %d days free", $0.days) } ?? L("See the plans"),
+                            isWorking: starting || opening == "home",
+                            linkTitle: L("See all plans"), onLink: { showsPlans = true },
+                            onPrimary: { tries ? start(business) : open(nil, "home") }) {
+            FilledGrid(minimum: 320, fills: true) {
+                PlanTile(icon: business.icon, hue: business.hue, title: trial == nil ? business.name : LF("Try %@", business.name),
+                         lead: trial.map { LF("%d days free", $0.days) }, detail: trial == nil ? L(business.summary) : L("no card"),
+                         price: trial == nil ? PlanCatalog.usd(business.monthly) : nil, unit: trial == nil ? L("a month@price") : nil,
+                         highlights: [LF("Up to %d people", business.seats), LP(business.locations, "%d location", "%d locations"), L("Olfato AI and your own brand")], on: tries) { tries = true }
+                PlanTile(icon: "store", hue: .butter, title: L("Stay on Free"), detail: L(PlanCatalog.freePlan.summary), price: PlanCatalog.usd(0),
+                         highlights: PlanCatalog.freePlan.highlights.map { L($0) }, on: !tries, open: sizeClass == .regular) { tries = false }
+            }
+            .disabled(starting || opening != nil)
+        }
+    }
+
+    private func start(_ plan: PlanCatalogEntry) {
+        guard let trial = offer?.trial, trial.eligible else { showsPlans = true; return }
+        starting = true
+        Task {
+            defer { starting = false }
+            do {
+                // The workspace is read again only on the way in: reading it here would open it over this page.
+                let started = try await PlanOffer.startTrial(plan: plan.plan)
+                withAnimation { done = .trial(plan: plan.plan, ends: DateText.parse(started.trialEndsAt), days: trial.days) }
+            } catch is CancellationError {} catch {
+                Toast.error(error)
+                if let read = try? await PlanOffer.read() { offer = read }
+            }
+        }
+    }
+
+    // MARK: Nothing to choose: straight to work
+
+    private var dayOne: some View {
+        PlanHeroPage(art: .crew, hue: .sky, title: LF("%@ is ready!", name), message: L("Things that help on day one:"),
+                     primaryTitle: L("Go to Home"), isWorking: opening == "home", onPrimary: { open(nil, "home") }) {
+            FilledGrid(minimum: 260, fills: true) {
+                tile("client", .client, L("Add your first client"), "user-plus", .sky)
+                if WorkspaceAccess.phase(workspace) != "free" { tile("team", .team, L("Invite your team"), "users-round", .lavender) }
+                if staysOnly {
+                    tile("stayPrices", .stayPrices, L("Set your stay prices"), "badge-dollar-sign", .peach)
+                } else if unpriced {
+                    tile("prices", .prices, L("Set your prices"), "badge-dollar-sign", .peach)
+                } else {
+                    tile("visit", .visit, L("Book a visit"), "calendar-plus", .butter)
+                }
+            }
+        }
     }
 
     private func tile(_ id: String, _ place: SetupArrival.Place, _ title: String, _ icon: String, _ hue: Hue) -> some View {

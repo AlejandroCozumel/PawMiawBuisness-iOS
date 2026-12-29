@@ -1,22 +1,17 @@
 /* Money module: Tienda, Cuentas, Finanzas, Suscripción, Catálogo. Spanish from the web's copy files. */
 "Starter" = "Starter";
 "Solo care" = "Profesional independiente";
-"1 location · 1 user" = "1 sede · 1 usuario";
 "One person, one location" = "Una persona, una sede";
 "The whole workspace, no team to set up" = "Todo el espacio profesional, sin equipo que configurar";
 "Move up to Business when your team grows" = "Pasa a Business cuando crezca tu equipo";
 "Business" = "Business";
 "Care team" = "Equipos de cuidado";
-"1 location · 10 users · extra locations" = "1 sede · 10 usuarios · sedes adicionales";
 "Roles and permissions for each person" = "Roles y permisos para cada persona";
 "Extra locations, up to 3 in total" = "Sedes adicionales, hasta 3 en total";
-"Extra users in packs of 5" = "Usuarios adicionales en paquetes de 5";
 "Clinic" = "Clínica";
 "Veterinary" = "Veterinaria";
-"3 locations · 30 users" = "3 sedes · 30 usuarios";
 "Chart, hospital and prescriptions across branches" = "Expediente, hospital y recetas en todas las sedes";
 "Extra locations, up to 10 in total" = "Sedes adicionales, hasta 10 en total";
-"Extra users in packs of 10" = "Usuarios adicionales en paquetes de 10";
 "Schedule and booking requests" = "Agenda y solicitudes de cita";
 "Clients, pets and records" = "Clientes, mascotas y expedientes";
 "Clinical chart and prescriptions" = "Expediente clínico y recetas";
@@ -36,8 +31,6 @@
 "All taken" = "Todos ocupados";
 "In use, invitations included" = "En uso, con invitaciones";
 "One per person on the team" = "Uno por persona del equipo";
-"Plans are chosen and paid on the web" = "Los planes se eligen y se pagan en la web";
-"Change the plan, update the card or cancel on pawmiaw.com: Stripe’s secure page handles the payment." = "Cambia el plan, actualiza la tarjeta o cancela en pawmiaw.com: la página segura de Stripe se encarga del pago.";
 "Only the workspace owner can change or cancel the plan. You can see everything here." = "Solo el dueño del espacio puede cambiar o cancelar el plan. Tú puedes ver todo aquí.";
 "Manage plan on the web" = "Administrar el plan en la web";
 "Your plan" = "Tu plan";
@@ -45,12 +38,8 @@
 "list price, before add-ons" = "precio de lista, sin complementos";
 "It holds" = "Incluye";
 "Locations" = "Sedes";
-"This plan is for one person. To bring your team in, move to Business." = "Este plan es para una persona. Para sumar a tu equipo, cambia a Business.";
-"Every user is taken. To add someone, move to a bigger plan or free one." = "Todos los usuarios están ocupados. Para agregar a alguien, cambia a un plan más grande o libera uno.";
-"Each person on the team and each invitation still waiting counts as a user." = "Cada persona del equipo y cada invitación pendiente cuenta como un usuario.";
 "Open staff" = "Abrir equipo";
 "Built for" = "Pensado para";
-"Included with every plan" = "Incluido en todos los planes";
 "Payment" = "Pago";
 "Our team set this plan up for you. There is no card on file and nothing to pay here." = "Nuestro equipo configuró este plan para ti. No hay tarjeta guardada ni nada que pagar aquí.";
 "Payments are handled by Stripe. PawMiaw never sees your card." = "Los pagos los procesa Stripe. PawMiaw nunca ve tu tarjeta.";
@@ -75,7 +64,6 @@
 "Stripe did not answer everything; some may be missing." = "Stripe no respondió todo; puede faltar alguno.";
 "Could not load the receipts." = "No se pudieron cargar los recibos.";
 "Your workspaces" = "Tus espacios";
-"Each one has its own plan. Switching changes which one opens on this browser." = "Cada uno tiene su propio plan. Cambiar define cuál se abre en este navegador.";
 "Open now" = "Abierta ahora";
 "Switch to it" = "Cambiar a este";
 "Nothing charged yet" = "Sin cobros todavía";
@@ -100,7 +88,6 @@
 "Free days end" = "Terminan los días gratis";
 "Nothing is charged. After this day the workspace closes until a plan is chosen; nothing is deleted." = "No se cobra nada. Después de este día el espacio se cierra hasta que elijas un plan; no se borra nada.";
 "First charge" = "Primer cobro";
-"When the free days end, the store charges the plan." = "Cuando terminen los días gratis, la tienda cobrará el plan.";
 "When the free days end, Stripe charges the card you added." = "Cuando terminen los días gratis, Stripe cobrará a la tarjeta que agregaste.";
 "Renews" = "Se renueva";
 "The plan renews and is charged on this day." = "El plan se renueva y se cobra este día.";
@@ -115,33 +102,21 @@
 "Unpaid@status" = "Sin pagar";
 "Voided" = "Anulado";
 "This workspace has no plan yet" = "Este espacio aún no tiene plan";
-"Choose a plan to open the provider tools. New workspaces start with a free trial." = "Elige un plan para abrir las herramientas profesionales. Los espacios nuevos empiezan con una prueba gratis.";
 "The workspace owner needs to choose a plan before the team can use the provider tools." = "El dueño del espacio debe elegir un plan antes de que el equipo pueda usar las herramientas profesionales.";
-"Nothing has been charged, and there is no card on file: our team set this plan up for you." = "No se ha cobrado nada y no hay tarjeta registrada: nuestro equipo configuró este plan para ti.";
-"Nothing has been charged yet. When the trial ends the store charges the plan." = "Todavía no se ha cobrado nada. Cuando termine la prueba, la tienda cobrará el plan.";
 "Nothing has been charged yet." = "Todavía no se ha cobrado nada.";
 "The last payment didn’t go through" = "El último pago no se completó";
-"Update the payment method in the store where the plan was bought so your team keeps access." = "Actualiza el método de pago en la tienda donde se compró el plan para que tu equipo conserve el acceso.";
 "The workspace stays open while Stripe tries again. Update the card so your team keeps access." = "El espacio sigue abierto mientras Stripe lo vuelve a intentar. Actualiza la tarjeta para que tu equipo conserve el acceso.";
 "The workspace stays open while Stripe tries again. Ask the workspace owner to update the card." = "El espacio sigue abierto mientras Stripe lo vuelve a intentar. Pide al dueño del espacio que actualice la tarjeta.";
 "This plan has ended" = "Este plan terminó";
-"Nothing was deleted. Choose a plan again to reopen the workspace for your team." = "No se borró nada. Elige un plan de nuevo para reabrir el espacio a tu equipo.";
-"It won’t renew. Until then everything stays open; after that the workspace closes, and nothing is deleted. Changed your mind? Keep your plan and it renews as before." = "No se renovará. Hasta entonces todo sigue abierto; después el espacio se cierra, y no se borra nada. ¿Cambiaste de opinión? Conserva tu plan y se renueva como antes.";
-"It won’t renew. Until then everything stays open; after that the workspace closes, and nothing is deleted. Only the workspace owner can keep the plan." = "No se renovará. Hasta entonces todo sigue abierto; después el espacio se cierra, y no se borra nada. Solo el dueño del espacio puede conservar el plan.";
-"%@: your PawMiaw plan, what it includes and when it renews." = "%@: tu plan de PawMiaw, qué incluye y cuándo se renueva.";
 "%@ a year" = "%@ al año";
 "%@ a month" = "%@ al mes";
 "or %@ a year" = "o %@ al año";
-"%d of %d users in use" = "%d de %d usuarios en uso";
 "%@ will be charged" = "Se cobrarán %@";
 "Expired %@" = "Venció %@";
 "Expires %@" = "Vence %@";
-"Free trial until %@" = "Prueba gratis hasta el %@";
 "Your plan ends on %@" = "Tu plan termina el %@";
 "%d location" = "%d sede";
 "%d locations" = "%d sedes";
-"%d user" = "%d usuario";
-"%d users" = "%d usuarios";
 "%d receipt" = "%d recibo";
 "%d receipts, the most recent first" = "%d recibos, del más reciente al más antiguo";
 "%d day left" = "Queda %d día";
@@ -1761,7 +1736,6 @@
 "Collect from %@" = "Cobrar a %@";
 "Collected and sold by month" = "Cobrado y vendido por mes";
 "Collected and sold by week" = "Cobrado y vendido por semana";
-"Compare plans" = "Comparar planes";
 "Could not load this day." = "No se pudo cargar este día.";
 "Deposits spent on bills. Not added: counted when they came in." = "Anticipos usados en cuentas. No se suman: ya contaron cuando entraron.";
 "Draft" = "Borrador";
@@ -1804,7 +1778,6 @@
 "Week of" = "Semana del";
 "Who owes could not be loaded." = "No se pudo cargar quién debe.";
 "With these filters" = "Con estos filtros";
-"Your PawMiaw plan, what it includes and when it renews." = "Tu plan de PawMiaw, qué incluye y cuándo se renueva.";
 "Write a note or a promise" = "Escribir una nota o una promesa";
 "Kind" = "Tipo";
 "Jump to a section" = "Ir a una sección";
@@ -1874,7 +1847,6 @@
 "Nothing was deleted. The workspace owner can choose a plan again to reopen the workspace for your team." = "No se borró nada. El dueño del espacio puede elegir un plan de nuevo para reabrirlo para tu equipo.";
 "If it isn’t paid by %@, the workspace pauses." = "Si no se paga antes del %@, el espacio se pausa.";
 "The plan changes to %1$@ on %2$@" = "El plan cambia a %1$@ el %2$@";
-"Until then everything stays as it is. You can undo it on the web." = "Hasta entonces todo sigue igual. Puedes deshacerlo en la web.";
 "Pay now" = "Pagar ahora";
 "Total, tax included" = "Total, con impuesto incluido";
 "Your prices already include tax. The bill shows how much of it is tax." = "Tus precios ya incluyen el impuesto. La cuenta muestra cuánto es de impuesto.";
@@ -1910,16 +1882,11 @@
 
 /* The Free plan on the Subscription page (2026-12-10). */
 "No charges" = "Sin cobros";
-"1 user · 1 location · 1 GB" = "1 usuario · 1 sede · 1 GB";
 "Everything is open, with no end date. Nothing is charged." = "Todo está abierto, sin fecha de fin. No se cobra nada.";
-"The Free plan has no end date and nothing to pay." = "El plan Gratis no tiene fecha de fin ni nada que pagar.";
 "Small team" = "Equipo pequeño";
-"1 location · 3 users" = "1 sede · 3 usuarios";
 "Up to 3 people, one location" = "Hasta 3 personas, una sede";
 "The whole workspace for a small team" = "Todo el espacio profesional para un equipo pequeño";
-"2 locations · 10 users · extra locations" = "2 sedes · 10 usuarios · sedes adicionales";
 "Extra locations, up to 4 in total" = "Sedes adicionales, hasta 4 en total";
-"4 locations · 30 users" = "4 sedes · 30 usuarios";
 
 "Email requested for %@." = "Se solicitó el envío a %@.";
 

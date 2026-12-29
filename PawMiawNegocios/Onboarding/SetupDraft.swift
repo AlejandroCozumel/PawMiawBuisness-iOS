@@ -22,11 +22,10 @@ enum OnboardPage: String, CaseIterable, Codable {
         }
     }
 
-    /// Its bar: the plan is number 0.
-    var bar: Int { (Self.allCases.firstIndex(of: self) ?? 0) + 1 }
+    var bar: Int { Self.allCases.firstIndex(of: self) ?? 0 }
 
     static var names: [String] {
-        [L("Plan@setup"), L("Money@setup"), L("Business@setup"), L("Services@setup"), L("Location@setup"), L("Spaces@setup")]
+        [L("Money@setup"), L("Business@setup"), L("Services@setup"), L("Location@setup"), L("Spaces@setup")]
     }
 }
 

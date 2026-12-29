@@ -13,8 +13,8 @@
 //      olfato_plan_required      Olfato AI on Free
 //      olfato_plan_quota         Free's Olfato questions this month are used
 //
-//  Whoever manages the plan gets "See plans" (the web's Subscription page, where plans are
-//  bought for now: PlanPurchase) beside "Not now"; anyone else reads who to ask and "OK".
+//  Whoever manages the plan sees the plans with room for it and starts the free days, or buys
+//  one, right there; anyone else reads who to ask and "OK".
 //
 //  It is shown from its own window (as the toast is), so it opens over whatever sheet
 //  refused: `PlanLimit.show(error)` from anywhere. A storage refusal opens it on its own
@@ -47,7 +47,7 @@ struct PlanLimitRefusal: Identifiable, Equatable {
     var requiredPlan: String?
     /// Locations: past the self-serve maximum, Enterprise is a quote.
     var talkToSales: Bool = false
-    /// A business the person doesn't run (accepting an invitation to it): never "See plans", only who to ask.
+    /// A business the person doesn't run (accepting an invitation to it): never the plans, only who to ask.
     var notYours: Bool = false
 
     init(code: String, plan: String? = nil, limit: Double? = nil, current: Double? = nil, used: Int? = nil,
@@ -104,7 +104,9 @@ struct PlanLimitRefusal: Identifiable, Equatable {
         case "seat_limit_reached":
             if onFree { return L("The Free plan is for one person. Choose a plan to bring your team in: Starter has room for 3, Business for 10.") }
             let seats = limit.map { Int($0) } ?? Workspace.shared.current?.seatLimit ?? 1
-            return LF("Your plan includes %d users. Move to a bigger plan, or add users from Subscription.", seats)
+            // Someone on the team may not know the number.
+            if seats <= 1 { return L("Every place on the plan is taken.") }
+            return LF("Your plan includes %d users. Move to a bigger plan to add someone.", seats)
         case "location_plan_required", "location_limit_reached":
             return Self.locationWords(code: code, plan: plan, limit: limit.map { Int($0) }, requiredPlan: requiredPlan, talkToSales: talkToSales)
         case "storage_limit_reached":
@@ -122,19 +124,24 @@ struct PlanLimitRefusal: Identifiable, Equatable {
     static func locationWords(code: String?, plan: String?, limit: Int?, requiredPlan: String?, talkToSales: Bool) -> String {
         if plan == "free" { return L("The Free plan has one location. Move to Business to add another.") }
         if code == "location_plan_required" {
-            return requiredPlan == "pro" ? L("Another location needs the Business plan.") : L("Add an extra location to your plan in Subscription.")
+            return requiredPlan == "pro" ? L("Another location needs the Business plan.") : L("Move to a bigger plan to add another location.")
         }
         return talkToSales
             ? LF("Your plan holds %d active locations. For more, talk to us about Enterprise.", limit ?? 1)
-            : LF("Your plan holds %d active locations. Add an extra location in Subscription.", limit ?? 1)
+            : LF("Your plan holds %d active locations. Move to a bigger plan to add another.", limit ?? 1)
     }
 
-    /// "1 GB", "512 MB": storage as the plan counts it (binary units).
+    /// A quote, or anything the plans don't answer: our team's email.
+    @MainActor static func writeToUs(_ openURL: OpenURLAction) {
+        let subject = L("A bigger plan for my business").addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        if let url = URL(string: "mailto:contact@pawmiaw.com?subject=\(subject)") { openURL(url) }
+    }
+
+    /// "1 GB", "1.5 GB", "820 MB": storage as the plan counts it (binary units), without crumbs.
     static func bytes(_ value: Double) -> String {
-        let f = ByteCountFormatter()
-        f.countStyle = .binary
-        f.allowedUnits = [.useMB, .useGB, .useTB]
-        return f.string(fromByteCount: Int64(max(0, value)))
+        let mb = max(0, value) / 1_048_576
+        if mb >= 1000 { return (mb / 1024).formatted(.number.precision(.fractionLength(0...1)).locale(.app)) + " GB" }
+        return (value > 0 ? max(1, mb.rounded()) : 0).formatted(.number.precision(.fractionLength(0)).locale(.app)) + " MB"
     }
 }
 
@@ -177,62 +184,222 @@ final class PlanLimitCenter: ObservableObject {
     }
 }
 
-/// The sheet (built on `ProviderModal`): the refusal's title and words, "See plans" and
-/// "Not now" for whoever manages the plan, who to ask and "OK" for anyone else.
+/// The sheet: what ran out, the plans that fix it with one picked, and the way on. Someone who
+/// still has their free days starts them right here; anyone else buys the plan picked. A person
+/// who doesn't manage the plan reads who to ask.
 struct PlanLimitSheet: View {
     let refusal: PlanLimitRefusal
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @EnvironmentObject private var store: Workspace
     @State private var ownerName: String?
+    @State private var offer: PlanOffer?
+    @State private var prices: [String: String] = [:]
+    @State private var chosen: String?
+    @State private var working = false
+    @State private var showsPlans = false
+    @State private var done: PlanDonePage.Kind?
 
-    private var workspace: ProviderWorkspace? { Workspace.shared.current }
-    private var manages: Bool { !refusal.notYours && (workspace.map(WorkspaceAccess.managesPlan) ?? false) }
+    private var manages: Bool { !refusal.notYours && (store.current.map(WorkspaceAccess.managesPlan) ?? false) }
     /// Past the self-serve maximum: a quote from our team, whoever asks.
-    private var sales: Bool { refusal.talkToSales && refusal.code == "location_limit_reached" }
-    private var acts: Bool { manages || sales }
+    private var sales: Bool { (refusal.talkToSales && refusal.code == "location_limit_reached") || (manages && picks.isEmpty) }
+    private var trial: PlanOffer.Trial? { offer?.trial.eligible == true ? offer?.trial : nil }
+    private var closed: Bool { offer != nil && trial == nil && offer?.payments.appStore == nil }
+    private var forLocations: Bool { refusal.code.hasPrefix("location") }
+    private var forOlfato: Bool { refusal.code.hasPrefix("olfato") }
+
+    /// The plans with room for it (two at most: the next one and the one after).
+    private var picks: [PlanCatalogEntry] { Array(PlanCatalog.bigger(than: refusal.plan, locations: forLocations).prefix(2)) }
+    private var plan: PlanCatalogEntry? { picks.first { $0.key == chosen } ?? picks.first { $0.key == PlanCatalog.featuredKey } ?? picks.first }
 
     var body: some View {
-        ProviderModal(title: refusal.title, subtitle: acts ? refusal.message : nil, systemImage: refusal.icon, accent: .butter,
-                      primaryTitle: acts ? (sales ? L("Talk to us") : L("See plans")) : nil,
-                      cancelTitle: acts ? L("Not now") : L("OK@planLimit"),
-                      primaryIcon: sales ? "mail" : "sparkles",
-                      showsBody: !acts,
-                      onPrimary: acts ? { go() } : nil) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(refusal.message).font(Theme.text(15)).foregroundStyle(Theme.inkStrong)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(ownerName.map { LF("Ask %@ to choose a plan.", $0) } ?? L("Ask the owner to choose a plan."))
-                    .font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkSoft)
-                    .fixedSize(horizontal: false, vertical: true)
+        Group {
+            if let done {
+                PlanDonePage(kind: done) { finish() }
+            } else if showsPlans {
+                OnboardPlansScreen(workspace: store.current, picks: PlanCatalog.featuredKey) { _ in dismiss() }
+            } else if refusal.code == "storage_limit_reached" {
+                PlanStoragePage(refusal: refusal, storage: offer?.storage, manages: manages, askWho: askWho,
+                                onMore: { withAnimation { showsPlans = true } }, onClose: { dismiss() })
+            } else {
+                page
             }
         }
-        .modifier(PlanLimitDetent(fits: acts))
-        .task { await loadOwner() }
+        .task { await load() }
+        .onDisappear { if done != nil { Task { await store.refresh(); announceDataChanged() } } }
+    }
+
+    private var page: some View {
+        PlanHeroPage(art: forOlfato ? .vet : .crew, hue: forOlfato ? .sky : forLocations ? .mint : .lavender, title: title, message: message,
+                     primaryTitle: button, isWorking: working,
+                     primaryHint: manages && !sales && closed ? L("Plans can’t be bought in the app yet. We’re finishing it.") : nil, note: note,
+                     linkTitle: manages || sales ? L("Not now") : nil, onLink: { dismiss() }, onPrimary: go) {
+            if forOlfato {
+                VStack(alignment: .leading, spacing: 18) {
+                    PlanStep(icon: "file-text", hue: .lavender, title: L("Sums up a patient"), detail: L("The whole history in a few lines."))
+                    PlanStep(icon: "calendar-plus", hue: .mint, title: L("Knows your day"), detail: L("Ask who comes next, or who is late."))
+                    PlanStep(icon: "badge-check", hue: .butter, title: L("Shows its sources"), detail: L("You always see where it comes from."))
+                }
+            } else if manages, !sales {
+                VStack(spacing: 12) {
+                    ForEach(picks) { entry in
+                        PlanTile(icon: entry.icon, hue: entry.hue, title: entry.name,
+                                 detail: forLocations ? LP(entry.locations, "Room for %d location", "Room for %d locations") : LF("Room for %d people", entry.seats),
+                                 price: price(entry), unit: L("a month@price"), on: plan == entry) { chosen = entry.key }
+                    }
+                }
+            }
+            if !manages, !sales { Text(askWho).font(Theme.text(16, weight: .semibold)).foregroundStyle(Theme.inkStrong).fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+
+    private var title: String {
+        guard manages, !sales else { return refusal.title }
+        switch refusal.code {
+        case "seat_limit_reached": return refusal.plan == "free" ? L("Bring your team in") : L("Your team is growing")
+        case "location_plan_required", "location_limit_reached": return L("Open another location")
+        case "olfato_plan_quota": return refusal.title
+        default: return L("Meet Olfato AI")
+        }
+    }
+
+    private var message: String {
+        guard manages, !sales else { return refusal.message }
+        switch refusal.code {
+        case "seat_limit_reached":
+            return refusal.plan == "free" ? L("Free is for one person.") : LF("Your plan is for %d people and it is full.", refusal.limit.map { Int($0) } ?? store.current?.seatLimit ?? 1)
+        case "location_plan_required", "location_limit_reached":
+            return LP(refusal.limit.map { Int($0) } ?? store.current?.locationLimit ?? 1, "Your plan has %d location.", "Your plan has %d locations.")
+        case "olfato_plan_quota": return refusal.message
+        default: return L("Your helper, on every paid plan.")
+        }
+    }
+
+    private var button: String {
+        if sales { return L("Write to us") }
+        guard manages else { return L("OK@planLimit") }
+        if let trial { return forOlfato ? LF("Try it %d days free", trial.days) : LF("Start %d days free", trial.days) }
+        return forOlfato ? L("See the plans") : LF("Choose %@", plan?.name ?? "")
+    }
+
+    private var note: String? {
+        guard manages, !sales, offer != nil, !closed else { return nil }
+        if let trial { return LF("%d days free. No card.", trial.days) }
+        guard !forOlfato, let plan else { return nil }
+        return LF("%@. It renews on its own until you cancel it in the App Store.", LF("%@ a month", price(plan)))
+    }
+
+    private var askWho: String { ownerName.map { LF("Ask %@ to choose a plan.", $0) } ?? L("Ask the owner to choose a plan.") }
+
+    private func price(_ entry: PlanCatalogEntry) -> String {
+        offer?.product(entry.plan, .monthly).flatMap { prices[$0.appleProductId] } ?? PlanCatalog.usd(entry.monthly)
     }
 
     private func go() {
-        if sales {
-            let subject = L("PawMiaw Enterprise").addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-            if let url = URL(string: "mailto:contact@pawmiaw.com?subject=\(subject)") { openURL(url) }
-        } else {
-            // Plans are bought on the web for now (PlanPurchase): its Subscription page.
-            openURL(WorkspaceAccess.billingURL)
+        if sales { PlanLimitRefusal.writeToUs(openURL); dismiss(); return }
+        guard manages else { dismiss(); return }
+        guard let offer, let plan else { withAnimation { showsPlans = true }; return }
+        if forOlfato, trial == nil { withAnimation { showsPlans = true }; return }
+        working = true
+        Task {
+            defer { working = false }
+            do {
+                if let trial {
+                    let started = try await PlanOffer.startTrial(plan: plan.plan)
+                    withAnimation { done = .trial(plan: plan.plan, ends: DateText.parse(started.trialEndsAt), days: trial.days) }
+                } else {
+                    switch try await PlanPurchase.buy(plan: plan.plan, cycle: .monthly, offer: offer) {
+                    case .bought: withAnimation { done = .bought(plan: plan.plan) }
+                    case .settling: Toast.show(L("The App Store has your payment. Your plan opens in a moment.")); dismiss()
+                    case .waiting: Toast.show(L("Someone has to approve this purchase. Your plan opens as soon as they do.")); dismiss()
+                    case .cancelled: break
+                    }
+                }
+            } catch is CancellationError {} catch {
+                Toast.error(error)
+                if let read = try? await PlanOffer.read() { self.offer = read }
+            }
         }
-        dismiss()
     }
 
-    /// The owner's name, when the person may read the team; else "the owner".
-    private func loadOwner() async {
-        guard !acts, !refusal.notYours, let clinicId = workspace?.clinicId else { return }
+    private func finish() {
+        Task {
+            await store.refresh()
+            announceDataChanged()
+            done = nil
+            dismiss()
+        }
+    }
+
+    /// What can be offered; or, for the team, the owner's name when they may read it.
+    private func load() async {
+        if manages || refusal.code == "storage_limit_reached" {
+            offer = PlanOffer.known()
+            if let read = try? await PlanOffer.read() { offer = read; prices = await PlanPurchase.prices(read) }
+        }
+        guard !manages, !refusal.notYours, let clinicId = store.current?.clinicId else { return }
         let members: [TeamMember]? = try? await API.get("/provider-workspaces/\(clinicId)/members")
         ownerName = members?.first(where: { $0.roleKey == "owner" })?.shownName
     }
 }
 
-private struct PlanLimitDetent: ViewModifier {
-    let fits: Bool
-    func body(content: Content) -> some View {
-        if fits { content } else { content.presentationDetents([.height(300), .medium]) }
+/// "Files": how much of the Free plan's room is used, by what, and the way to more.
+private struct PlanStoragePage: View {
+    let refusal: PlanLimitRefusal
+    let storage: PlanOffer.Storage?
+    let manages: Bool
+    let askWho: String
+    let onMore: () -> Void
+    let onClose: () -> Void
+
+    private var limit: Double { storage?.limitBytes ?? refusal.limit ?? 1_073_741_824 }
+    private var used: Double { storage?.usedBytes ?? refusal.current ?? limit }
+    private var full: Bool { used >= limit * 0.99 }
+
+    var body: some View {
+        ProviderModal(title: L("Files"), primaryTitle: manages ? L("Get more space") : L("OK@planLimit"), cancelTitle: L("Close"), onCancel: onClose,
+                      onPrimary: manages ? onMore : onClose) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 14) {
+                    FormMark("folder", hue: .butter, size: 48)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(LF("%1$@ of %2$@", PlanLimitRefusal.bytes(used), PlanLimitRefusal.bytes(limit))).font(.brandHeading(22, relativeTo: .title3)).foregroundStyle(Theme.inkStrong)
+                        Text(full ? L("There is no room for another file") : L("You have a little room left")).font(Theme.text(15)).foregroundStyle(Theme.inkMuted)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                ProgressBar(value: used / max(1, limit), height: 12, track: Theme.surface, fill: Theme.mango)
+                Text(L("Nothing you have is deleted when it fills up.")).font(Theme.text(14)).foregroundStyle(Theme.inkMuted).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.wash(Theme.mango, 24), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+            if let photos = storage?.photoBytes, let documents = storage?.documentBytes {
+                FilledGrid(minimum: 280, fills: true) {
+                    part("image", .peach, L("Photos"), photos)
+                    part("file-text", .sky, L("Documents"), documents)
+                }
+            }
+            if manages {
+                Text(L("Every paid plan has room for all your files.")).font(Theme.text(15)).foregroundStyle(Theme.inkSoft).fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text(askWho).font(Theme.text(15, weight: .semibold)).foregroundStyle(Theme.inkStrong).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func part(_ icon: String, _ hue: Hue, _ title: String, _ bytes: Double) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous)
+        return HStack(spacing: 14) {
+            FormMark(icon, hue: hue, size: 44)
+            Text(title).font(.brandHeading(18, relativeTo: .headline)).foregroundStyle(Theme.inkStrong)
+            Spacer(minLength: 8)
+            Text(PlanLimitRefusal.bytes(bytes)).font(.brandHeading(17, relativeTo: .headline)).foregroundStyle(Theme.inkStrong)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(shape.strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -278,6 +445,12 @@ private struct PlanLimitHost: ViewModifier {
             overlay.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.normal.rawValue + 1)
             overlay.isHidden = false
             window = overlay
+            #if DEBUG
+            // A design review opens one directly.
+            if let code = ProcessInfo.processInfo.environment["PAWMIAW_DEBUG_PLAN_LIMIT"], PlanLimitRefusal.codes.contains(code) {
+                Task { try? await Task.sleep(for: .seconds(4)); PlanLimit.show(PlanLimitRefusal(code: code)) }
+            }
+            #endif
         }
     }
 }

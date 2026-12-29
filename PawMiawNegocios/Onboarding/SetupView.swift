@@ -3,7 +3,7 @@
 //  PawMiawNegocios
 //
 //  The setup's page: the same short header and one big button as every drawer
-//  (`ProviderModal` as a page), its bars Plan · Money · Business · Services ·
+//  (`ProviderModal` as a page), its bars Money · Business · Services ·
 //  Location · Spaces, and what is still missing said where the button will be.
 //  Shown by the gate in place of the workspace until the server says setup is
 //  done; then the ready page (SetupReady.swift). Someone who can't edit the
@@ -26,7 +26,7 @@ struct OnboardSetupView: View {
             if !store.can(.workspaceEdit) {
                 almostReady
             } else if model.ready {
-                OnboardReadyPage(name: model.state?.business?.name ?? workspace.name, unpriced: model.hasUnpriced, staysOnly: model.staysOnly)
+                OnboardReadyPage(workspace: workspace, name: model.state?.business?.name ?? workspace.name, unpriced: model.hasUnpriced, staysOnly: model.staysOnly)
             } else if model.state != nil {
                 page
             } else if let error = model.loadError {

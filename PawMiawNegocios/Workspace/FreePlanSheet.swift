@@ -2,13 +2,14 @@
 //  FreePlanSheet.swift
 //  PawMiawNegocios
 //
-//  "Continue on Free": the owner of a business whose plan or trial ended moves it to
-//  the Free plan from the paused screen (WorkspacePausedView). It reads what would
+//  "Continue on Free": the owner of a business in its free days, or whose plan or free
+//  days ended, moves it to the Free plan (the Subscription page, the plans, the paused
+//  screen). It reads what would
 //  change (`GET /provider-subscriptions/free/preview`: the people who pause, the
 //  invitations withdrawn, the locations), lets the owner choose the location that stays
 //  open (the main one unless they pick another), and moves it
 //  (`POST /provider-subscriptions/free { keepLocationId }`). Nothing is deleted: people
-//  and locations come back when the business upgrades.
+//  and locations come back when the business upgrades; "You are on Free now" says who waits.
 //  (paw-miaw-backend src/routes/provider-billing.ts, src/lib/provider-free-plan.ts.)
 //
 
@@ -58,7 +59,8 @@ private struct FreePlanAnswer: Decodable {
 
 struct WorkspaceFreePlanSheet: View {
     let workspace: ProviderWorkspace
-    /// After the move: the workspace is read again (as "Check again" does).
+    var doneTitle: String = L("Done")
+    /// After the move, once "You are on Free now" is read: the workspace is read again.
     let onMoved: () async -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -66,8 +68,29 @@ struct WorkspaceFreePlanSheet: View {
     @State private var loadError: String?
     @State private var keep = ""
     @State private var working = false
+    @State private var done: PlanDonePage.Kind?
+    @State private var leaving = false
 
     var body: some View {
+        Group {
+            if let done {
+                PlanDonePage(kind: done, doneTitle: doneTitle, isWorking: leaving) { finish() }
+            } else {
+                question
+            }
+        }
+        .presentationDetents([.large])
+        .task { await load() }
+        // Swiped away on the last page: the plan already changed.
+        .onDisappear { if done != nil, !leaving { Task { await onMoved() } } }
+    }
+
+    private func finish() {
+        leaving = true
+        Task { await onMoved(); announceDataChanged(); dismiss() }
+    }
+
+    private var question: some View {
         ProviderModal(title: L("Continue on the Free plan"), systemImage: "leaf", accent: .mint,
                       primaryTitle: L("Continue on Free"), isWorking: working, primaryIcon: "check",
                       primaryDisabled: preview == nil, onPrimary: { choose() }) {
@@ -79,8 +102,6 @@ struct WorkspaceFreePlanSheet: View {
                 LoadingState()
             }
         }
-        .presentationDetents([.large])
-        .task { await load() }
     }
 
     @ViewBuilder private func content(_ preview: FreePlanPreview) -> some View {
@@ -141,10 +162,8 @@ struct WorkspaceFreePlanSheet: View {
             do {
                 var body: [String: Any?] = [:]
                 if !keep.isEmpty { body["keepLocationId"] = keep }
-                let _: FreePlanAnswer = try await API.post("/provider-subscriptions/free", body: body)
-                await onMoved()
-                Toast.show(L("Your business is on the Free plan"))
-                dismiss()
+                let moved: FreePlanAnswer = try await API.post("/provider-subscriptions/free", body: body)
+                withAnimation { done = .free(pausedPeople: moved.pausedMembers ?? 0, pausedLocations: moved.pausedLocations ?? 0) }
             } catch {
                 // plan_running, free_plan_used, billing_review, owner_only, invalid_location: the server's sentence.
                 Toast.error(error)

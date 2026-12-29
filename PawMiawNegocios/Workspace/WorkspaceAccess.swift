@@ -9,9 +9,9 @@
 //  docs/provider-plan-lifecycle-audit.md §3.2 and §6). A server from before
 //  `access` gets the old reading of `billingStatus` instead.
 //
-//  Plans are chosen in the app (OnboardPlansScreen; the purchase itself is the
-//  web's checkout for now, PlanPurchase); "Pay now" opens Stripe's page for the
-//  bill that is owed, and changing a running plan is the web's Subscription page.
+//  Plans are chosen and bought in the app (OnboardPlansScreen, PlanPurchase). A plan
+//  bought in a store is changed, cancelled and paid there; one paid on the web keeps
+//  Stripe's pages ("Pay now", the card) and the web's Subscription page.
 //
 
 import SwiftUI
@@ -126,6 +126,11 @@ enum WorkspaceAccess {
         }
     }
 
+    /// Paid on the web (Stripe), or in a store.
+    static func onStripe(_ w: ProviderWorkspace) -> Bool { w.billingProvider == "stripe" }
+    static func onAppStore(_ w: ProviderWorkspace) -> Bool { w.billingProvider == "apple_iap" }
+    static func onGooglePlay(_ w: ProviderWorkspace) -> Bool { w.billingProvider == "google_play" }
+
     // MARK: Words
 
     /// Free, Starter, Business, Clínica (the Subscription page's names).
@@ -139,19 +144,21 @@ enum WorkspaceAccess {
         }
     }
 
-    /// "4 de noviembre" (this year) or "4 de noviembre de 2027", on the business's clock.
+    /// "4 de noviembre" (this year, or near: a week of free days over New Year) or "4 de noviembre de 2027",
+    /// on the business's clock.
     static func day(_ date: Date) -> String {
         let f = DateFormatter()
         f.locale = .app
         f.timeZone = Workspace.shared.timeZone
         let sameYear = DateText.calendar.component(.year, from: date) == DateText.calendar.component(.year, from: Date())
+            || abs(date.timeIntervalSinceNow) < 90 * 86_400
         f.setLocalizedDateFormatFromTemplate(sameYear ? "dMMMM" : "dMMMMyyyy")
         return f.string(from: date)
     }
 
-    /// A trial with no card on file (`billingHasPaymentMethod == false`): what happens when it ends.
+    /// The free days have no card (`billingHasPaymentMethod == false`): what happens when they end.
     static func noCardTrialWords(_ end: Date) -> String {
-        LF("Your free trial ends on %@. Add a card before then to keep your plan; if you don't, nothing is charged and the business moves to the Free plan (one person and one location), or pauses if your team is bigger.", day(end))
+        LF("Your free days end on %@. Nothing is charged: choose a plan, or continue on Free.", day(end))
     }
 
     /// The paused screen's title and text for whoever manages the plan (§3.2).
@@ -159,9 +166,12 @@ enum WorkspaceAccess {
         let date = since(w).map(day)
         switch reason(w) {
         case "trial_ended":
-            return (date.map { LF("Your trial ended on %@", $0) } ?? L("Your trial ended"),
-                    LF("Everything you added is saved. Choose a plan to keep using %@.", w.name))
+            return (date.map { LF("Your free days ended on %@", $0) } ?? L("Your free days ended"),
+                    LF("Everything you added is saved. Choose a plan, or continue on Free, and %@ opens again.", w.name))
         case "payment_failed":
+            if onAppStore(w) || onGooglePlay(w) {
+                return (L("We couldn’t charge your plan"), LF("The store couldn’t charge it and %1$@ is paused. Update how you pay in %2$@ and it opens again, just as you left it.", w.name, storeName(w)))
+            }
             // The day the payment failed (the server's); without it the sentence has no date.
             let due = DateText.parse(w.access?.paymentFailedAt).map(day)
             return (L("We couldn’t charge your plan"),
@@ -173,9 +183,11 @@ enum WorkspaceAccess {
         case "refunded":
             return (L("Your plan was refunded"), LF("Choose a plan to reopen %@.", w.name))
         default:
-            return (L("Start your 14-day trial"), L("Pick a plan: the 14-day trial needs no card. Then set up your business details and hours."))
+            return (L("Choose your plan"), L("Pick a plan, or start on Free. Then set up your business details and hours."))
         }
     }
+
+    static func storeName(_ w: ProviderWorkspace) -> String { onGooglePlay(w) ? "Google Play" : "App Store" }
 
     // MARK: Paying
 
@@ -212,10 +224,10 @@ enum WorkspaceAccess {
 
     private struct RefreshAnswer: Decodable { let asked: Bool? }
 
-    /// "Revisar otra vez", and coming back to the app: Stripe is asked about the plan now, so a
-    /// payment its webhook hasn't brought yet opens the business at once. Never fails: an older
-    /// server, or Stripe being slow, only means the saved status is read after it.
-    static func askStripe() async {
+    /// "Revisar otra vez", and coming back to the app: Stripe or the store is asked about the plan now,
+    /// so a payment its webhook hasn't brought yet opens the business at once. Never fails: an older
+    /// server, or a store being slow, only means the saved status is read after it.
+    static func askStore() async {
         let _: RefreshAnswer? = try? await API.post("/provider-subscriptions/stripe/refresh")
     }
 
@@ -271,7 +283,7 @@ struct WorkspaceReadOnlyStrip: View {
                 .buttonStyle(.plain)
                 .accessibilityHint(L("Shows why the business is paused."))
                 if WorkspaceAccess.managesPlan(current) {
-                    let pays = WorkspaceAccess.reason(current) == "payment_failed"
+                    let pays = WorkspaceAccess.reason(current) == "payment_failed" && WorkspaceAccess.onStripe(current)
                     PMButton(pays ? L("Update card and pay") : L("Choose a plan"), variant: .primary, size: .compact, isWorking: paying) {
                         if pays {
                             paying = true
@@ -286,7 +298,7 @@ struct WorkspaceReadOnlyStrip: View {
                     }
                     .fixedSize()
                     .sheet(isPresented: $choosingPlan) {
-                        OnboardPlansScreen(workspace: current) { choosingPlan = false }.presentationSizing(.page)
+                        OnboardPlansScreen(workspace: current) { _ in choosingPlan = false }.presentationSizing(.page)
                     }
                 }
             }
@@ -302,49 +314,87 @@ struct WorkspaceReadOnlyStrip: View {
 // MARK: - Plan banners (Home)
 
 /// What is about to close, before it does (§3.2), for whoever manages the plan:
-/// the trial's last 3 days, a payment being retried, a cancelled plan's last 7
+/// the last 3 free days, a payment being retried, a cancelled plan's last 7
 /// days, and a smaller plan booked for the period's end.
 struct WorkspacePlanBanners: View {
     let workspace: ProviderWorkspace
     @Environment(\.openURL) private var openURL
     @State private var paying = false
+    @State private var choosingPlan = false
 
     private static let day: TimeInterval = 24 * 3600
 
+    /// The plan, where it is paid: the store's page, the web's, or the plans here.
+    private func review() {
+        if WorkspaceAccess.onStripe(workspace) { openURL(WorkspaceAccess.billingURL) }
+        else if WorkspaceAccess.onAppStore(workspace) { PlanPurchase.manage() }
+        else { choosingPlan = true }
+    }
+
+    private var phase: String { WorkspaceAccess.phase(workspace) }
+    private var until: Date? { WorkspaceAccess.until(workspace) }
+    private var google: Bool { WorkspaceAccess.onGooglePlay(workspace) }
+    private var inStore: Bool { google || WorkspaceAccess.onAppStore(workspace) }
+    private var timeLeft: TimeInterval { until.map { $0 > Date() ? $0.timeIntervalSinceNow : .infinity } ?? .infinity }
+
+    private var trialEnds: Bool { phase == "trial" && timeLeft <= 3 * Self.day }
+    private var retrying: Bool { phase == "payment_retrying" }
+    private var planEnds: Bool { phase == "cancel_pending" && timeLeft <= 7 * Self.day }
+
     var body: some View {
-        if WorkspaceAccess.managesPlan(workspace), WorkspaceAccess.isOpen(workspace) {
-            let now = Date()
-            let phase = WorkspaceAccess.phase(workspace)
-            let until = WorkspaceAccess.until(workspace)
-            if phase == "trial", let until, until > now, until.timeIntervalSince(now) <= 3 * Self.day {
-                // A trial started with no card: nothing is charged, and the business moves to Free (or pauses).
-                let noCard = workspace.billingHasPaymentMethod == false
-                NoticeCard(tone: .custom(Theme.mango),
-                           title: noCard ? WorkspaceAccess.noCardTrialWords(until) : LF("Your free trial ends on %@.", WorkspaceAccess.day(until)),
-                           message: noCard ? nil : L("Then your plan is charged to your card."), icon: "calendar-clock", look: .banner,
-                           actionTitle: L("Review plan"), action: { openURL(WorkspaceAccess.billingURL) })
+        // Nothing to say leaves no gap on the page.
+        if WorkspaceAccess.managesPlan(workspace), WorkspaceAccess.isOpen(workspace), trialEnds || retrying || planEnds || workspace.planPending != nil {
+            VStack(spacing: 12) {
+                if trialEnds, let until { trialCard(WorkspaceAccess.day(until)) }
+                if retrying { paymentCard }
+                if planEnds, let until { endCard(WorkspaceAccess.day(until)) }
+                if let plan = WorkspaceAccess.planName(workspace.planPending), let at = DateText.parse(workspace.planPendingAt) { changeCard(plan, WorkspaceAccess.day(at)) }
             }
-            if phase == "payment_retrying" {
-                NoticeCard(tone: .problem, title: L("Your last payment didn’t go through."),
-                           message: until.map { LF("Update your card by %1$@ or %2$@ pauses.", WorkspaceAccess.day($0), workspace.name) } ?? LF("Update your card or %@ pauses.", workspace.name),
-                           icon: "credit-card", look: .banner,
-                           actionTitle: WorkspaceAccess.mayPayNow(workspace) ? L("Update card and pay") : L("Review plan"), actionVariant: .primary, isWorking: paying,
-                           action: {
-                               // An older server has no card flow: the web's Subscription page instead.
-                               guard WorkspaceAccess.mayPayNow(workspace) else { openURL(WorkspaceAccess.billingURL); return }
-                               paying = true
-                               Task { await WorkspaceAccess.updateCard(openURL); paying = false }
-                           })
-            }
-            if phase == "cancel_pending", let until, until > now, until.timeIntervalSince(now) <= 7 * Self.day {
-                NoticeCard(tone: .custom(Theme.mango), title: LF("Your plan ends on %@.", WorkspaceAccess.day(until)),
-                           message: L("Everything stays saved."), icon: "calendar-x", look: .banner,
-                           actionTitle: L("Keep my plan"), action: { openURL(WorkspaceAccess.billingURL) })
-            }
-            if let plan = WorkspaceAccess.planName(workspace.planPending), let at = DateText.parse(workspace.planPendingAt) {
-                NoticeCard(tone: .info, title: LF("On %1$@ %2$@ moves to %3$@.", WorkspaceAccess.day(at), workspace.name, plan),
-                           icon: "repeat", look: .banner, actionTitle: L("Review@plan"), action: { openURL(WorkspaceAccess.billingURL) })
+            .sheet(isPresented: $choosingPlan) {
+                OnboardPlansScreen(workspace: workspace) { _ in choosingPlan = false }.presentationSizing(.page)
             }
         }
+    }
+
+    /// The free days have no card: nothing is charged, and the business moves to Free (or pauses).
+    private func trialCard(_ day: String) -> some View {
+        let noCard = workspace.billingHasPaymentMethod == false
+        return NoticeCard(tone: .custom(Theme.mango), title: noCard ? LF("Your free days end on %@.", day) : LF("Your free trial ends on %@.", day),
+                          message: noCard ? L("Nothing is charged. Choose a plan, or continue on Free.") : L("Then your plan is charged to your card."),
+                          icon: "calendar-clock", look: .banner, actionTitle: noCard ? L("Choose a plan") : L("Review plan"), action: { review() })
+    }
+
+    private func endCard(_ day: String) -> some View {
+        let act: (() -> Void)? = google ? nil : { review() }
+        return NoticeCard(tone: .custom(Theme.mango), title: LF("Your plan ends on %@.", day), message: L("Everything stays saved."), icon: "calendar-x", look: .banner,
+                          actionTitle: google ? nil : L("Keep my plan"), action: act)
+    }
+
+    private func changeCard(_ plan: String, _ day: String) -> some View {
+        NoticeCard(tone: .info, title: LF("On %1$@ %2$@ moves to %3$@.", day, workspace.name, plan), icon: "repeat", look: .banner,
+                   actionTitle: L("Review@plan"), action: { review() })
+    }
+
+    private var paymentCard: some View {
+        let cards = !inStore && WorkspaceAccess.mayPayNow(workspace)
+        let button: String? = google ? nil : inStore ? L("Open the App Store") : cards ? L("Update card and pay") : L("Review plan")
+        let act: (() -> Void)? = google ? nil : { pay(cards) }
+        return NoticeCard(tone: .problem, title: L("Your last payment didn’t go through."), message: paymentWords, icon: "credit-card", look: .banner,
+                          actionTitle: button, actionVariant: .primary, isWorking: paying, action: act)
+    }
+
+    private var paymentWords: String {
+        let day = until.map(WorkspaceAccess.day), name = workspace.name, store = WorkspaceAccess.storeName(workspace)
+        if inStore {
+            return day.map { LF("Update how you pay in %1$@ by %2$@ or %3$@ pauses.", store, $0, name) } ?? LF("Update how you pay in %1$@ or %2$@ pauses.", store, name)
+        }
+        return day.map { LF("Update your card by %1$@ or %2$@ pauses.", $0, name) } ?? LF("Update your card or %@ pauses.", name)
+    }
+
+    private func pay(_ cards: Bool) {
+        // An older server has no card flow: the web's Subscription page instead.
+        guard cards else { review(); return }
+        paying = true
+        Task { await WorkspaceAccess.updateCard(openURL); paying = false }
     }
 }

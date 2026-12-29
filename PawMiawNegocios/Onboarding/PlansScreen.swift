@@ -2,180 +2,183 @@
 //  PlansScreen.swift
 //  PawMiawNegocios
 //
-//  Choose the plan, setup's first bar (web components/app/provider-activation-panel.tsx):
-//  the same header and one big button as every drawer. Monthly / Annual, the plans as
-//  tiles with one chosen (Business to start with), Enterprise as a quote, and what every
-//  plan has. The free days are for someone who never had a plan (`access.hadPlan == false`).
-//  A paid plan goes through `PlanPurchase.start`, which for now opens the web's checkout;
-//  coming back, "Check again" reads the workspace again (the app also does on returning
-//  from the background). Free starts here (`POST /provider-subscriptions/free`).
+//  All the plans, with one picked and one button. Someone who still has their free
+//  days starts them on the plan picked (no card, no store: PlanOffer.startTrial);
+//  anyone else buys it in the App Store (PlanPurchase). Free starts here, or moves
+//  a business there (FreePlanSheet). What happened is said on its own page
+//  (PlanDonePage) before the workspace is read again.
 //
-//  Shown in place of the workspace for a business that never paid, and as a sheet
-//  from the paused screen ("Choose a plan") and from "Open my business".
+//  Shown in place of the workspace for a business that never had a plan, and as a
+//  sheet from the ready page, the Subscription page, the plan's banners, the limits
+//  and the paused screen.
 //
 
 import SwiftUI
 
 struct OnboardPlansScreen: View {
-    /// The business, or nil for someone who has none yet (the web's checkout makes it).
+    /// The business, or nil for one about to be opened.
     let workspace: ProviderWorkspace?
-    /// Presented as a sheet: the way out, instead of the account's.
-    var onClose: (() -> Void)? = nil
+    /// The plan marked when it opens.
+    var picks: String? = nil
+    /// The last page's button; the ready page goes to Home.
+    var doneTitle: String = L("Done")
+    /// "Invite your team" on the last page (the ready page's).
+    var onInvite: (() -> Void)? = nil
+    /// Presented as a sheet: the way out, instead of the account's. `true` once a plan started.
+    var onClose: ((_ changed: Bool) -> Void)? = nil
 
     @EnvironmentObject private var store: Workspace
-    @EnvironmentObject private var session: SessionStore
     @Environment(\.openURL) private var openURL
+    @State private var offer: PlanOffer?
+    @State private var loadError: String?
+    @State private var prices: [String: String] = [:]
     @State private var cycle: PlanCycle = .monthly
+    /// How often the plan running is paid.
+    @State private var paidCycle: PlanCycle?
     /// A plan's key, or "free".
     @State private var chosen = PlanCatalog.featuredKey
-    @State private var opened: PlanCatalogEntry?
+    @State private var working = false
     @State private var checking = false
-    @State private var startingFree = false
     @State private var movingToFree = false
     @State private var leaving = false
     @State private var wide = false
+    /// Paid, and not opened yet: "Check again".
+    @State private var settling = false
+    @State private var done: PlanDonePage.Kind?
 
-    /// Free days only for someone who never had a plan (the server says so in `access.hadPlan`).
-    private var offersTrial: Bool {
-        guard let workspace else { return true }
-        if let hadPlan = workspace.access?.hadPlan { return !hadPlan }
-        return workspace.billingProvider == nil
-    }
-
+    private var offersTrial: Bool { offer?.trial.eligible ?? false }
     /// Only the owner or whoever manages billing buys the plan.
     private var canChoose: Bool { workspace.map(WorkspaceAccess.managesPlan) ?? true }
     private var isFree: Bool { chosen == "free" }
     private var plan: PlanCatalogEntry? { PlanCatalog.plans.first { $0.key == chosen } }
+    private var phase: String? { workspace.map(WorkspaceAccess.phase) }
+    /// A plan being paid: Free waits until it ends.
+    private var pays: Bool { ["active", "payment_retrying", "cancel_pending"].contains(phase ?? "") }
+    private var onStripe: Bool { pays && workspace?.billingProvider == "stripe" }
 
     var body: some View {
-        ProviderModal(title: offersTrial ? L("Choose your plan") : L("Choose a plan to reopen your workspace"), primaryTitle: buttonTitle, isWorking: startingFree,
-                      cancelTitle: onClose == nil ? L("Leave") : L("Cancel"),
-                      steps: offersTrial ? ModalSteps(OnboardPage.names, current: 0) : nil,
-                      primaryHint: canChoose ? nil : L("Your role can view this workspace, but only a billing manager can activate the subscription."),
-                      onCancel: { if let onClose { onClose() } else { leaving = true } }, onPrimary: start) {
-            VStack(alignment: .leading, spacing: 16) {
-                OnboardLine(offersTrial ? L("14 days free. No card.") : L("Everything you had is saved."))
-                if let opened { returnNotice(opened) }
-                Segmented(options: [
-                    .init(value: PlanCycle.monthly, title: L("Monthly")),
-                    .init(value: PlanCycle.annual, title: L("Annual") + " · " + L("2 months free")),
-                ], selection: $cycle, look: .raised, label: L("Billing cycle"), fill: true)
-                FilledGrid(minimum: 250, fills: true) {
-                    ForEach(PlanCatalog.plans) { tile($0) }
-                    freeTile
-                }
-                enterprise
-                StitchedDivider()
-                included
-                if opened == nil {
-                    Button { Task { await check() } } label: {
-                        HStack(spacing: 8) {
-                            Text(L("Already paid on the web? Check again")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blueText)
-                            if checking { ProgressView().controlSize(.small) }
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(checking)
-                }
+        Group {
+            if let done {
+                PlanDonePage(kind: done, doneTitle: onClose == nil ? L("Continue") : doneTitle, isWorking: checking, linkTitle: onInvite == nil ? nil : L("Invite your team"), onLink: onInvite) { finish() }
+            } else {
+                plans
             }
-            .onGeometryChange(for: Bool.self) { $0.size.width >= 512 } action: { wide = $0 }
         }
         .environment(\.modalAsPage, onClose == nil)
         .onboardLeave($leaving)
         .sheet(isPresented: $movingToFree) {
-            if let workspace { WorkspaceFreePlanSheet(workspace: workspace) { await check() } }
+            if let workspace {
+                WorkspaceFreePlanSheet(workspace: workspace, doneTitle: doneTitle) {
+                    await store.load(showLoading: false)
+                    onClose?(true)
+                }
+            }
+        }
+        .task { await load() }
+        // Swiped away on the last page: the plan already changed.
+        .onDisappear { if done != nil { Task { await store.load(showLoading: false); announceDataChanged() } } }
+    }
+
+    private var plans: some View {
+        ProviderModal(title: L("Choose your plan"), primaryTitle: buttonTitle, isWorking: working,
+                      cancelTitle: onClose == nil ? L("Leave") : L("Cancel"),
+                      primaryHint: hint, primaryNote: note,
+                      onCancel: { if let onClose { onClose(false) } else { leaving = true } }, onPrimary: start) {
+            if offer != nil {
+                VStack(alignment: .leading, spacing: 16) {
+                    if let line { OnboardLine(line) }
+                    if settling {
+                        NoticeCard(tone: .info, title: L("The App Store has your payment"), message: L("Your plan opens here in a moment."), icon: "smartphone", look: .banner,
+                                   actionTitle: L("Check again"), actionVariant: .primary, isWorking: checking, action: { Task { await check() } })
+                    }
+                    Segmented(options: [
+                        .init(value: PlanCycle.monthly, title: L("Monthly")),
+                        .init(value: PlanCycle.annual, title: L("Annual") + " · " + L("2 months free")),
+                    ], selection: $cycle, look: .raised, label: L("Billing cycle"), fill: true)
+                    FilledGrid(minimum: 300, fills: true) {
+                        if !pays { freeTile }
+                        ForEach(PlanCatalog.plans) { tile($0) }
+                    }
+                    .disabled(!canChoose || working)
+                    enterprise
+                    StitchedDivider()
+                    included
+                    if !offersTrial, offer?.payments.appStore != nil { fineLinks }
+                }
+                .onGeometryChange(for: Bool.self) { $0.size.width >= 612 } action: { wide = $0 }
+            } else if let loadError {
+                ErrorState(message: loadError) { await load() }
+            } else {
+                LoadingState()
+            }
         }
     }
 
-    private var buttonTitle: String {
+    // MARK: Words
+
+    private var line: String? {
+        if offersTrial, let days = offer?.trial.days { return LF("%d days free on the one you pick. No card.", days) }
+        if phase == "trial", let workspace, let end = WorkspaceAccess.until(workspace) { return LF("You are in your free days until %@.", WorkspaceAccess.day(end)) }
+        if phase == "locked" { return L("Everything you had is saved.") }
+        return nil
+    }
+
+    private var buttonTitle: String? {
+        guard let offer else { return nil }
         if isFree { return workspace == nil ? L("Start on Free") : L("Continue on Free") }
-        return offersTrial ? L("Start 14 days free") : LF("Choose %@", plan?.name ?? "")
+        if offer.trial.eligible { return LF("Start %d days free", offer.trial.days) }
+        if onStripe { return L("Change it on the web") }
+        return phase == "trial" && workspace?.plan == plan?.plan ? LF("Stay on %@", plan?.name ?? "") : LF("Choose %@", plan?.name ?? "")
     }
 
-    private func start() {
+    /// Why the plan picked can't start here.
+    private var hint: String? {
+        guard let offer else { return nil }
+        if !canChoose { return L("Only the owner, or whoever manages the plan, can change it.") }
         if isFree {
-            if workspace != nil { movingToFree = true } else { Task { await startFree() } }
-        } else if let plan {
-            opened = plan
-            PlanPurchase.start(plan: plan, cycle: cycle, openURL: openURL)
+            if phase == "free" { return L("This is your plan now.") }
+            return workspace == nil && !offer.free.available ? L("You already have a business on Free. Pick a plan for this one.") : nil
         }
+        if offer.trial.eligible || onStripe { return nil }
+        if pays, workspace?.billingProvider == "google_play" { return L("This plan was bought on Google Play. Change it there, on the Android phone that bought it.") }
+        if pays, workspace?.plan == plan?.plan, paidCycle == cycle { return L("This is your plan now.") }
+        return offer.payments.appStore == nil ? L("Plans can’t be bought in the app yet. We’re finishing it.") : nil
     }
+
+    /// What the App Store asks every subscription to say before it is bought.
+    private var note: String? {
+        guard hint == nil, !isFree, !offersTrial, !onStripe, let plan else { return nil }
+        return LF("%@. It renews on its own until you cancel it in the App Store.", per(price(plan)))
+    }
+
+    private func price(_ plan: PlanCatalogEntry) -> String {
+        offer?.product(plan.plan, cycle).flatMap { prices[$0.appleProductId] } ?? PlanCatalog.usd(plan.price(cycle)) + " USD"
+    }
+
+    private func per(_ price: String) -> String { cycle == .annual ? LF("%@ a year", price) : LF("%@ a month", price) }
 
     // MARK: The tiles
 
-    private func returnNotice(_ plan: PlanCatalogEntry) -> some View {
-        NoticeCard(tone: .info, title: LF("Finish %@ in Safari, then come back here.", plan.name),
-                   message: L("Once you finish there, this business opens here on its own. If it doesn’t, check again."),
-                   icon: "external-link", look: .banner, actionTitle: L("Check again"), actionVariant: .primary, isWorking: checking,
-                   action: { Task { await check() } })
-    }
-
-    /// PLACEHOLDER prices (PlanCatalog): the App Store's replace them.
     private func tile(_ plan: PlanCatalogEntry) -> some View {
-        planTile(key: plan.key, name: plan.name, summary: L(plan.summary), price: PlanCatalog.usd(plan.price(cycle)),
-                 unit: cycle == .annual ? L("USD / year") : L("USD / month"), highlights: plan.highlights)
+        let shown = offer?.product(plan.plan, cycle).flatMap { prices[$0.appleProductId] } ?? PlanCatalog.usd(plan.price(cycle))
+        return PlanTile(icon: plan.icon, hue: plan.hue, title: plan.name, detail: L(plan.summary), price: shown, unit: cycle == .annual ? L("a year@price") : L("a month@price"),
+                        badge: workspace?.plan == plan.plan && (pays || phase == "trial") ? (pays ? L("Your plan") : L("Your free days")) : nil,
+                        highlights: plan.highlights.map { L($0) }, on: chosen == plan.key, open: wide) { chosen = plan.key }
     }
 
     private var freeTile: some View {
-        planTile(key: "free", name: L("Free"), summary: L(PlanCatalog.freePlan.summary), price: PlanCatalog.usd(0), unit: L("No card, no end date"),
-                 highlights: ["The whole workspace for one person", "No Olfato AI", "Move up when your team grows"])
-    }
-
-    private func planTile(key: String, name: String, summary: String, price: String, unit: String, highlights: [String]) -> some View {
-        let on = chosen == key
-        let shape = RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous)
-        let cost = VStack(alignment: wide ? .leading : .trailing, spacing: 0) {
-            Text(price).font(.brandHeading(wide ? 28 : 22, relativeTo: .title2)).foregroundStyle(Theme.inkStrong)
-            Text(unit).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft)
-        }
-        return Button {
-            withAnimation(.easeOut(duration: 0.2)) { chosen = key }
-        } label: {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .center, spacing: 12) {
-                    ChoiceTick(on: on)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(name).font(.brandHeading(19, relativeTo: .headline)).foregroundStyle(Theme.inkStrong)
-                        Text(summary).font(Theme.text(13, weight: .medium)).foregroundStyle(Theme.inkSoft)
-                    }
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    if !wide { cost.multilineTextAlignment(.trailing) }
-                }
-                if wide { cost }
-                if wide || on {
-                    VStack(alignment: .leading, spacing: 6) { ForEach(highlights, id: \.self) { bullet($0) } }
-                }
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 68, maxHeight: .infinity, alignment: .topLeading)
-            .background(on ? AnyShapeStyle(Theme.wash(Hue.sky.color, 14)) : AnyShapeStyle(Theme.surface), in: shape)
-            .overlay(shape.strokeBorder(on ? Theme.blue : Theme.borderSoft, lineWidth: Theme.borderWidth))
-            .contentShape(shape)
-        }
-        .buttonStyle(.plain)
-        .disabled(!canChoose)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    private func bullet(_ text: String) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Glyph("check", size: 15).foregroundStyle(Theme.blue).padding(.top, 1)
-            Text(L(text)).font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
-                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-        }
+        PlanTile(icon: "store", hue: .butter, title: L("Free@plan"), detail: L(PlanCatalog.freePlan.summary), price: PlanCatalog.usd(0), unit: L("always@price"),
+                 badge: phase == "free" ? L("Your plan") : nil, highlights: PlanCatalog.freePlan.highlights.map { L($0) }, on: isFree, open: wide) { chosen = "free" }
     }
 
     private var enterprise: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(L("Enterprise")).font(Theme.text(15, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                Text(L("Groups and chains")).font(Theme.text(13)).foregroundStyle(Theme.inkSoft)
+                Text(L("Bigger than that?")).font(Theme.text(15, weight: .bold)).foregroundStyle(Theme.inkStrong)
+                Text(L("Groups, hospitals and chains")).font(Theme.text(13)).foregroundStyle(Theme.inkSoft)
             }
             Spacer(minLength: 8)
-            OnboardLink(title: L("Talk to sales")) { openURL(PlanPurchase.salesURL) }
+            OnboardLink(title: L("Write to us")) { PlanLimitRefusal.writeToUs(openURL) }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
@@ -185,37 +188,135 @@ struct OnboardPlansScreen: View {
     private var included: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(L("Every plan has the whole workspace")).font(.brandHeading(18, relativeTo: .headline)).foregroundStyle(Theme.inkStrong)
-            FilledGrid(minimum: 230, spacing: 8) { ForEach(PlanCatalog.everyPlanIncludes, id: \.self) { bullet($0) } }
+            FilledGrid(minimum: 230, spacing: 8) { ForEach(PlanCatalog.everyPlanIncludes, id: \.self) { PlanPoints([L($0)]) } }
         }
     }
 
-    // MARK: Starting and checking
+    private var fineLinks: some View {
+        FlowLayout(spacing: 18) {
+            if workspace != nil {
+                Button { Task { await restore() } } label: {
+                    HStack(spacing: 8) {
+                        Text(L("Restore purchases")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blueText)
+                        if checking { ProgressView().controlSize(.small) }
+                    }
+                    .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).disabled(checking)
+            }
+            OnboardLink(title: L("Terms")) { openURL(URL(string: "https://www.pawmiaw.com/terms")!) }
+            OnboardLink(title: L("Privacy")) { openURL(URL(string: "https://www.pawmiaw.com/privacy")!) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 
-    private func startFree() async {
-        startingFree = true
-        defer { startingFree = false }
+    // MARK: Starting
+
+    private func load() async {
+        if offer == nil {
+            offer = PlanOffer.known(newWorkspace: workspace == nil)
+            if let picks { chosen = picks }
+            else if let key = PlanCatalog.entry(plan: workspace?.plan)?.key, phase != "locked" { chosen = key }
+        }
         do {
-            let _: EmptyResponse = try await API.post("/provider-subscriptions/free", body: ["newWorkspace": true])
-            await store.load(showLoading: false)
-            if let onClose { onClose() }
-        } catch {
-            Toast.error(error, fallback: L("Could not start the Free plan."))
+            let read = try await PlanOffer.read(newWorkspace: workspace == nil)
+            offer = read
+            loadError = nil
+            if pays, paidCycle == nil, let summary: CashBillingSummary = try? await API.get("/provider-subscriptions/summary"), let paid = summary.billingCycle.flatMap(PlanCycle.init) {
+                paidCycle = paid
+                cycle = paid
+            }
+            prices = await PlanPurchase.prices(read)
+        } catch is CancellationError {
+        } catch { loadError = errorText(error) }
+    }
+
+    private func start() {
+        guard let offer else { return }
+        if isFree {
+            if workspace != nil { movingToFree = true } else { run { try await startFree() } }
+        } else if onStripe {
+            openURL(WorkspaceAccess.billingURL)
+        } else if let plan {
+            if offer.trial.eligible {
+                run {
+                    let started = try await PlanOffer.startTrial(plan: plan.plan, newWorkspace: workspace == nil)
+                    withAnimation { done = .trial(plan: plan.plan, ends: DateText.parse(started.trialEndsAt), days: offer.trial.days) }
+                }
+            } else {
+                run {
+                    switch try await PlanPurchase.buy(plan: plan.plan, cycle: cycle, offer: offer, newWorkspace: workspace == nil) {
+                    case .bought where waitsForRenewal(plan):
+                        Toast.show(LF("Your plan changes to %@ on the next renewal.", plan.name))
+                        await store.load(showLoading: false)
+                        onClose?(true)
+                    case .bought: withAnimation { done = .bought(plan: plan.plan) }
+                    case .settling: settling = true
+                    case .waiting: Toast.show(L("Someone has to approve this purchase. Your plan opens as soon as they do."))
+                    case .cancelled: break
+                    }
+                }
+            }
         }
     }
 
-    /// Reads the business again: paid, the gate opens setup (or the workspace) on its own.
+    /// The App Store changes to a smaller plan, or to paying by the year, when the paid time ends.
+    private func waitsForRenewal(_ plan: PlanCatalogEntry) -> Bool {
+        guard pays, let now = PlanCatalog.entry(plan: workspace?.plan) else { return false }
+        return plan.seats <= now.seats
+    }
+
+    private func run(_ action: @escaping () async throws -> Void) {
+        working = true
+        Task {
+            defer { working = false }
+            do { try await action() } catch is CancellationError {} catch {
+                Toast.error(error)
+                // The free days or Free were used meanwhile: the page says what is left.
+                if let read = try? await PlanOffer.read(newWorkspace: workspace == nil) { offer = read }
+            }
+        }
+    }
+
+    private func startFree() async throws {
+        let _: EmptyResponse = try await API.post("/provider-subscriptions/free", body: ["newWorkspace": true])
+        await store.load(showLoading: false)
+        onClose?(true)
+    }
+
+    private func finish() {
+        checking = true
+        Task {
+            await store.load(showLoading: false)
+            announceDataChanged()
+            checking = false
+            done = nil
+            onClose?(true)
+        }
+    }
+
+    private func restore() async {
+        guard let offer, let workspace else { return }
+        checking = true
+        defer { checking = false }
+        do {
+            if try await PlanPurchase.restore(offer, organizationId: workspace.organizationId) {
+                await store.load(showLoading: false)
+                Toast.show(L("Your plan is back"))
+                onClose?(true)
+            } else {
+                Toast.show(L("This Apple ID has no plan for this business."))
+            }
+        } catch { Toast.error(error) }
+    }
+
+    /// Reads the purchase again: once it is in, the plan is open.
     private func check() async {
         checking = true
         defer { checking = false }
-        // Stripe first, so a plan just paid there opens without waiting for its webhook.
-        if workspace != nil { await WorkspaceAccess.askStripe() }
-        // The plans stay open when it fails, so it says why here.
-        if let error = await store.load(showLoading: false), !(error is CancellationError) {
-            Toast.error(error)
-        } else if let current = store.current, WorkspaceAccess.isOpen(current) {
-            if let onClose { onClose() }
-        } else if opened != nil {
-            Toast.show(L("No active plan found yet. If you just paid, wait a moment and try again."))
-        }
+        do {
+            if try await PlanPurchase.sync(), let plan { settling = false; withAnimation { done = .bought(plan: plan.plan) } }
+            else { Toast.show(L("Not yet. Wait a moment and check again.")) }
+        } catch { Toast.error(error) }
     }
 }
