@@ -108,6 +108,7 @@ struct OnboardRoom: Decodable, Identifiable, Hashable {
     let kind: String?
     let capacity: Int?
     let status: String?
+    let serviceIds: [String]?
 }
 
 struct OnboardStayUnit: Decodable, Identifiable, Hashable {
@@ -556,6 +557,19 @@ final class OnboardSetupModel: ObservableObject {
     }
 
     var offersStays: Bool { offersBoarding || offersDaycare }
+    /// The stays keep their own list of spaces: chosen here, or there are several already.
+    var severalPlaces: Bool { stayPlace == .many || activeUnits.count > 1 }
+
+    /// The stay spaces a pet can spend the night in (backend lib/provider-setup-stays.ts).
+    private static let sleepingKinds: Set<String> = ["kennel", "suite", "condo", "run"]
+
+    /// What the list of stay spaces still needs (the server's rule): a night needs a place to sleep, a play area is not one.
+    var staysMissing: String? {
+        guard offersStays, severalPlaces, adding[Self.staySpace]?.typed.isEmpty != false else { return nil }
+        if activeUnits.isEmpty { return L("Add at least one space") }
+        if offersBoarding, !activeUnits.contains(where: { Self.sleepingKinds.contains($0.kind ?? "") }) { return L("Add at least one space for the nights") }
+        return nil
+    }
 
     /// The rooms and the stays' times and spaces. One that can't be read is said, with "Try again".
     func loadSpaces() async {
@@ -621,8 +635,7 @@ final class OnboardSetupModel: ObservableObject {
                 if usesRooms.isEmpty { return ("rooms", L("Choose one of the two")) }
                 if usesRooms == "yes", activeRooms.isEmpty, !placeAreas.contains(where: { adding[$0]?.typed.isEmpty == false }) { return ("rooms", L("Add at least one space")) }
             }
-            if offersStays, stayPlace == .many, activeUnits.isEmpty, adding[Self.staySpace]?.typed.isEmpty != false { return ("stays", L("Add at least one space")) }
-            return nil
+            return staysMissing.map { ("stays", $0) }
         }
     }
 

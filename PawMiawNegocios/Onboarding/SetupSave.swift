@@ -183,10 +183,12 @@ extension OnboardSetupModel {
     func addRoom(_ category: String) async throws {
         let ids = serviceIds(category)
         guard let new = adding[category], !new.typed.isEmpty, !ids.isEmpty else { return }
+        let kind = Self.roomKind(category)
         rooms = try await API.get("/provider-rooms")
-        if !activeRooms.contains(where: { Self.sameName($0.name, new.typed) }) {
+        // Another room with that name is not the same one: the server says the name is taken.
+        if !activeRooms.contains(where: { Self.sameName($0.name, new.typed) && $0.kind == kind && $0.capacity == new.capacity && Set($0.serviceIds ?? []) == Set(ids) }) {
             let _: OnboardRoom = try await API.post("/provider-rooms", body: [
-                "name": new.typed, "kind": Self.roomKind(category), "capacity": new.capacity, "serviceIds": ids,
+                "name": new.typed, "kind": kind, "capacity": new.capacity, "serviceIds": ids,
             ])
             rooms = try await API.get("/provider-rooms")
         }
@@ -197,7 +199,7 @@ extension OnboardSetupModel {
     func addStaySpace() async throws {
         guard let new = adding[Self.staySpace], !new.typed.isEmpty else { return }
         units = try await API.get("/provider-stays/units")
-        if !activeUnits.contains(where: { Self.sameName($0.name ?? "", new.typed) }) {
+        if !activeUnits.contains(where: { Self.sameName($0.name ?? "", new.typed) && $0.kind == stayKind && $0.capacity == new.capacity }) {
             let _: OnboardStayUnit = try await API.post("/provider-stays/units", body: stayUnit(new.typed, capacity: new.capacity))
             units = try await API.get("/provider-stays/units")
         }
@@ -248,14 +250,14 @@ extension OnboardSetupModel {
     private func saveWork(form: FormState) async {
         let asks = !placeAreas.isEmpty
         let rooming = asks && usesRooms == "yes"
-        guard form.check([("rooms", asks && usesRooms.isEmpty ? L("Choose one of the two") : nil)] + stayProblems) else { return }
+        guard form.check([("rooms", asks && usesRooms.isEmpty ? L("Choose one of the two") : nil), ("stays", staysMissing)] + stayProblems) else { return }
         saving = true
         defer { saving = false }
         do {
             // A space written and not added yet is added now.
             if rooming { for area in placeAreas { try await addRoom(area) } }
             if offersStays {
-                if stayPlace == .one { try await saveOnePlace() } else { try await addStaySpace() }
+                if severalPlaces { try await addStaySpace() } else { try await saveOnePlace() }
             }
             let availability = state?.location?.availability
             var body: [String: Any?] = [
@@ -290,6 +292,8 @@ extension OnboardSetupModel {
         } catch {
             if let api = error as? APIError, api.code == "rooms_required" {
                 form.point("rooms", api.message)
+            } else if let api = error as? APIError, api.code == "stays_required" {
+                form.point("stays", api.message)
             } else {
                 form.apply(error, known: ["maxConcurrentVisits": "rooms", "stayTimes": "checkIn"])
             }

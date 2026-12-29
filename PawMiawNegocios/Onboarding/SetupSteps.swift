@@ -175,6 +175,7 @@ struct OnboardSpacesPage: View {
                 do {
                     try await action()
                     form.clear("rooms")
+                    form.clear("stays")
                 } catch {
                     Toast.error(errorText(error, fallback: L("Could not add the room.")))
                 }
@@ -228,12 +229,13 @@ struct OnboardSpacesPage: View {
                     OptionCard(OnboardSetupModel.StayPlace.many, title: L("Several spaces"), description: L("Kennels, suites or rooms, each with its own room for pets."), icon: "layout-grid", hue: .sky),
                 ], selection: $model.stayPlace)
             }
-            if model.stayPlace == .one, model.activeUnits.count < 2 {
+            if !model.severalPlaces {
                 FormStepper(L("How many pets fit at once?"), value: $model.stayCapacity, in: 1...200, icon: "paw-print", hue: .lavender)
             } else {
                 list(model.activeUnits.map { ($0.id, $0.name ?? "", $0.capacity ?? 1) }, icon: "bed-double", many: "%d pets", one: "1 pet")
                 adder(OnboardSetupModel.staySpace, heading: nil, prompt: L("e.g. Suite 1"), add: L("Add a space")) { try await model.addStaySpace() }
             }
+            if let error = form.error("stays") { FieldError(error) }
         }
         .id("stays")
     }
