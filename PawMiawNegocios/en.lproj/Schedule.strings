@@ -9,3 +9,6 @@
 "Deposit %d%% of estimate" = "Deposit %d%% of estimate";
 
 "The family will be told the no-show was corrected. Any unpaid fee is canceled. Money already paid stays as credit. Apply it at checkout or refund it from Deposits." = "The family will be told the no-show was corrected. Any unpaid fee is canceled. Money already paid stays as credit. Apply it at checkout or refund it from Deposits.";
+"The %@ deposit is not returned: it stays with the business. If they did come, “They came” gives it back." = "The %@ deposit is not returned: it stays with the business. If they did come, “They came” gives it back.";
+"The %@ deposit is not returned: it pays part of the fee. You decide about the rest." = "The %@ deposit is not returned: it pays part of the fee. You decide about the rest.";
+"%@ marked as no-show. The %@ deposit stays with the business." = "%@ marked as no-show. The %@ deposit stays with the business.";

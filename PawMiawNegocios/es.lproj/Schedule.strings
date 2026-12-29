@@ -1181,3 +1181,6 @@
 "%@ sessions are planned now. Days that are closed or already taken are skipped." = "Se planean %@ sesiones ahora. Los días cerrados u ocupados se saltan.";
 "%@ sessions · %@ · until %@" = "%@ sesiones · %@ · hasta el %@";
 "in all" = "en total";
+"The %@ deposit is not returned: it stays with the business. If they did come, “They came” gives it back." = "El anticipo de %@ no se devuelve: se queda en el negocio. Si sí vinieron, “Sí vino” lo regresa a su cuenta.";
+"The %@ deposit is not returned: it pays part of the fee. You decide about the rest." = "El anticipo de %@ no se devuelve: cubre una parte de la penalización. Tú decides sobre el resto.";
+"%@ marked as no-show. The %@ deposit stays with the business." = "%@ quedó como que no llegó. El anticipo de %@ se queda en el negocio.";

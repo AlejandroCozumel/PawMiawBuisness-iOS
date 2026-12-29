@@ -153,7 +153,7 @@ private struct StaysStayDetailView: View {
                 }
             case .close(let kind):
                 ConfirmSheet(title: kind == "no_show" ? L("Mark as no-show?") : L("Cancel this stay?"),
-                             message: L("This frees the room and cannot be undone. Any deposit stays on the client’s account. Review it separately before issuing a refund or charging a fee."),
+                             message: closeMessage(kind),
                              confirmTitle: kind == "no_show" ? L("Mark no-show") : L("Cancel stay"),
                              destructive: true, askReason: true, reasonRequired: false, reasonLabel: L("Reason"), cancelTitle: L("Back")) { reason in
                     let _: StaysStay = try await API.patch("/provider-stays/\(stay.id)", body: ["status": kind, "cancellationReason": reason])
@@ -162,6 +162,15 @@ private struct StaysStayDetailView: View {
                 }
             }
         }
+    }
+
+    /// What closing it does to the room and to the deposit: a no-show loses it, a cancellation leaves it on their account.
+    private func closeMessage(_ kind: String) -> String {
+        guard kind == "no_show" else {
+            return L("This frees the room and cannot be undone. Any deposit stays on the client’s account. Review it separately before issuing a refund or charging a fee.")
+        }
+        guard let held = stay.heldDeposit, held > 0 else { return L("This frees the room and cannot be undone.") }
+        return LF("This frees the room and cannot be undone. The %@ deposit is not returned: it stays with the business.", Money.format(held, currency: stay.stayCurrency))
     }
 
     // MARK: Header

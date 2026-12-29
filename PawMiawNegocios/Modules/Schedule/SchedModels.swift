@@ -761,6 +761,8 @@ struct SchedCancelPreview: Decodable {
     let windowHours: Int?
     /// What a no-show costs, to charge or waive; nil when the business has no fee (or an older server).
     var noShowFee: Fee? = nil
+    /// The deposit taken for this visit: lost when nobody comes. Nil with none (or an older server).
+    var keptDeposit: Fee? = nil
 
     var missedFee: SchedFeeRequired? {
         noShowFee?.amount.map { SchedFeeRequired(kind: "no_show", amount: $0, currency: noShowFee?.currency) }

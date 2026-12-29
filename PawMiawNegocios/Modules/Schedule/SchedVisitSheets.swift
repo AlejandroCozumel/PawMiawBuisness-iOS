@@ -737,6 +737,12 @@ struct SchedMissedSheet: View {
         return who == "family" ? preview?.familyFee : nil
     }
 
+    /// The deposit the client loses by not coming: only when none of the pets booked together comes.
+    private var lostDeposit: String? {
+        guard mode == "no_show", !onlyThisPet, let kept = preview?.keptDeposit, let amount = kept.amount, amount > 0 else { return nil }
+        return Money.format(amount, currency: kept.currency)
+    }
+
     /// Whole hours between the family's ask and the visit's start, when lateness counts from the ask.
     private var hoursAhead: Int? {
         guard let fee, fee.kind == "late_cancel", fee.measuredFrom == "family_ask",
@@ -779,6 +785,11 @@ struct SchedMissedSheet: View {
                     }
                 } else {
                     Text(L("The visit stays in the history as a no-show. You can rebook it later.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                    if let lostDeposit {
+                        FormNotice(tone: .info, message: fee == nil
+                                   ? LF("The %@ deposit is not returned: it stays with the business. If they did come, “They came” gives it back.", lostDeposit)
+                                   : LF("The %@ deposit is not returned: it pays part of the fee. You decide about the rest.", lostDeposit))
+                    }
                 }
                 if let fee {
                     let amount = Money.format(fee.amount, currency: fee.currency)
@@ -846,13 +857,17 @@ struct SchedMissedSheet: View {
             if asksWho && !who.isEmpty { body["cancelledBy"] = who }
         }
         let path = mode == "no_show" ? "no-show" : "cancel"
+        // Nothing left on their account to collect: the deposit was the price of not coming.
+        let depositOnly = decision == "charge" ? nil : lostDeposit
         working = true
         Task {
             defer { working = false }
             do {
                 let result: SchedMoveResponse = try await SchedAPI.send("POST", "/provider-appointments/\(appointmentId)/\(path)", body: body)
                 announceDataChanged()
-                Toast.show(result.feeInvoiceId != nil
+                Toast.show(result.feeInvoiceId != nil && depositOnly != nil
+                           ? LF("%@ marked as no-show. The %@ deposit stays with the business.", petName, depositOnly ?? "")
+                           : result.feeInvoiceId != nil
                            ? LF("Done. The fee is on %@’s account.", clientName)
                            : mode == "no_show" ? LF("%@ marked as no-show.", petName) : cancelledText)
                 onDone()

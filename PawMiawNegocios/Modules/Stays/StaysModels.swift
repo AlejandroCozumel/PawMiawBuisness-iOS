@@ -140,6 +140,8 @@ struct StaysStay: Codable, Identifiable, Hashable {
     let checkedOutAt: String?
     let today: String?
     let roomStillOccupied: Bool?
+    /// Cents held for a stay still to come (the detail only): lost if the pet never arrives.
+    var heldDeposit: Int? = nil
     let lateArrival: Bool?
     let lateDeparture: Bool?
     let heldUntilDay: String?

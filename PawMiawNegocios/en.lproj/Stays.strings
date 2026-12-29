@@ -12,3 +12,5 @@
 "A previous guest is still here" = "A previous guest is still here";
 
 "Check the room before arrival. Move this booking if there is no space." = "Check the room before arrival. Move this booking if there is no space.";
+"This frees the room and cannot be undone." = "This frees the room and cannot be undone.";
+"This frees the room and cannot be undone. The %@ deposit is not returned: it stays with the business." = "This frees the room and cannot be undone. The %@ deposit is not returned: it stays with the business.";
