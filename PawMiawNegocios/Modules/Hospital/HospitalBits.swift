@@ -310,7 +310,7 @@ struct HospCatalogSearch: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SearchField(prompt: prompt, text: $text, shape: .field)
+            SearchField(prompt: prompt, text: $text, height: 52, shape: .drawer)
             if let query {
                 if asked != query || (loading && found.isEmpty) {
                     ProgressView().tint(Theme.blue).frame(maxWidth: .infinity).padding(.vertical, 6)

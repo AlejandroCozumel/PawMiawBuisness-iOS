@@ -1445,7 +1445,7 @@ struct CashWhoIsBuyingSheet: View {
     @StateObject private var form = FormState()
 
     var body: some View {
-        ProviderModal(title: L("Who is buying?"), subtitle: L("Choose the client, and the pet when it is for one of them. A prescription needs both."), systemImage: "user-round-search", accent: .aqua, isDirty: chosen?.id != client?.id || pet != petId, form: form, primaryTitle: L("Use this client"), primaryIcon: "check") {
+        ProviderModal(title: L("Who is buying?"), systemImage: "user-round-search", accent: .aqua, isDirty: chosen?.id != client?.id || pet != petId, form: form, primaryTitle: L("Use this client"), primaryIcon: "check") {
             guard form.check([("client", chosen == nil ? L("Choose the client first.") : nil)]), let chosen else { return }
             onChoose(chosen, pet)
             dismiss()
@@ -1580,10 +1580,10 @@ private struct CashPhoneSaleDrawer<SaleContent: View>: View {
                     form: form,
                     primaryTitle: LF("Charge %@", cashMoney(grandTotal, settings.currency)),
                     cancelTitle: L("Add more"),
-                    steps: ModalSteps(steps: [(L("Sale"), "shopping-cart"), (L("Payment"), "credit-card")], current: 0),
+                    steps: ModalSteps([L("Sale"), L("Payment")], current: 0),
                     secondaryActions: [ModalAction(L("Clear@sale"), icon: "trash-2", tint: Theme.destructive, action: onClear)],
                     primaryIcon: "banknote",
-                    primaryDisabled: blocked,
+                    primaryHint: !blocked ? nil : cartCount + billCount == 0 ? L("Add something to charge") : L("Finish what is marked above to charge"),
                     onPrimary: proceedFromSale
                 ) {
                     saleContent()
@@ -1640,7 +1640,7 @@ private struct CashPhoneSaleDrawer<SaleContent: View>: View {
                         : L("Complete sale"),
                     isWorking: working,
                     cancelTitle: L("Close"),
-                    steps: ModalSteps(steps: [(L("Sale"), "shopping-cart"), (L("Payment"), "credit-card")], current: 1),
+                    steps: ModalSteps([L("Sale"), L("Payment")], current: 1),
                     onBack: { withAnimation(.easeOut(duration: 0.2)) { step = .sale } },
                     primaryIcon: "banknote",
                     onPrimary: submitPayment

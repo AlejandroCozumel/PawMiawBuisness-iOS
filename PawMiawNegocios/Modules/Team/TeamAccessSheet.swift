@@ -51,7 +51,6 @@ struct TeamAccessSheet: View {
     var body: some View {
         ProviderModal(
             title: LF("Access for %@", name),
-            subtitle: L("Pick the role that fits. Fine-tune only when the role is nearly right."),
             systemImage: "shield-check",
             accent: .butter,
             isDirty: dirty,
@@ -132,7 +131,7 @@ struct TeamAccessSheet: View {
         let base = Set(defaults)
         let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
         let groups = TeamPermissions.search(query)
-        SearchField(prompt: L("A permission, like “refund”"), text: $query, shape: .field)
+        SearchField(prompt: L("A permission, like “refund”"), text: $query, height: 52, shape: .drawer)
         HStack(spacing: 8) {
             if changedCount == 0 {
                 Text(L("Exactly what the role gives.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)

@@ -945,6 +945,7 @@
 "Download PDF" = "Descargar PDF";
 "Product" = "Producto";
 "Choose the product that arrived." = "Elige el producto que llegó.";
+"Choose the product to continue" = "Elige el producto para continuar";
 
 "Keep it" = "Conservarla";
 "Keep the draft" = "Conservar el borrador";
@@ -966,3 +967,4 @@
 "This prescription wasn’t written at a visit." = "Esta receta no se hizo en una visita.";
 
 "Prescription details" = "Detalles de la receta";
+"There is nothing to write off" = "No hay nada que dar de baja";

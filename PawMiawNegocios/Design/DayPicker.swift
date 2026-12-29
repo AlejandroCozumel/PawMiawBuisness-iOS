@@ -78,22 +78,18 @@ extension View {
                 .presentationCompactAdaptation(.sheet)
                 .presentationDetents([.height(height), .large])
                 .presentationDragIndicator(.visible)
+                .presentationBackground(Theme.surface)
         }
     }
 }
 
-/// The butter band on top of a pop-up (web `.picker-head`).
+/// The top of a pop-up: what is being chosen and Cancel, as every drawer's.
 private struct PickerHead: View {
     let text: String
+    @Environment(\.dismiss) private var dismiss
     var body: some View {
-        Text(text)
-            .font(.brandHeading(16, relativeTo: .headline))
-            .foregroundStyle(Theme.inkStrong)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .background(Theme.wash(Hue.butter.color, 22))
-            .accessibilityAddTraits(.updatesFrequently)
+        // The system's handle: only the sheet has one, not the iPad's popover.
+        DrawerHead(title: text, showsHandle: false) { dismiss() }.padding(.top, 10)
     }
 }
 
@@ -139,7 +135,7 @@ struct DayPicker: View {
                 .environment(\.timeZone, DayKeys.utc)
                 .environment(\.locale, .app)
                 .padding(.horizontal, 8)
-                .frame(maxWidth: 360)
+                .frame(maxWidth: .infinity)
             if !shortcuts.isEmpty || (clearable && !day.isEmpty) {
                 VStack(spacing: 0) {
                     StitchedDivider()
@@ -499,9 +495,6 @@ struct TimePicker: View {
                         .font(.brandHeading(14, relativeTo: .subheadline))
                         .foregroundStyle(Theme.inkStrong)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(Theme.wash(Hue.butter.color, 22), in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
                         .accessibilityAddTraits(.isHeader)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: columns), spacing: 6) {
                         ForEach(part.times, id: \.self) { time in cell(time, title: label?(time) ?? TimeField.clock(time)) }
@@ -512,31 +505,41 @@ struct TimePicker: View {
     }
 
     private var popUp: some View {
+        VStack(spacing: 0) {
+            PickerHead(text: L("Choose a time"))
+            times
+        }
+        .frame(minWidth: 300, idealWidth: 352, maxHeight: 520)
+        .background(Theme.surface)
+    }
+
+    private var times: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                     if let emptyTitle {
-                        cell("", title: emptyTitle).padding(12)
+                        cell("", title: emptyTitle).padding(.horizontal, 20).padding(.bottom, 8)
                     }
                     ForEach(TimeParts.timesByPart(options), id: \.name) { part in
                         Section {
                             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: columns), spacing: 6) {
                                 ForEach(part.times, id: \.self) { time in cell(time, title: label?(time) ?? TimeField.clock(time)).id(time) }
                             }
-                            .padding(.horizontal, 12)
-                            .padding(.bottom, 12)
-                            .padding(.top, 6)
+                            .padding(.horizontal, 20)
+                            .padding(.bottom, 16)
                         } header: {
-                            PickerHead(text: TimeParts.title(part.name))
-                                .font(.brandHeading(14, relativeTo: .subheadline))
+                            Text(TimeParts.title(part.name))
+                                .font(Theme.text(13, weight: .bold)).foregroundStyle(Theme.inkSoft)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 20).padding(.vertical, 8)
+                                .background(Theme.surface)
+                                .accessibilityAddTraits(.isHeader)
                         }
                     }
                 }
             }
             .onAppear { if !value.isEmpty { proxy.scrollTo(value, anchor: .center) } }
         }
-        .frame(minWidth: 300, idealWidth: 352, maxWidth: 400, maxHeight: 520)
-        .background(Theme.surface)
     }
 
     private func cell(_ time: String, title: String) -> some View {

@@ -90,7 +90,7 @@ struct StockAdjustSheet: View {
             primaryVariant: kind == .waste ? .destructive : .primary,
             isWorking: saving,
             primaryIcon: kind == .count ? "clipboard-list" : "trash-2",
-            primaryDisabled: kind == .waste && available == 0,
+            primaryHint: kind == .waste && available == 0 ? L("There is nothing to write off") : nil,
             onPrimary: { Task { await submit() } }
         ) {
             if let saveError { FormNotice(tone: .danger, title: saveError.message, icon: saveError.connection ? "wifi-off" : "triangle-alert") }
@@ -516,7 +516,7 @@ struct StockSettingsSheet: View {
     }
 
     var body: some View {
-        ProviderModal(title: L("Stock settings"), subtitle: L("When it counts as low, where it is kept and how it is found."), systemImage: "sliders-horizontal", accent: .butter,
+        ProviderModal(title: L("Stock settings"), systemImage: "sliders-horizontal", accent: .butter,
                       isDirty: changed, form: form, primaryTitle: L("Save settings"), isWorking: saving, primaryIcon: "save", onPrimary: { Task { await submit() } }) {
             if let saveError { FormNotice(tone: .danger, title: saveError.message, icon: saveError.connection ? "wifi-off" : "triangle-alert") }
             StockProductCard(row: row)

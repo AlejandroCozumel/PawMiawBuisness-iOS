@@ -645,7 +645,7 @@ struct SvcOnMyWaySheet: View {
     var body: some View {
         ProviderModal(title: L("On my way"), subtitle: LF("Tell %@ you’re on the way", client), systemImage: "navigation", accent: .aqua,
                       primaryTitle: channel == "whatsapp" ? L("Open WhatsApp") : L("Send"), isWorking: working,
-                      primaryIcon: channel == "whatsapp" ? "message-circle" : "send", primaryDisabled: !available, onPrimary: send) {
+                      primaryIcon: channel == "whatsapp" ? "message-circle" : "send", primaryHint: available ? nil : L("Choose how to tell them"), onPrimary: send) {
             ContextPills(client: target.client.name, pets: target.petNames.components(separatedBy: ", ").filter { !$0.isEmpty && $0 != "—" })
             FormFlow {
                 FormBlock(question: .contact, title: L("How to tell them")) {

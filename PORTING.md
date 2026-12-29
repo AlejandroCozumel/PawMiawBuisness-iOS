@@ -31,9 +31,18 @@ Status: ⬜ not started · 🟡 partial (works, more of the web to port; see the
 - **One button.** `PMButton` / `.buttonStyle(.pm(...))`: variants `.primary`, `.outline`,
   `.destructive`; sizes `.regular` (48 pt) and `.compact` (40 pt). Never repaint a button's
   height, corners or colour. Small round icon controls (`IconCircleButton`) are not buttons.
-- **Every sheet is a `ProviderModal`** (neutral header with its accented icon, no ✕, Cancel + one
-  primary action, "¿Descartar los cambios?" when dirty: what the asking screen filled in is not
-  a change). Plain yes/no and "with a reason" confirmations are `ConfirmSheet`.
+- **Every sheet is a `ProviderModal`** (the owner, 29 Dec 2026; the same on Android and the web): a
+  short white header with the title and a small Cancel, the steps as thin bars with their names, the
+  content on the whole drawer with no boxes in boxes, and one big button at the bottom. A step that
+  can't go on yet says what is missing (`primaryHint: L("Choose a service to continue")`) instead of
+  showing a dead button. No ✕, no line under the title that only describes the form, and
+  "¿Descartar los cambios?" when dirty (what the asking screen filled in is not a change). Plain
+  yes/no and "with a reason" confirmations are `ConfirmSheet`: the icon, the question, the "yes"
+  and a quiet "no" under it. A drawer that isn't a `ProviderModal` starts with `DrawerHead`.
+- **Clients and pets are chosen with `ClientPetPicker`**: one list on the whole drawer where the pets
+  are the buttons (one tap chooses the pet and its person), the search on top, what was chosen over
+  the button. `inline: true` when it is one part of a longer form. Phone and next or last visit, and
+  in red what they owe; never the email or "Family linked".
 - **A button that opens a form opens a drawer**, never a page, from every screen. A screen opens a
   route with `.opensRoute($route)` or `RouteLink`, never its own `.navigationDestination` with a
   `RouteView`: `ProviderRoute.opensAsDrawer` says which are forms (`.bookVisit`, `.newRecord`,
@@ -278,7 +287,7 @@ ports had built were folded into `Design/`, one piece per control, matched to th
 status tag), `StatusChip(brand:)`, `TagChip(tone:size:)`, `FilterChip(solid:)` / `(face:onRemove:)`;
 `PMButton` `.ghost` / `.link`, sizes `.slim` 32 and `.small` 28, `PMButtonContent`; `IconCircleLabel`
 (every ⋯ menu); `ModalSteps`, `ModalAction`, and `ProviderModal(steps:onBack:secondaryActions:)` (steps
-in the header, Back and Archive/Save draft in the footer, never in the body); `ModalAccent` `.grey`,
+in the header with the back arrow, Archive/Save draft in the footer, never in the body); `ModalAccent` `.grey`,
 `.peach`, `.hue`; `Tick`; `FieldLabel` and `caps`/`number` on `FormField`/`PMTextField`; `ListCard` /
 `.listCard()`, `CardToolbar`, `ListFooter`, `ListCount`, `LoadMoreRow`, `DayBand`, `RowList`;
 `NoticeCard` looks (`.inline`, `.banner`, `.page`, custom content); `Eyebrow`, `SectionHeading`,

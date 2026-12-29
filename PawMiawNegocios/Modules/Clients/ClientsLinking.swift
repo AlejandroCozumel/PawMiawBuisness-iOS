@@ -482,12 +482,12 @@ struct ClientsMergeClientSheet: View {
     /// The one client search (web `ClientList` in merge-client-sheet): never this client, nobody
     /// new, and one linked to a different PawMiaw family shown but not choosable.
     private var pickStep: some View {
-        ClientPetPicker(client: $picked, petIds: .constant([]), pets: .none, label: L("Search clients"),
+        ClientPetPicker(client: $picked, petIds: .constant([]), pets: .none,
                         rowState: { entry in
                             entry.id == client.id ? .hidden
                                 : linkedElsewhere(entry) ? ClientRowState(disabled: true, note: L("Linked to a different PawMiaw family")) : nil
                         },
-                        canAdd: false, emptyText: L("No other clients yet."), staysOpen: true)
+                        canAdd: false, emptyText: L("No other clients yet."))
     }
 
     private func linkedElsewhere(_ other: PickedClient) -> Bool {
@@ -682,7 +682,7 @@ struct ClientsMergePetSheet: View {
             }
             if canSearchOthers {
                 FormBlock(question: .who, title: L("Another client’s pet"), hint: L("When the same pet was registered under someone else in the family."), systemImage: "search") {
-                    SearchField(prompt: L("Pet, owner, phone or microchip"), text: $query, shape: .field).accessibilityLabel(L("Search pets"))
+                    SearchField(prompt: L("Pet, owner, phone or microchip"), text: $query, height: 52, shape: .drawer).accessibilityLabel(L("Search pets"))
                     if let searched = ClientSearch.query(query) {
                         if !directory.loadedOnce || (directory.isLoading && others.isEmpty) {
                             LoadingState()

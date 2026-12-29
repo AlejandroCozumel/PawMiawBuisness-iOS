@@ -433,7 +433,7 @@ private struct StaysRoomPickSheet: View {
     var body: some View {
         ProviderModal(title: L("Room"), subtitle: stay.petNames, systemImage: "bed-double", accent: .aqua,
                       isDirty: started && unitId != stay.unitId, primaryTitle: L("Save"), isWorking: working,
-                      primaryDisabled: unitId == stay.unitId, onPrimary: save) {
+                      primaryHint: unitId == stay.unitId ? L("Choose another room to continue") : nil, onPrimary: save) {
             FormChoices(options: [OptionCard<String?>(nil, title: L("No room yet"), icon: "clock-3", hue: .grey)]
                             + choices.map { OptionCard<String?>($0.id, title: $0.name, description: StaysWords.unitKind($0.kind), icon: "door-open", hue: .mint) },
                         selection: $unitId)

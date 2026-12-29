@@ -179,6 +179,7 @@ struct FormBlock<Action: View, Content: View>: View {
     let content: Content
 
     @State private var wide = false
+    @Environment(\.drawerHeadings) private var said
 
     init(question: FormQuestion? = nil, hue: Hue? = nil, title: String, hint: String? = nil, systemImage: String? = nil, required: Bool = false,
          @ViewBuilder action: () -> Action, @ViewBuilder content: () -> Content) {
@@ -198,11 +199,16 @@ struct FormBlock<Action: View, Content: View>: View {
     /// Wider than the web's 46rem: the title goes beside the answers.
     static var sideBySide: CGFloat { 736 }
 
+    /// The drawer's title or its step already says it: not twice.
+    private var repeats: Bool { Action.self == EmptyView.self && hint?.nonEmpty == nil && said.contains(title) }
+
     var body: some View {
         let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 24)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
         layout {
-            head
-                .frame(width: wide ? 176 : nil, alignment: .leading)
+            if !repeats {
+                head
+                    .frame(width: wide ? 176 : nil, alignment: .leading)
+            }
             VStack(alignment: .leading, spacing: 12) { content }
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -242,7 +248,17 @@ private struct FormHueKey: EnvironmentKey {
     static let defaultValue: Hue? = nil
 }
 
+private struct DrawerHeadingsKey: EnvironmentKey {
+    static let defaultValue: Set<String> = []
+}
+
 extension EnvironmentValues {
+    /// What a drawer's header already says (its title, its step): a block of the same name shows no head.
+    var drawerHeadings: Set<String> {
+        get { self[DrawerHeadingsKey.self] }
+        set { self[DrawerHeadingsKey.self] = newValue }
+    }
+
     var formHue: Hue? {
         get { self[FormHueKey.self] }
         set { self[FormHueKey.self] = newValue }

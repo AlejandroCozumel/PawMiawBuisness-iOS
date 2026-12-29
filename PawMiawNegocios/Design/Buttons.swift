@@ -15,11 +15,11 @@ import SwiftUI
 /// same 2 pt edge, the hero's own (`Theme.heroOutline`, as its card and chips), so they read as one row. ghost (no edge, no fill, ink-strong: web `variant="ghost"`), link (blue bold words,
 /// no edge, no fill: the web's inline links, "Abrir la agenda", "Ver todo").
 enum ButtonVariant { case primary, outline, destructive, ghost, link }
-/// regular 48 pt (h-12), modal 44 pt (a sheet's footer, h-11), compact 40 pt (a toolbar's
+/// sheet 52 pt (a drawer's main action, 16 text), regular 48 pt (h-12), modal 44 pt (inside a sheet, h-11), compact 40 pt (a toolbar's
 /// or a row's, h-10), header 36 pt (a module header's actions, an empty state's on a
 /// phone), slim 32 pt (a board's links, h-8), small 28 pt (web `size="sm"`, h-7: 12.8 text,
 /// 14 icon — a settings card's save bar).
-enum ButtonSize { case regular, compact, header, modal, slim, small }
+enum ButtonSize { case sheet, regular, compact, header, modal, slim, small }
 
 struct PMButtonStyle: ButtonStyle {
     var variant: ButtonVariant = .primary
@@ -35,6 +35,7 @@ struct PMButtonStyle: ButtonStyle {
 
     private var height: CGFloat {
         switch size {
+        case .sheet: 52
         case .regular: 48
         case .modal: 44
         case .compact: 40
@@ -59,7 +60,7 @@ struct PMButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             // text-sm font-medium, as on the web (sm: 0.8rem); a link is bold.
-            .font(.brandText(size == .small ? 12.8 : 14, weight: variant == .link ? .bold : .semibold))
+            .font(.brandText(size == .small ? 12.8 : size == .sheet ? 16 : 14, weight: variant == .link || size == .sheet ? .bold : .semibold))
             .lineLimit(1)
             // A long label in a half-width footer button shrinks a little before it would cut.
             .minimumScaleFactor(0.8)
@@ -67,10 +68,10 @@ struct PMButtonStyle: ButtonStyle {
             .frame(maxWidth: fullWidth ? .infinity : nil)
             .frame(minHeight: height)
             .foregroundStyle(foreground)
-            .background(background, in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .circular))
+            .background(background, in: RoundedRectangle(cornerRadius: size == .sheet ? 26 : Theme.buttonRadius, style: .circular))
             .overlay {
                 if let edge {
-                    RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .circular).strokeBorder(edge, lineWidth: Theme.borderWidth)
+                    RoundedRectangle(cornerRadius: size == .sheet ? 26 : Theme.buttonRadius, style: .circular).strokeBorder(edge, lineWidth: Theme.borderWidth)
                 }
             }
             .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.5)

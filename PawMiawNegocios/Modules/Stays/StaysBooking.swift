@@ -70,11 +70,11 @@ struct StaysBookingSheet: View {
     }
 
     var body: some View {
-        ProviderModal(title: L("New stay"), subtitle: L("Book boarding or a day of daycare. The room is held as soon as you save."),
+        ProviderModal(title: L("New stay"),
                       systemImage: "bed-double", accent: .aqua, isDirty: client != nil || step != .who, form: form,
                       primaryTitle: step == .confirm ? (asRequest ? L("Save request") : L("Book stay")) : L("Continue"),
                       isWorking: working,
-                      steps: ModalSteps(steps: [(L("Who"), "user-round"), (L("When and where"), "calendar-days"), (L("Confirm"), "check")], current: step.rawValue),
+                      steps: ModalSteps([L("Who"), L("When and where"), L("Confirm")], current: step.rawValue),
                       onBack: step != .who ? { step = StaysBookingStep(rawValue: step.rawValue - 1) ?? .who } : nil,
                       primaryIcon: step == .confirm ? "check" : nil,
                       onPrimary: next) {

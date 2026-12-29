@@ -194,7 +194,6 @@
 "Tap more than one to book them together: the same time and person, one bill, a report each." = "Toca más de una para agendarlas juntas: misma hora y persona, una sola cuenta y un reporte para cada una.";
 "This client has no pets to book." = "Este cliente no tiene mascotas para agendar.";
 "Loading services…" = "Cargando servicios…";
-"Service category" = "Categoría del servicio";
 "Change" = "Cambiar";
 "Turn services on in Settings › Services, then book." = "Activa servicios en Ajustes › Servicios y luego agenda.";
 "Ask an owner or admin to turn services on in Settings." = "Pide a un dueño o administrador que active servicios en Ajustes.";
@@ -1184,3 +1183,9 @@
 "The %@ deposit is not returned: it stays with the business. If they did come, “They came” gives it back." = "El anticipo de %@ no se devuelve: se queda en el negocio. Si sí vinieron, “Sí vino” lo regresa a su cuenta.";
 "The %@ deposit is not returned: it pays part of the fee. You decide about the rest." = "El anticipo de %@ no se devuelve: cubre una parte de la penalización. Tú decides sobre el resto.";
 "%@ marked as no-show. The %@ deposit stays with the business." = "%@ quedó como que no llegó. El anticipo de %@ se queda en el negocio.";
+
+"New appointment" = "Nueva cita";
+"same visit, one bill" = "misma visita, una cuenta";
+"What do they need?" = "¿Qué necesitan?";
+"Choose a service to continue" = "Elige un servicio para continuar";
+"Charge the fee or waive it to continue" = "Cobra el cargo o perdónalo para continuar";

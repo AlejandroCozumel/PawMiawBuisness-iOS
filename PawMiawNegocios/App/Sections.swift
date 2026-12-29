@@ -429,7 +429,7 @@ struct RouteDrawer: View {
 }
 
 /// A drawer that isn't a `ProviderModal`: the Store's counter, or a form's drawer before it is the form
-/// (loading, no access, choose a location). Its bar closes it.
+/// (loading, no access, choose a location). Its top is the same.
 struct DrawerPage<Content: View>: View {
     let title: String
     @ViewBuilder let content: () -> Content
@@ -444,10 +444,11 @@ struct DrawerPage<Content: View>: View {
             NavigationStack {
                 content()
                     .navigationTitle(title)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Close")) { dismiss() } } }
+                    .toolbar(.hidden, for: .navigationBar)
+                    .safeAreaInset(edge: .top, spacing: 0) { DrawerHead(title: title, closeTitle: L("Close")) { dismiss() } }
             }
             .presentationDetents([.large])
+            .presentationDragIndicator(.hidden)
             .presentationCornerRadius(Theme.cardRadius)
         }
     }

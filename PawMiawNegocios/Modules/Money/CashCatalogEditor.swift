@@ -119,14 +119,6 @@ struct CashCatalogEditorSheet: View {
         }
     }
 
-    private func stepIcon(_ value: String) -> String {
-        switch value {
-        case "kind": "shapes"
-        case "details": "tag"
-        case "price": "banknote"
-        default: "boxes"
-        }
-    }
 
     private var primaryTitle: String {
         guard isLastStep && !choosing else { return L("Continue") }
@@ -137,19 +129,16 @@ struct CashCatalogEditorSheet: View {
     var body: some View {
         ProviderModal(
             title: item.map { LF("Edit %@", $0.name) } ?? (!kindChosen ? L("New item") : isProduct ? L("New product") : L("New service")),
-            subtitle: !kindChosen ? L("A service or a product: choose which, then fill in its details.")
-                : isProduct ? L("Its price and tax, what kind of product it is, and the stock behind it.")
-                : L("What a visit, a groom or a night costs, ready for invoices and the counter."),
             systemImage: kindChosen ? CashCatalogLook.kindIcon(itemKind) : "plus",
             accent: kindChosen ? .hue(CashCatalogLook.hue(itemKind)) : .butter,
             isDirty: started && (dirty || chosenKind != nil || (item == nil && stepIndex > 0)), form: form,
             primaryTitle: primaryTitle,
             isWorking: working,
             cancelTitle: partlySaved ? L("Close") : L("Cancel"),
-            steps: steps.count > 1 ? ModalSteps(steps: steps.map { (stepName($0), stepIcon($0)) }, current: stepIndex) : nil,
+            steps: steps.count > 1 ? ModalSteps(steps.map(stepName), current: stepIndex) : nil,
             onBack: item == nil && stepIndex > 0 ? { step = steps[stepIndex - 1] } : nil,
             primaryIcon: isLastStep && !choosing ? (partlySaved ? "rotate-cw" : item != nil ? "save" : "plus") : nil,
-            primaryDisabled: choosing && !kindChosen,
+            primaryHint: choosing && !kindChosen ? L("Choose what you are adding") : nil,
             onPrimary: { primary() }
         ) {
             if !started {

@@ -52,7 +52,7 @@ struct SchedCheckInSheet: View {
         ProviderModal(title: L("Check in"), subtitle: "\(appointment.petName) · \(appointment.serviceLabel) · \(appointment.clientName)", systemImage: "arrow-right-to-line", accent: .butter, isDirty: !weight.isEmpty || !note.isEmpty, form: form,
                       primaryTitle: startNow ? L("Check in and start") : L("Check in"), isWorking: working,
                       // A clinical visit shows the visit's journey: arrival, chart, signature, payment.
-                      steps: vetCare ? ModalSteps(steps: [(L("Arrival"), "arrow-right-to-line"), (L("Chart"), "book-open-text"), (L("Signature"), "pen-line"), (L("Payment"), "hand-coins")], current: 0) : nil,
+                      steps: vetCare ? ModalSteps([L("Arrival"), L("Chart"), L("Signature"), L("Payment")], current: 0) : nil,
                       primaryIcon: startNow ? "play" : "arrow-right-to-line",
                       pebbleImageURL: appointment.petPhotoUrl) {
             submit()
@@ -751,7 +751,7 @@ struct SchedMissedSheet: View {
     }
 
     var body: some View {
-        ProviderModal(title: mode == "no_show" ? LF("%@ didn’t come", petName) : L("Cancel the visit"), subtitle: subtitle, systemImage: mode == "no_show" ? "circle-slash" : "calendar-x-2", accent: .pink, isDirty: !reason.isEmpty || !feeNote.isEmpty || whoChosen, form: form, primaryTitle: mode == "no_show" ? L("Mark no-show") : L("Cancel visit"), primaryVariant: .primary, isWorking: working, cancelTitle: L("Back"), primaryDisabled: reading || (fee != nil && decision.isEmpty)) {
+        ProviderModal(title: mode == "no_show" ? LF("%@ didn’t come", petName) : L("Cancel the visit"), subtitle: subtitle, systemImage: mode == "no_show" ? "circle-slash" : "calendar-x-2", accent: .pink, isDirty: !reason.isEmpty || !feeNote.isEmpty || whoChosen, form: form, primaryTitle: mode == "no_show" ? L("Mark no-show") : L("Cancel visit"), primaryVariant: .primary, isWorking: working, cancelTitle: L("Back"), primaryDisabled: reading, primaryHint: fee != nil && decision.isEmpty ? L("Charge the fee or waive it to continue") : nil) {
             submit()
         } content: {
             FormFlow {

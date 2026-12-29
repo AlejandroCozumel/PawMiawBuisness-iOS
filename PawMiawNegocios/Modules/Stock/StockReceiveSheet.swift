@@ -77,7 +77,6 @@ struct StockReceiveSheet: View {
     var body: some View {
         ProviderModal(
             title: title,
-            subtitle: L("What arrived, what it cost, and the lot and expiry date on the box."),
             systemImage: "package-check",
             accent: .aqua,
             isDirty: step != .product || (product != nil && !fixed) || !received.isEmpty,
@@ -85,10 +84,11 @@ struct StockReceiveSheet: View {
             primaryTitle: primaryTitle,
             isWorking: saving,
             cancelTitle: received.isEmpty ? L("Cancel") : L("Done"),
-            steps: ModalSteps(steps: stepList, current: stepIndex),
+            steps: ModalSteps(stepList, current: stepIndex),
             onBack: stepBack,
             secondaryActions: step == .review ? [ModalAction(L("Save and receive another"), isWorking: saving) { Task { await submit(another: true) } }] : [],
             primaryIcon: step == .review ? "package-plus" : nil,
+            primaryHint: step == .product && product == nil ? L("Choose the product to continue") : nil,
             onPrimary: primary
         ) {
             switch step {
@@ -130,8 +130,8 @@ struct StockReceiveSheet: View {
     }
 
     /// The product step is left out when the sheet opened on a product.
-    private var stepList: [(title: String, icon: String)] {
-        let all: [(title: String, icon: String)] = [(L("Product"), "package-search"), (L("What arrived"), "package-plus"), (L("Review"), "clipboard-check")]
+    private var stepList: [String] {
+        let all = [L("Product"), L("What arrived"), L("Review")]
         return fixed ? Array(all.dropFirst()) : all
     }
 

@@ -387,10 +387,10 @@ struct CashCatalogImportSheet: View {
     var body: some View {
         ProviderModal(title: L("Import items"), subtitle: L("Add services and products from a spreadsheet saved as CSV. Nothing already in the catalog is changed."), systemImage: "file-spreadsheet", accent: .mango,
                       isDirty: reading != nil && outcome == nil, primaryTitle: primaryTitle, isWorking: progress != nil,
-                      steps: ModalSteps(steps: [(L("File"), "file-up"), (L("Check"), "list-checks"), (L("Added"), "circle-check")], current: stepIndex),
+                      steps: ModalSteps([L("File"), L("Check"), L("Added")], current: stepIndex),
                       onBack: reading != nil && outcome == nil ? { reading = nil } : nil,
                       primaryIcon: stepIndex == 1 && progress == nil ? "plus" : nil,
-                      primaryDisabled: stepIndex == 1 && toAdd.isEmpty,
+                      primaryHint: stepIndex == 1 && toAdd.isEmpty ? L("There is nothing new to add") : nil,
                       // Added: the footer is only "Done", as the web's.
                       showsCancel: outcome == nil,
                       onPrimary: stepIndex == 1 ? { add() } : outcome != nil ? { dismiss() } : nil) {

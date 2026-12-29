@@ -87,12 +87,6 @@ struct PlacesRoomSheetView: View {
         return L("Add a room")
     }
 
-    private var subtitle: String {
-        hospital
-            ? L("A place for hospitalized patients. It never shows in the Schedule or when placing a visit.")
-            : L("A place visits happen in. Two visits never share it unless it holds more than one.")
-    }
-
     private var primaryTitle: String {
         if step == .kind { return L("Continue") }
         if editing { return L("Save room") }
@@ -102,7 +96,6 @@ struct PlacesRoomSheetView: View {
     var body: some View {
         ProviderModal(
             title: title,
-            subtitle: subtitle,
             systemImage: draft.kind?.systemImage ?? "door-open",
             accent: draft.kind?.accent ?? .aqua,
             isDirty: dirty,
@@ -113,6 +106,7 @@ struct PlacesRoomSheetView: View {
             // A new room past its kind goes back to it; a copy starts on its details.
             onBack: !editing && template == nil && step == .details ? { step = .kind } : nil,
             primaryIcon: step == .kind ? nil : (editing ? "save" : "plus"),
+            primaryHint: step == .kind && draft.kind == nil ? L("Choose the kind of place to continue") : nil,
             onPrimary: primary
         ) {
             FormFlow {

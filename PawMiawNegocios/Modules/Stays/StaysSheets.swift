@@ -39,7 +39,7 @@ struct StaysDatesSheet: View {
         ProviderModal(title: inHouse ? L("Extend or shorten the stay") : L("Change the dates"),
                       subtitle: "\(stay.petNames) · \(stay.clientName ?? "")", systemImage: "calendar-range", accent: .aqua,
                       isDirty: changed, form: form, primaryTitle: L("Save the dates"), isWorking: working,
-                      primaryIcon: "calendar-range", primaryDisabled: !changed, footerSummary: AnyView(nightsSummary), onPrimary: save) {
+                      primaryIcon: "calendar-range", primaryHint: changed ? nil : L("Change a date or an hour to continue"), footerSummary: AnyView(nightsSummary), onPrimary: save) {
             FormFlow {
                 FormBlock(question: .when, title: L("When")) {
                     if inHouse {

@@ -308,14 +308,14 @@ struct ClientsBulkInviteSheet: View {
         } else {
             ProviderModal(
                 title: L("Invite to PawMiaw"),
-                subtitle: L("Each family gets its own invitation by email. Once they link, they see what you write and can book online with you."),
                 systemImage: "mail-plus",
                 accent: .aqua,
                 isDirty: !chosen.isEmpty,
                 form: form,
                 primaryTitle: chosen.isEmpty ? L("Invite") : chosen.count == 1 ? L("Invite 1 client") : LF("Invite %d clients", chosen.count),
                 isWorking: sending,
-                primaryIcon: "send"
+                primaryIcon: "send",
+                primaryHint: chosen.isEmpty ? L("Tick who you want to invite") : nil
             ) {
                 submit()
             } content: {
@@ -337,8 +337,8 @@ struct ClientsBulkInviteSheet: View {
         let withEmail = pager.items.filter { $0.ownerEmail?.nonEmpty != nil }
         let allShown = !withEmail.isEmpty && withEmail.allSatisfy { chosen[$0.id] != nil }
         let error = form.error("list")
-        SearchField(prompt: L("Name, email or phone"), text: $query, shape: .field)
-        FlowLayout(spacing: 8) {
+        SearchField(prompt: L("Name, email or phone"), text: $query, height: 52, shape: .drawer)
+        HStack(spacing: 12) {
             Group {
                 if let total = pager.total {
                     Text(total == 1 ? L("1 client not invited yet") : LF("%d clients not invited yet", total)).bold().foregroundColor(Theme.inkStrong)
@@ -347,9 +347,10 @@ struct ClientsBulkInviteSheet: View {
                     Text("—").bold().foregroundColor(Theme.inkStrong)
                 }
             }
-            .font(Theme.text(14))
+            .font(Theme.text(13))
+            Spacer(minLength: 0)
             if !withEmail.isEmpty {
-                PMButton(allShown ? (withEmail.count == 1 ? L("Untick the one shown") : LF("Untick the %d shown", withEmail.count)) : (withEmail.count == 1 ? L("Tick the one shown") : LF("Tick the %d shown", withEmail.count)), variant: .outline, size: .compact) {
+                PMButton(allShown ? (withEmail.count == 1 ? L("Untick the one shown") : LF("Untick the %d shown", withEmail.count)) : (withEmail.count == 1 ? L("Tick the one shown") : LF("Tick the %d shown", withEmail.count)), variant: .link, size: .modal) {
                     form.clear("list")
                     if allShown { withEmail.forEach { chosen[$0.id] = nil } } else { withEmail.forEach { chosen[$0.id] = $0 } }
                 }
@@ -361,7 +362,7 @@ struct ClientsBulkInviteSheet: View {
         Text(LF("Up to %d at a time. Clients with no email are invited one by one: copy their link and send it by WhatsApp.", Self.limit)).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
     }
 
-    /// The clients never invited, in one bordered box, 20 at a time.
+    /// The clients never invited, 20 at a time.
     private func list(invalid: Bool) -> some View {
         Group {
             if !pager.loadedOnce && pager.isLoading {
@@ -384,8 +385,6 @@ struct ClientsBulkInviteSheet: View {
                 }
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(invalid ? Theme.destructive : Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 
     private func row(_ client: ClientsClient, invalid: Bool) -> some View {
@@ -417,9 +416,7 @@ struct ClientsBulkInviteSheet: View {
                 }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(on ? AnyShapeStyle(Theme.wash(Theme.blue, 6)) : AnyShapeStyle(Theme.surface))
+        .padding(.vertical, 12)
     }
 
     private func submit() {

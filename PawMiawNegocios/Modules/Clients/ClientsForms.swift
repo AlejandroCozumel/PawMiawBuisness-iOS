@@ -405,14 +405,13 @@ struct ClientsCreateSheet: View {
     var body: some View {
         ProviderModal(
             title: step == 0 ? L("Add client") : L("Add first pet"),
-            subtitle: step == 0 ? L("Start with the client contact. Their first pet comes next.") : L("Add the first pet for this client."),
             systemImage: step == 0 ? "users-round" : "paw-print",
             accent: step == 0 ? .butter : .pink,
             isDirty: dirty,
             form: form,
             primaryTitle: step == 0 ? L("Continue") : (saving ? L("Saving client") : L("Add client")),
             isWorking: saving,
-            steps: ModalSteps(steps: [(L("Client"), "users-round"), (L("Pet"), "paw-print")], current: step),
+            steps: ModalSteps([L("Client"), L("Pet")], current: step),
             onBack: step == 1 ? { step = 0 } : nil,
             primaryIcon: step == 0 ? nil : "users-round",
             // The family is asked "¿Eres tú?" first: nothing is saved until they answer.
@@ -540,7 +539,7 @@ struct ClientsEditClientSheet: View {
     }
 
     var body: some View {
-        ProviderModal(title: L("Edit client"), subtitle: L("Update the main contact details that the provider workspace uses for this client."), systemImage: "users-round", accent: .butter, isDirty: dirty, form: form, primaryTitle: saving ? L("Saving client") : L("Save changes"), isWorking: saving, primaryIcon: "pencil", onPrimary: selfLinkAsk ? nil : { save(selfLink: nil) }) {
+        ProviderModal(title: L("Edit client"), systemImage: "users-round", accent: .butter, isDirty: dirty, form: form, primaryTitle: saving ? L("Saving client") : L("Save changes"), isWorking: saving, primaryIcon: "pencil", onPrimary: selfLinkAsk ? nil : { save(selfLink: nil) }) {
             FormFlow {
                 ClientsContactFields(photo: $photo, currentPhotoURL: client.photoUrl, firstName: $firstName, lastName: $lastName, email: $email, phone: $phone, language: $language, notes: $notes, form: form, clientId: client.id, onOpenClient: onOpenClient.map { open in { id in dismiss(); open(id) } })
             }

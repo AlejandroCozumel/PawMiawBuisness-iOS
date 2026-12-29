@@ -63,10 +63,10 @@ struct SchedAdmitSheet: View {
     @State private var step = 0
 
     var body: some View {
-        ProviderModal(title: LF("Hospitalize %@", preset.petName), subtitle: L("It waits for the signed estimate and the deposit, then is admitted."),
+        ProviderModal(title: LF("Hospitalize %@", preset.petName),
                       systemImage: "bed-double", accent: .pink, isDirty: prepared && (!reason.isEmpty || estimate != nil || deposit != nil), form: form,
                       primaryTitle: step == 0 ? L("Continue") : primaryTitle, isWorking: saving,
-                      steps: ModalSteps(steps: [(L("Why and where"), "stethoscope"), (L("Estimate and deposit"), "wallet")], current: step),
+                      steps: ModalSteps([L("Why and where"), L("Estimate and deposit")], current: step),
                       onBack: step > 0 ? { step = 0 } : nil,
                       secondaryActions: step == 1 && admitNow && workspace.isOwnerOrAdmin && gated
                         ? [ModalAction(L("Admit without the gate"), tint: Theme.destructive) { if validate() { overriding = true } }] : [],

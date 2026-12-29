@@ -1939,3 +1939,8 @@
 "This account could not be loaded." = "No se pudo cargar esta cuenta.";
 
 "%d%% of balance" = "%d%% del saldo";
+"Choose what you are adding" = "Elige qué vas a agregar";
+"Choose another category to continue" = "Elige otra categoría para continuar";
+"Finish what is marked above to charge" = "Completa lo marcado arriba para cobrar";
+"Add something to charge" = "Agrega algo para cobrar";
+"There is nothing new to add" = "No hay nada nuevo que agregar";

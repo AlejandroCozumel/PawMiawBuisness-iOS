@@ -638,7 +638,7 @@ struct StockLogRefillSheet: View {
                     }
                 }
             } else {
-                SearchField(prompt: L("Folio, medicine, pet or client"), text: $query, shape: .field)
+                SearchField(prompt: L("Folio, medicine, pet or client"), text: $query, height: 52, shape: .drawer)
                 if let found {
                     let signed = found.filter(\.isSigned)
                     if signed.isEmpty {

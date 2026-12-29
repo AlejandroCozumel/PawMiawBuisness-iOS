@@ -165,17 +165,17 @@ uses a neutral header (red for `coral`) with a handle and round icon or photo, a
   `ProviderModalSteps`, on its own row under the title. Never in the body.
 - `onBack:` — past the first step the footer's Cancel becomes "‹ Atrás". `secondaryActions: [ModalAction(title, icon:, variant:, tint:) { }]`
   — more footer buttons between the primary and Cancel ("Archivar", "Guardar borrador", "Copiar solo el enlace"). Never in the body.
-- Accents (`ModalAccent`) colour the header's icon: `butter` (default), `aqua`, `pink`, `mango`, `lime`, `lavender`, `mint`, `coral`, `sky` (`--brand-sky`
+- Accents (`ModalAccent`) colour a question's icon (a form's header has none): `butter` (default), `aqua`, `pink`, `mango`, `lime`, `lavender`, `mint`, `coral`, `sky` (`--brand-sky`
   #eaf4ff), `grey` (`--ink-soft`: a death, an ending), `peach` (`--hue-peach`), `.hue(Hue)` (a room's kind, a role).
 Inside: `ModalSection(title:subtitle:systemImage:tint:)` (a hairline between parts). Small yes/no: `ConfirmSheet`. Every sheet a
 business screen opens goes through these.
 
 ## Owner decisions, 2026-11-04 (also on the web)
-- **Sheet footer:** two buttons share one row, half each (Cancel or Back left, the action right); three or more stack, the action on top. The bar runs to the sheet's bottom edge with 24 pt under it (`ProviderModal.footer`). Never build a footer by hand.
+- **Sheet header and footer** (29 Dec 2026, replaces the two half buttons): Cancel is small, at the top right; the arrow before the title goes back a step; the bottom has one big button, over a line that says what was chosen, and any other action quiet under it. While nothing can go on, `primaryHint` says what is missing in its place. Never build a header or a footer by hand.
 - **Forward button** on a stepped sheet is just `L("Continue")`; the last step keeps its own words.
-- **Client and pet:** always `ClientPetPicker`. It folds to the chosen client (with "Cambiar") so the pets are in view; a tap on the client opens the list again.
+- **Client and pet:** always `ClientPetPicker`. The pets are the buttons: one tap chooses the pet and its person, and the list stays. Only `inline: true` folds to the chosen client (with "Cambiar").
 - **Search rule** for every searched list: server search, 250 ms after typing (`.debounced`), from 2 characters (`ClientSearch.query`), 20 at a time with infinite scroll, the server's count.
-- **Sheets opened as pages** (booking, a new record from another screen): `.environment(\.modalAsPage, true)` — the tinted header runs under the status bar and has no grab handle; `ProviderModal` hides the system bar itself.
+- **Sheets opened as pages** (booking, a new record from another screen): `.environment(\.modalAsPage, true)` — the header runs under the status bar and has no grab handle; `ProviderModal` hides the system bar itself.
 
 ## Added 2026-11-04 (gap fill)
 - `OptionCards(options: [OptionCard(value, title:, description:, icon:, accent:, unavailableReason:)], selection:, invalid:)` — the web's
@@ -219,10 +219,9 @@ business screen opens goes through these.
   (`DayPicker.swift`); `matchParts` + `MatchText` (searched words marked, accents ignored).
 
 ## Added 2026-12-02 (form kit gaps)
-- `ClientPetPicker(…, rowState:, canAdd:, emptyText:, unlinked:, staysOpen:)` — the web's `ClientList` options. `rowState`
+- `ClientPetPicker(…, rowState:, canAdd:, emptyText:, unlinked:, inline:)` — the web's `ClientList` options. `rowState`
   returns a `ClientRowState(hidden:disabled:note:)` per client (`.hidden` leaves it out of the list and the count; disabled rows
-  are faded and can't be chosen; the note is a semibold line under the contact). `canAdd: false` hides "Add “…”". `staysOpen`
-  keeps the list open after choosing (a sheet that goes on with Continue): the chosen row is ticked, a second tap un-chooses.
+  are faded and can't be chosen; the note is a semibold line under the contact). `canAdd: false` hides "Add “…”".
   `pets: .none` with `petIds: .constant([])` picks a client only. Move pet, Combine client and the invite picker use it.
 - Lucide marks added (`scripts/lucide-icons.py` EXTRA, copied from the web's lucide-react): `hash` (counts, references, codes,
   postal codes, lots), `align-left` (descriptions, summaries), `barcode` (`BarcodeField`'s default mark; `icon: "hash"` for a

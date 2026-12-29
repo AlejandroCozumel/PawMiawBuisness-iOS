@@ -153,10 +153,10 @@ struct CashInvoiceEditorSheet: View {
     var body: some View {
         ProviderModal(
             title: !isEdit ? (template != nil ? L("Bill again") : L("New bill")) : bill?.status == "draft" ? L("Finish the bill") : L("Edit the bill"),
-            subtitle: !isEdit ? L("A bill made by hand, for what isn’t a visit, a stay or a counter sale.") : LF("%@ · what it charges, its discount and where it goes.", bill?.invoiceNumber ?? ""),
+            subtitle: !isEdit ? nil : LF("%@ · what it charges, its discount and where it goes.", bill?.invoiceNumber ?? ""),
             systemImage: "file-text", accent: .aqua, isDirty: changed, form: form,
             primaryTitle: primaryTitle, isWorking: working,
-            steps: steps.count > 1 ? ModalSteps(steps: steps.map(stepName), current: stepIndex) : nil,
+            steps: steps.count > 1 ? ModalSteps(steps.map { stepName($0).title }, current: stepIndex) : nil,
             onBack: stepIndex > 0 ? { step = steps[stepIndex - 1] } : nil,
             onPrimary: { next() }
         ) {

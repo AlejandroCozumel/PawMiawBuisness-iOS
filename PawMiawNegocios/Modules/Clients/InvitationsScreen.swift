@@ -1003,8 +1003,8 @@ struct ClientsInvitePicker: View {
             primaryTitle: L("Continue"),
             isWorking: opening,
             // The web's footer line: what Continue leads to.
-            footerSummary: AnyView(
-                Text(selected == nil ? L("Pick a client to continue.") : L("Next: the email, the pets and how long the link lasts."))
+            footerSummary: selected == nil ? nil : AnyView(
+                Text(L("Next: the email, the pets and how long the link lasts."))
                     .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
             ),
             onPrimary: {
@@ -1014,12 +1014,12 @@ struct ClientsInvitePicker: View {
         ) {
             // The one client search (web `ClientList` in InviteClientPicker): families not on PawMiaw,
             // an invitation still out noted on its row, nobody new.
-            ClientPetPicker(client: $selected, petIds: .constant([]), pets: .none, label: L("Search clients"), key: "client", form: form,
+            ClientPetPicker(client: $selected, petIds: .constant([]), pets: .none, key: "client", form: form,
                             rowState: { client in
                                 guard let open = pending[client.id], open.status == "pending" else { return nil }
                                 return ClientRowState(note: LF("Invited · expires %@", DateText.ago(open.expiresAt)))
                             },
-                            canAdd: false, emptyText: L("Every client is already on PawMiaw"), unlinked: true, staysOpen: true)
+                            canAdd: false, emptyText: L("Every client is already on PawMiaw"), unlinked: true)
         }
     }
 

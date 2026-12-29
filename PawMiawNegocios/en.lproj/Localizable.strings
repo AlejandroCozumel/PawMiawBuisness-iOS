@@ -30,3 +30,6 @@
 "%d visits moved.@one" = "%d visit moved.";
 "%d visits moved; %d stay put because the other person is off then (a day off or their own hours).@one" = "%d visit moved; %d stay put because the other person is off then (a day off or their own hours).";
 "%d visits moved; %d stay put (under way, or the other person is busy then).@one" = "%d visit moved; %d stay put (under way, or the other person is busy then).";
+
+/* Client and pet picker (29 Dec 2026) */
+"Recent@clients" = "Recent";

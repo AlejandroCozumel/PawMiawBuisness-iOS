@@ -1194,3 +1194,6 @@
 "Check the room before arrival. Move this booking if there is no space." = "Revisa el alojamiento antes de la llegada. Cambia la reserva si no hay espacio.";
 "This frees the room and cannot be undone." = "Se libera el alojamiento y no se puede deshacer.";
 "This frees the room and cannot be undone. The %@ deposit is not returned: it stays with the business." = "Se libera el alojamiento y no se puede deshacer. El anticipo de %@ no se devuelve: se queda en el negocio.";
+"Choose another room to continue" = "Elige otra habitación para continuar";
+"Change a date or an hour to continue" = "Cambia una fecha u hora para continuar";
+"The deposit is still missing" = "Todavía falta el anticipo";

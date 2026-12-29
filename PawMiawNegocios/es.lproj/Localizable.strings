@@ -590,7 +590,6 @@
 "Opens the list to choose another client" = "Abre la lista para elegir otro cliente";
 "Enter %@ to continue" = "Escribe %@ para continuar";
 "What you wrote here won't be saved." = "Lo que escribiste aquí no se guardará.";
-"Services · %@" = "Servicios · %@";
 
 /* "Se desconectó" (docs/family-money.md §1): an unlink cleared the family (either side). */
 "Disconnected from PawMiaw on %@" = "Se desconectó de PawMiaw el %@";
@@ -903,6 +902,7 @@
 "Choose from library" = "Elegir de tus fotos";
 "Take a photo" = "Tomar una foto";
 "Choose a day" = "Elige un día";
+"Choose a time" = "Elige una hora";
 "Choose the date" = "Elige la fecha";
 "Clear the date" = "Quitar la fecha";
 "Clear date" = "Borrar fecha";
@@ -1019,3 +1019,21 @@
 "%d visits moved.@one" = "%d visita movida.";
 "%d visits moved; %d stay put because the other person is off then (a day off or their own hours).@one" = "%1$d visita movida; %2$d se quedan porque la otra persona no trabaja a esa hora (día libre o su propio horario).";
 "%d visits moved; %d stay put (under way, or the other person is busy then).@one" = "%1$d visita movida; %2$d se quedan (ya en curso, o la otra persona está ocupada a esa hora).";
+
+/* Client and pet picker (29 Dec 2026) */
+"Pet, client or phone" = "Mascota, cliente o teléfono";
+"Recent@clients" = "Recientes";
+"New client" = "Cliente nuevo";
+"%d client" = "%d cliente";
+"%d clients" = "%d clientes";
+"Nobody matches “%@”." = "Nadie coincide con “%@”.";
+"Add “%@” as a new client" = "Agregar “%@” como cliente nuevo";
+"Add a pet" = "Agregar mascota";
+"Owes %@" = "Debe %@";
+"Next visit %@" = "Próxima visita %@";
+"Last visit %@" = "Última visita %@";
+"Tap a client to continue" = "Toca un cliente para continuar";
+"Tap a pet to continue" = "Toca una mascota para continuar";
+"Tap one or more pets to continue" = "Toca una o más mascotas para continuar";
+"Tap a client, or one of their pets" = "Toca un cliente, o una de sus mascotas";
+"Show more" = "Ver más";

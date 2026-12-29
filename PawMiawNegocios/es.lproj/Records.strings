@@ -584,3 +584,5 @@
 "Sign these %d records?" = "¿Firmar estos %d expedientes?";
 "Your name goes on it as the person who signed. After that, it can only be corrected with a new signed version." = "Tu nombre queda como quien lo firmó. Después solo se puede corregir con una nueva versión firmada.";
 "Your name goes on them as the person who signed. After that, they can only be corrected with new signed versions." = "Tu nombre queda como quien los firmó. Después solo se pueden corregir con nuevas versiones firmadas.";
+
+"Client and pet" = "Cliente y mascota";

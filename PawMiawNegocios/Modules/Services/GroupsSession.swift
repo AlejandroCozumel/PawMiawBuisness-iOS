@@ -474,7 +474,7 @@ private struct SvcAddPets: View {
             VStack(alignment: .leading, spacing: 12) {
                 ClientPetPicker(client: Binding(get: { client }, set: { client = $0; full = nil }),
                                 petIds: Binding(get: { picked }, set: { picked = $0; full = nil }),
-                                pets: .several, label: L("Find a client"), petNote: note)
+                                pets: .several, petNote: note, inline: true)
                 if let client, !(client.activePets.isEmpty) {
                     if let later = session.laterInSeries, later > 0 {
                         FormField(label: L("Which ones?")) { SvcSeriesScopeField(session: session, later: later, scope: $scope) }
@@ -717,7 +717,7 @@ struct SvcSessionFormSheet: View {
 
     var body: some View {
         ProviderModal(title: session?.serviceLabel ?? L("New group session"),
-                      subtitle: session.map { DateText.dayTime($0.startsAt) } ?? L("A group walk or class at one time, with places that pets of different families take."),
+                      subtitle: session.map { DateText.dayTime($0.startsAt) },
                       systemImage: "users-round", accent: .aqua, isDirty: ready, form: form,
                       primaryTitle: session == nil ? L("Plan the session") : L("Save changes"),
                       isWorking: working, cancelTitle: L("Back"), primaryIcon: "calendar-plus", onPrimary: submit) {

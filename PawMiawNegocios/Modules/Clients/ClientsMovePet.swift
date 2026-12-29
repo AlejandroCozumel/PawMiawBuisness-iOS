@@ -117,9 +117,9 @@ struct ClientsMovePetSheet: View {
 
     /// The one client search (web `ClientList`): never the client it is already with, nobody new.
     private var clientPicker: some View {
-        ClientPetPicker(client: $chosen, petIds: .constant([]), pets: .none, label: L("Find the client"), key: "client", form: form,
+        ClientPetPicker(client: $chosen, petIds: .constant([]), pets: .none, key: "client", form: form,
                         rowState: { $0.id == target.clientId ? .hidden : nil }, canAdd: false,
-                        emptyText: L("No client matches. Create the client first, then move the pet."))
+                        emptyText: L("No client matches. Create the client first, then move the pet."), inline: true)
             .onChange(of: chosen?.id) { _, _ in problem = nil }
             .disabled(saving)
     }

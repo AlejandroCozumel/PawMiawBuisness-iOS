@@ -232,7 +232,6 @@ private struct TeamClosureSheet: View {
     var body: some View {
         ProviderModal(
             title: closure == nil ? L("Add a closed date") : L("Change this date"),
-            subtitle: L("A holiday, a day you close, or a day with special hours."),
             systemImage: "calendar-off",
             accent: .pink,
             isDirty: closure == nil,

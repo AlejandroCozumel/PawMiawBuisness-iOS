@@ -131,8 +131,7 @@ struct SchedBookingSheet: View {
 
     var body: some View {
         ProviderModal(
-            title: walkIn ? L("Walk-in") : (editing != nil ? L("Edit appointment") : L("Add appointment")),
-            subtitle: walkIn ? L("Here now without an appointment, or an emergency. They go straight to the waiting room.") : L("Choose the client, the pet, the service and the time."),
+            title: walkIn ? L("Walk-in") : (editing != nil ? L("Edit appointment") : L("New appointment")),
             systemImage: walkIn ? "zap" : "calendar-days",
             accent: walkIn ? .pink : .butter,
             isDirty: editing != nil
@@ -142,8 +141,9 @@ struct SchedBookingSheet: View {
             form: form,
             primaryTitle: primaryTitle,
             isWorking: working,
-            steps: ModalSteps(steps: [(L("Client"), "user-round"), (L("Service"), "clipboard-list"), walkIn ? (L("Walk-in"), "zap") : (L("Appointment"), "calendar-days")], current: step),
+            steps: ModalSteps([L("Client and pet"), L("Service"), walkIn ? L("Walk-in") : L("Time")], current: step),
             onBack: step > 0 ? { step -= 1 } : nil,
+            primaryHint: step == 1 && serviceId.isEmpty && !serviceOptional ? L("Choose a service to continue") : nil,
             onPrimary: { primary() }
         ) {
             if step > 0 {
@@ -190,21 +190,16 @@ struct SchedBookingSheet: View {
     // MARK: Step 1: client and pet
 
     @ViewBuilder private var selectionStep: some View {
-        FormFlow {
-            FormBlock(question: .who, title: L("Client + pet")) {
-                // The one client-and-pet picker (search from 2 letters, 20 at a time, the chosen one on top).
-                ClientPetPicker(
-                    client: Binding(get: { client.map { SchedClientBridge.picked($0) } }, set: { client = $0.map { SchedClientBridge.sched($0) } }),
-                    petIds: $petIds,
-                    pets: canBookTogether ? .several : .one,
-                    petRequired: true,
-                    key: "client",
-                    petKey: "pet",
-                    form: form,
-                    petHint: canBookTogether ? L("Tap more than one to book them together: the same time and person, one bill, a report each.") : nil
-                )
-            }
-        }
+        ClientPetPicker(
+            client: Binding(get: { client.map { SchedClientBridge.picked($0) } }, set: { client = $0.map { SchedClientBridge.sched($0) } }),
+            petIds: $petIds,
+            pets: canBookTogether ? .several : .one,
+            petRequired: true,
+            key: "client",
+            petKey: "pet",
+            form: form,
+            petHint: canBookTogether ? L("same visit, one bill") : nil
+        )
     }
 
     // MARK: Step 2: service
@@ -214,8 +209,8 @@ struct SchedBookingSheet: View {
 
     @ViewBuilder private var serviceStep: some View {
         FormFlow {
-            FormBlock(question: .what, title: L("Service"),
-                      hint: catalog == nil ? nil : (choosingCategory ? L("Service category") : [LF("Services · %@", categoryMeta?.label ?? ""), categoryMeta?.description?.nonEmpty].compactMap { $0 }.joined(separator: "\n")),
+            FormBlock(question: .what, title: choosingCategory ? L("What do they need?") : categoryMeta?.label ?? L("Service"),
+                      hint: choosingCategory ? nil : categoryMeta?.description?.nonEmpty,
                       systemImage: "paw-print", required: catalog != nil) {
                 if catalog != nil && !choosingCategory && categories.count > 1 {
                     PMButton(L("Change"), trailingIcon: "chevron-down", variant: .link, size: .small) { pickCategory("") }

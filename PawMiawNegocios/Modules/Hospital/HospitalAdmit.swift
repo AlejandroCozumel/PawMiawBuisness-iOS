@@ -71,14 +71,13 @@ struct HospAdmitSheet: View {
     var body: some View {
         ProviderModal(
             title: patientName.isEmpty ? L("Admit a patient") : LF("Hospitalize %@", patientName),
-            subtitle: L("It waits for the signed estimate and the deposit, then is admitted."),
             systemImage: "bed-double",
             accent: .pink,
             isDirty: client != nil || step != .patient,
             form: form,
             primaryTitle: primaryTitle,
             isWorking: saving,
-            steps: ModalSteps(steps: [(L("Patient"), "user-round"), (L("Why and where"), "stethoscope"), (L("Estimate and deposit"), "wallet")], current: step.rawValue),
+            steps: ModalSteps([L("Patient"), L("Why and where"), L("Estimate and deposit")], current: step.rawValue),
             onBack: step != .patient ? { step = HospAdmitStep(rawValue: step.rawValue - 1) ?? .patient } : nil,
             secondaryActions: step == .money && admitNow && canOverride && gated
                 ? [ModalAction(L("Admit without the gate"), tint: Theme.destructive) { if validate() { overriding = true } }] : [],
@@ -151,7 +150,7 @@ struct HospAdmitSheet: View {
     // MARK: Steps
 
     @ViewBuilder private var patientStep: some View {
-        ClientPetPicker(client: $client, petIds: $petIds, pets: .one, petRequired: true, label: L("Patient"), key: "patient", petKey: "patient", form: form)
+        ClientPetPicker(client: $client, petIds: $petIds, pets: .one, petRequired: true, key: "patient", petKey: "patient", form: form)
     }
 
     @ViewBuilder private var whyStep: some View {

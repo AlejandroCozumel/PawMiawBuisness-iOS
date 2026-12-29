@@ -217,14 +217,14 @@ struct RecordsRecordSheet: View {
             title: isEditing ? L("Edit record") : L("Add record"),
             subtitle: isEditing
                 ? (isCorrection ? L("Change what is needed. You sign the correction, and every signed version stays.") : L("Change what is needed. It stays a draft until it is signed."))
-                : L("Choose the pet, the kind of record, and write it down."),
+                : nil,
             systemImage: "file-text",
             accent: .aqua,
             isDirty: isDirty,
             form: form,
             primaryTitle: primaryTitle,
             isWorking: saving,
-            steps: stepOrder.count > 1 ? ModalSteps(stepOrder.map(stepLabel), icons: stepOrder.map(stepIcon), current: stepOrder.firstIndex(of: step) ?? 0) : nil,
+            steps: stepOrder.count > 1 ? ModalSteps(stepOrder.map(stepLabel), current: stepOrder.firstIndex(of: step) ?? 0) : nil,
             onBack: previousStep.map { previous in { step = previous } },
             primaryIcon: step == .details ? (isCorrection ? "badge-check" : "file-text") : nil,
             primaryNote: step == .details && isCorrection
@@ -232,12 +232,14 @@ struct RecordsRecordSheet: View {
                 : nil,
             onPrimary: primary
         ) {
-            ContextPills(
-                client: client?.ownerName ?? record?.clientName,
-                linked: client.map { $0.householdId?.nonEmpty != nil } ?? record.map { $0.onPawMiaw },
-                pets: [chosenPet?.petName ?? record?.petName].compactMap { $0?.nonEmpty }
-            ) {
-                if step == .details { recordsTypeChip(kind) }
+            if step != .selection {
+                ContextPills(
+                    client: client?.ownerName ?? record?.clientName,
+                    linked: client.map { $0.householdId?.nonEmpty != nil } ?? record.map { $0.onPawMiaw },
+                    pets: [chosenPet?.petName ?? record?.petName].compactMap { $0?.nonEmpty }
+                ) {
+                    if step == .details { recordsTypeChip(kind) }
+                }
             }
             switch step {
             case .selection: selectionStep
@@ -264,17 +266,10 @@ struct RecordsRecordSheet: View {
 
     // MARK: Steps
 
-    private func stepIcon(_ step: Step) -> String {
-        switch step {
-        case .selection: "user-round"
-        case .type: "clipboard-list"
-        case .details: "file-text"
-        }
-    }
 
     private func stepLabel(_ step: Step) -> String {
         switch step {
-        case .selection: L("Client + pet")
+        case .selection: L("Client and pet")
         case .type: L("Record type")
         case .details: L("Record@one")
         }

@@ -872,7 +872,7 @@ struct ClientsEmergencySheet: View {
 
     var body: some View {
         ProviderModal(
-            title: L("Emergency contact"), subtitle: L("Who to call if something happens and the client can’t be reached."), systemImage: "phone-call", accent: .aqua,
+            title: L("Emergency contact"), systemImage: "phone-call", accent: .aqua,
             isDirty: name != (contact?.name ?? "") || phone != (contact?.phone ?? "") || relationship != (contact?.relationship ?? ""),
             form: form, primaryTitle: L("Save"), isWorking: saving,
             // Web: "Quitar" in the footer once there is one to remove.

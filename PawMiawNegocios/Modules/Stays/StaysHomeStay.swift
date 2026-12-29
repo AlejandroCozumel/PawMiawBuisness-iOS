@@ -484,7 +484,7 @@ private struct StaysHomeConfirmSheet: View {
         ProviderModal(title: L("Confirm the home stay"), subtitle: "\(stay.petNames) · \(StaysDay.short(stay.checkInDay)) – \(StaysDay.short(stay.checkOutDay))",
                       systemImage: "calendar-check", accent: .aqua,
                       primaryTitle: waive ? L("Confirm without the deposit") : L("Confirm"), isWorking: working,
-                      primaryIcon: "calendar-check", primaryDisabled: owedShown && !waive, onPrimary: confirm) {
+                      primaryIcon: "calendar-check", primaryHint: owedShown && !waive ? L("The deposit is still missing") : nil, onPrimary: confirm) {
             FormFlow {
                 FormNotice(message: home.quoteAcceptedAt != nil ? L("The family accepted the quote. Confirming books the visits and tells them.")
                            : home.quoteSentAt != nil ? L("The family hasn’t answered the quote yet. You can confirm it for them.")
@@ -1017,11 +1017,11 @@ struct StaysHomeBookingSheet: View {
     @State private var started = false
 
     var body: some View {
-        ProviderModal(title: L("New home stay"), subtitle: L("Pet sitting at the client’s home: overnight or drop-in visits."), systemImage: "house", accent: .aqua,
+        ProviderModal(title: L("New home stay"), systemImage: "house", accent: .aqua,
                       isDirty: client != nil || step != .who, form: form,
                       primaryTitle: step == .confirm ? (sendQuote ? L("Send quote") : L("Book home stay")) : L("Continue"),
                       isWorking: working,
-                      steps: ModalSteps(steps: [(L("Who"), "user-round"), (L("The plan"), "calendar-days"), (L("Confirm"), "check")], current: step.rawValue),
+                      steps: ModalSteps([L("Who"), L("The plan"), L("Confirm")], current: step.rawValue),
                       onBack: step != .who ? { step = StaysHomeBookingStep(rawValue: step.rawValue - 1) ?? .who } : nil,
                       primaryIcon: step == .confirm ? (sendQuote ? "send" : "check") : nil,
                       onPrimary: next) {

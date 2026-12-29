@@ -314,24 +314,17 @@ struct PhoneCountryPicker: View {
         let first = needle.isEmpty ? shown.filter { Self.known.contains($0.code) } : []
         let rest = needle.isEmpty ? shown.filter { !Self.known.contains($0.code) } : shown
         ProviderModal(title: L("Phone country"), systemImage: "phone", accent: .aqua) {
-            VStack(alignment: .leading, spacing: 14) {
-                SearchField(prompt: L("Search country or code"), text: $query, height: 44, shape: .field)
-                if shown.isEmpty {
-                    EmptyState(systemImage: "phone", title: L("No country found."), accent: Theme.aqua)
-                } else {
-                    if !first.isEmpty {
-                        ListCard(style: .box) { rows(first) }
-                    }
-                    if !rest.isEmpty {
-                        ListCard(style: .box) { rows(rest) }
-                    }
-                }
+            SearchField(prompt: L("Search country or code"), text: $query, height: 52, shape: .drawer)
+            if shown.isEmpty {
+                EmptyState(systemImage: "phone", title: L("No country found."), accent: Theme.aqua)
+            } else {
+                rows(first + rest)
             }
         }
     }
 
     private func rows(_ countries: [(code: String, name: String)]) -> some View {
-        VStack(spacing: 0) {
+        LazyVStack(spacing: 0) {
             ForEach(Array(countries.enumerated()), id: \.element.code) { index, country in
                 if index > 0 { RowDivider() }
                 let picked = country.code == selection
@@ -349,9 +342,7 @@ struct PhoneCountryPicker: View {
                             .foregroundStyle(Theme.inkSoft)
                         if picked { Glyph("check", size: 16).foregroundStyle(Theme.blue) }
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
-                    .background(picked ? AnyShapeStyle(Theme.wash(Theme.blue, 8)) : AnyShapeStyle(Color.clear))
+                    .frame(minHeight: 48)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

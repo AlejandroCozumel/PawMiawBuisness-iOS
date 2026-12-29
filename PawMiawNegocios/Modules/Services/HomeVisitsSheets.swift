@@ -542,7 +542,7 @@ private struct SvcLocationDisclosureSheet: View {
     var body: some View {
         ProviderModal(title: kind == "walkRoutes" ? L("Turn on walk routes?") : L("Turn on location?"), subtitle: L("Your team is told in PawMiaw as soon as you turn it on."),
                       systemImage: "locate-fixed", accent: .lavender, primaryTitle: L("Turn on"), isWorking: working,
-                      primaryIcon: "locate-fixed", primaryDisabled: !told, onPrimary: confirm) {
+                      primaryIcon: "locate-fixed", primaryHint: told ? nil : L("Tell your team first"), onPrimary: confirm) {
             FormNotice(message: LF("When this is on, PawMiaw saves where the phone is at the moment someone presses Arrive and Finish on a home visit — not before, not after, and never in the background. During a walk with routes on, the path is recorded while the page stays open. Only owners and admins see locations; families only ever see the walk drawn as a line, without a map or an address. Locations are deleted after %d days. Tell your team before turning this on.", days), icon: "shield-check")
             // Web: a checkbox under the notice.
             FormChoice(title: L("I’ve told my team"), icon: "users-round", hue: .teal, selected: told, multiple: true) { told.toggle() }

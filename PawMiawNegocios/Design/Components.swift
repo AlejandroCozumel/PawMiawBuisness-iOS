@@ -1499,22 +1499,28 @@ struct RequireLocation<Content: View>: View {
 /// The search field used inside pages (lists use `.searchable` where they own the bar).
 struct SearchField: View {
     /// `capsule`: a page's or a card toolbar's search (web ProviderToolbarSearchField);
-    /// `field`: inside a sheet, the input's 16 corners (web client-pet-picker).
-    enum Shape { case capsule, field }
+    /// `drawer`: a drawer's search, filled grey until it is used (every search inside a drawer).
+    enum Shape { case capsule, drawer }
 
     let prompt: String
     @Binding var text: String
     var height: CGFloat = 48
     var shape: Shape = .capsule
+    var invalid: Bool = false
+    @Environment(\.drawerHeadings) private var headings
     @FocusState private var focused: Bool
 
-    private var outline: AnyShape {
-        shape == .capsule ? AnyShape(Capsule()) : AnyShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+    private var isDrawer: Bool { shape == .drawer || !headings.isEmpty }
+
+    private var edge: Color {
+        if invalid { return Theme.destructive }
+        if isDrawer { return focused || !text.isEmpty ? Theme.blue : Theme.surfaceMuted }
+        return focused ? Theme.mango : Theme.borderSoft
     }
 
     var body: some View {
         HStack(spacing: 12) {
-            Glyph("search", size: 16).foregroundStyle(Theme.inkSoft)
+            Glyph("search", size: isDrawer ? 20 : 16).foregroundStyle(Theme.inkSoft)
             TextField(prompt, text: $text)
                 .font(Theme.bodyFont)
                 .foregroundStyle(Theme.inkStrong)
@@ -1528,12 +1534,12 @@ struct SearchField: View {
             }
         }
         .padding(.horizontal, 16)
-        .frame(height: height)
-        .background(Theme.inputFill, in: outline)
-        .overlay(outline.stroke(focused ? Theme.mango : Theme.borderSoft, lineWidth: Theme.borderWidth))
+        .frame(height: isDrawer ? max(height, 52) : height)
+        .background(isDrawer && !focused && text.isEmpty ? Theme.surfaceMuted : Theme.inputFill, in: Capsule())
+        .overlay(Capsule().stroke(edge, lineWidth: Theme.borderWidth))
         .overlay {
-            if focused {
-                (shape == .capsule ? AnyShape(Capsule()) : AnyShape(RoundedRectangle(cornerRadius: Theme.boxRadius + 3, style: .continuous)))
+            if focused, !isDrawer {
+                Capsule()
                     .stroke(Theme.mango.opacity(0.5), lineWidth: Theme.borderWidth)
                     .padding(-3)
             }

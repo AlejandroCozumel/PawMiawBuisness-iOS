@@ -218,6 +218,13 @@ enum DateText {
         return day(date, zone: zone)
     }
 
+    /// The same inside a sentence: "tomorrow", "Dec 12" ("Next visit tomorrow").
+    static func dayInText(_ date: Date) -> String {
+        let calendar = calendar
+        if calendar.isDateInToday(date) || calendar.isDateInTomorrow(date) || calendar.isDateInYesterday(date) { return relativeDay(date).lowercased(with: .app) }
+        return format(date, calendar.isDate(date, equalTo: Date(), toGranularity: .year) ? "dMMM" : "dMMMyyyy", zone: calendar.timeZone)
+    }
+
     /// "hace 5 min" / "in 2 h".
     static func ago(_ date: Date?) -> String {
         guard let date else { return "—" }

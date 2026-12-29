@@ -94,10 +94,10 @@ struct CashBulkCategorySheet: View {
     private var changes: [CashCatalogItem] { items.filter { ($0.category?.id ?? "") != categoryId } }
 
     var body: some View {
-        ProviderModal(title: L("Change category"), subtitle: L("Every selected item moves to the category you choose."), systemImage: "tags", accent: .aqua, isDirty: touched,
+        ProviderModal(title: L("Change category"), systemImage: "tags", accent: .aqua, isDirty: touched,
                       primaryTitle: progress != nil ? cashBusyTitle(progress) : LP(changes.count, "Move %d item", "Move %d items"), isWorking: progress != nil,
                       cancelTitle: outcome != nil ? L("Close") : L("Cancel"), primaryIcon: "tags",
-                      primaryDisabled: itemType == nil || changes.isEmpty, onPrimary: { apply() }) {
+                      primaryHint: itemType == nil || changes.isEmpty ? L("Choose another category to continue") : nil, onPrimary: { apply() }) {
             CashCountPills(items: items)
             FormFlow {
                 if itemType == nil {
@@ -161,7 +161,7 @@ struct CashBulkPriceSheet: View {
     private var changes: [(item: CashCatalogItem, next: Int)] { priced.compactMap { entry in entry.next.flatMap { $0 != entry.item.defaultUnitAmount ? (entry.item, $0) : nil } } }
 
     var body: some View {
-        ProviderModal(title: L("Change prices"), subtitle: L("Raise or lower the price of every selected item by a percentage. You see each new price before it is saved."), systemImage: "percent", accent: .mango,
+        ProviderModal(title: L("Change prices"), systemImage: "percent", accent: .mango,
                       isDirty: direction != "raise" || whole || !percentText.isEmpty, form: form,
                       primaryTitle: progress != nil ? cashBusyTitle(progress) : signed == nil ? L("Change prices") : LP(changes.count, "Change %d price", "Change %d prices"),
                       isWorking: progress != nil, cancelTitle: outcome != nil ? L("Close") : L("Cancel"), primaryIcon: "percent",
@@ -380,7 +380,7 @@ struct CashCategoryManagerSheet: View {
 
     var body: some View {
         // Changes save as they are made: the footer is only "Done" (web `CatalogCategoryManager`).
-        ProviderModal(title: L("Categories"), subtitle: L("Group what you charge for and what you sell. Services and products have their own categories; changes are saved as you make them."),
+        ProviderModal(title: L("Categories"),
                       systemImage: "tags", accent: .aqua, form: form, primaryTitle: L("Done"), showsCancel: false, onPrimary: { dismiss() }) {
             Segmented(options: [
                 .init("service", L("Services"), icon: "briefcase-medical", count: list.filter { $0.itemType == "service" }.count, tone: CashCatalogLook.tone("service")),

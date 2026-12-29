@@ -159,7 +159,7 @@ struct CashPackField: View {
                 }
             } else if picking {
                 VStack(alignment: .leading, spacing: 6) {
-                    SearchField(prompt: L("Which product holds the stock?"), text: $query, shape: .field)
+                    SearchField(prompt: L("Which product holds the stock?"), text: $query, height: 52, shape: .drawer)
                     if results.isEmpty {
                         Text(searching ? L("Searching…") : L("Nothing found.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).padding(.horizontal, 12).padding(.vertical, 8)
                     }

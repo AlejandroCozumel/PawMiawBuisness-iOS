@@ -94,14 +94,13 @@ struct StockPrescriptionSheet: View {
     var body: some View {
         ProviderModal(
             title: step == .who ? L("New prescription") : draft != nil ? L("Finish the prescription") : L("Write a prescription"),
-            subtitle: step == .who ? L("Who is it for? Then the medicines.") : L("The medicines, what goes for all of them, then the review to sign."),
             systemImage: "pill",
             accent: .aqua,
             isDirty: changed || step != firstStep || (chosenPet != nil && pet == nil),
             form: form,
             primaryTitle: primaryTitle,
             isWorking: saving,
-            steps: step != .who ? ModalSteps(steps: [(L("Medicines"), "pill"), (L("Details"), "clipboard-list"), (canSign ? L("Review and sign") : L("Review"), "pen-line")],
+            steps: step != .who ? ModalSteps([L("Medicines"), L("Details"), canSign ? L("Review and sign") : L("Review")],
                                              current: max(0, step.rawValue - 1)) : nil,
             onBack: step != firstStep ? { back() } : nil,
             secondaryActions: step != .who && (step != .review || canSign)
@@ -117,7 +116,7 @@ struct StockPrescriptionSheet: View {
             case .details: detailsStep
             case .review: reviewStep
             }
-            Text(L("Format based on public sources; a professional must review it before use.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+            if step != .who { Text(L("Format based on public sources; a professional must review it before use.")).font(Theme.text(12)).foregroundStyle(Theme.inkSoft) }
         }
         .onAppear(perform: start)
         .task(id: chosenPet?.petId) { await loadContext() }
@@ -279,7 +278,6 @@ struct StockPrescriptionSheet: View {
             petRequired: true,
             form: form
         )
-        FormNotice(message: L("A prescription is written for a client’s pet. A walk-in customer isn’t on the list: add them as a client, with their pet, first."))
     }
 
     private func medicineLabel(_ index: Int) -> String {

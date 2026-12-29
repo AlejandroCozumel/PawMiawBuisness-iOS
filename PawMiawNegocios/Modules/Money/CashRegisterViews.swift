@@ -412,7 +412,7 @@ struct CashCloseShiftSheet: View {
             systemImage: "lock", accent: .aqua, isDirty: dirty, form: form,
             primaryTitle: reviewing ? LF("Close %@", session.registerName) : L("Continue"),
             isWorking: working,
-            steps: ModalSteps(steps: [(L("Count"), "calculator"), (L("Review"), "clipboard-check")], current: reviewing ? 1 : 0),
+            steps: ModalSteps([L("Count"), L("Review")], current: reviewing ? 1 : 0),
             onBack: reviewing ? { reviewing = false } : nil,
             primaryIcon: reviewing ? "lock" : nil
         ) {

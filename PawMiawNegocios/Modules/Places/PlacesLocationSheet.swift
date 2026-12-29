@@ -77,7 +77,7 @@ struct PlacesLocationSheet: View {
     var body: some View {
         ProviderModal(
             title: location.map { LF("Edit %@", $0.name) } ?? L("Add a location"),
-            subtitle: L("A place the business works from. It keeps its own hours, rooms, registers, visits and stays; clients and the catalog are shared."),
+            subtitle: editing ? nil : L("Its own hours, rooms and registers; clients and the catalog are shared."),
             systemImage: "map-pin",
             accent: .aqua,
             isDirty: dirty,
@@ -323,8 +323,8 @@ struct PlacesTimeZonePicker: View {
     }
 
     var body: some View {
-        ProviderModal(title: L("Time zone"), systemImage: "earth", accent: .aqua, cancelTitle: L("Close")) {
-            SearchField(prompt: L("Search a city or zone"), text: $query, shape: .field)
+        ProviderModal(title: L("Time zone"), systemImage: "earth", accent: .aqua) {
+            SearchField(prompt: L("Search a city or zone"), text: $query, height: 52, shape: .drawer)
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(results, id: \.self) { zone in
                     Button {

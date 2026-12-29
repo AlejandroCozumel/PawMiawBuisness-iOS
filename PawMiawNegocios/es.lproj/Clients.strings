@@ -488,6 +488,7 @@
 "%d clients not invited yet" = "%d clientes sin invitar";
 "%d ticked" = "%d marcados";
 "Untick the %d shown" = "Desmarcar los %d que se ven";
+"Tick who you want to invite" = "Marca a quién quieres invitar";
 "Tick the %d shown" = "Marcar los %d que se ven";
 "Nobody not invited matches “%@”" = "Nadie sin invitar coincide con “%@”";
 "Up to %d at a time. Clients with no email are invited one by one: copy their link and send it by WhatsApp." = "Hasta %d a la vez. Los clientes sin correo se invitan uno por uno: copia su enlace y mándalo por WhatsApp.";

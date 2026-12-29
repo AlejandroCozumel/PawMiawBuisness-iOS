@@ -800,7 +800,7 @@ struct CashNoteSheet: View {
     @State private var working = false
 
     var body: some View {
-        ProviderModal(title: L("Follow up"), subtitle: L("What you talked about, and when they said they would pay."), systemImage: "notebook-pen", accent: .pink, isDirty: !body_.isEmpty || promising, form: form, primaryTitle: promising ? L("Save promise") : L("Save note"), isWorking: working, primaryIcon: "notebook-pen") {
+        ProviderModal(title: L("Follow up"), systemImage: "notebook-pen", accent: .pink, isDirty: !body_.isEmpty || promising, form: form, primaryTitle: promising ? L("Save promise") : L("Save note"), isWorking: working, primaryIcon: "notebook-pen") {
             submit()
         } content: {
             FormFlow {

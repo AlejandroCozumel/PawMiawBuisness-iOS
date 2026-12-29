@@ -36,7 +36,6 @@ struct HospPlacementSheet: View {
     var body: some View {
         ProviderModal(
             title: LF("Change %@’s stay", detail.patient?.name ?? L("the patient")),
-            subtitle: L("Ward, attending vet, reason, triage, estimate and deposit."),
             systemImage: "pencil",
             accent: .pink,
             isDirty: filled && patch().count > 0,

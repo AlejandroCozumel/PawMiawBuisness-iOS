@@ -52,14 +52,14 @@ struct TeamInviteSheet: View {
     var body: some View {
         ProviderModal(
             title: sent == nil ? L("Invite someone") : L("Invitation sent"),
-            subtitle: sent.map { LF("We emailed %@.", $0.email) } ?? L("They join with their own PawMiaw account and the role you choose."),
+            subtitle: sent.map { LF("We emailed %@.", $0.email) },
             systemImage: sent == nil ? "mail-plus" : "circle-check",
             accent: .aqua,
             isDirty: sent == nil && (index > 0 || !trimmedName.isEmpty || !trimmedEmail.isEmpty),
             form: form,
             primaryTitle: primaryTitle,
             isWorking: pending,
-            steps: sent == nil ? ModalSteps(steps.map(label), icons: steps.map(stepIcon), current: index) : nil,
+            steps: sent == nil ? ModalSteps(steps.map(label), current: index) : nil,
             onBack: sent == nil && index > 0 ? { withAnimation { step = steps[index - 1] } } : nil,
             // Once sent, the web's footer: "Invite someone else" beside "Done", no Cancel.
             secondaryActions: sent == nil ? [] : [ModalAction(L("Invite someone else")) { startOver() }],
@@ -154,14 +154,6 @@ struct TeamInviteSheet: View {
         }
     }
 
-    private func stepIcon(_ step: InviteStep) -> String {
-        switch step {
-        case .who: "user-round"
-        case .role: "key-round"
-        case .place: "map-pin"
-        case .review: "clipboard-check"
-        }
-    }
 
     private func label(_ step: InviteStep) -> String {
         switch step {
