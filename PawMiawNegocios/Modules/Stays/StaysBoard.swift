@@ -181,13 +181,20 @@ struct StaysBoardView: View {
     private func label(_ row: StaysBoardRow) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             if let home = row.home {
-                HStack(spacing: 6) {
-                    Glyph("house", size: 16).foregroundStyle(Theme.blue)
-                    if home.sitterId.isEmpty { Chip.missing(L("No sitter yet")) }
-                    else { Text(home.name ?? L("Sitter")).lineLimit(1) }
+                // Nobody's only when there is a home stay to look after; alone, so it fits the column.
+                let nobody = home.sitterId.isEmpty
+                if nobody && !row.placed.isEmpty {
+                    Chip.missing(L("No sitter yet"))
+                } else {
+                    HStack(spacing: 6) {
+                        Glyph("house", size: 16).foregroundStyle(Theme.blue)
+                        Text(nobody ? L("Home sitting") : home.name ?? L("Sitter")).lineLimit(nobody ? 2 : 1)
+                    }
+                    .font(.brandHeading(16)).foregroundStyle(Theme.inkStrong)
                 }
-                .font(.brandHeading(16)).foregroundStyle(Theme.inkStrong)
-                Text(L("Home sitting")).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                if !(nobody && row.placed.isEmpty) {
+                    Text(L("Home sitting")).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                }
             } else if let unit = row.unit {
                 Text(unit.name).font(.brandHeading(16)).foregroundStyle(Theme.inkStrong).lineLimit(1)
                 Text(StaysWords.unitKind(unit.kind) + (unit.seats > 1 ? " · " + LF("%d pets", unit.seats) : ""))

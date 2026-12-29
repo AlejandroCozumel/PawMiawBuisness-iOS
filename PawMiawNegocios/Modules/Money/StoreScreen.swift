@@ -47,7 +47,6 @@ struct StoreScreen: View {
 
 private struct CashStorePage: View {
     @EnvironmentObject private var workspace: Workspace
-    @Environment(\.horizontalSizeClass) private var sizeClass
     @StateObject private var device = CashDeviceRegister()
     @StateObject private var cartBar = CashCartBarState()
     @State private var tab: CashStoreTab?
@@ -117,7 +116,7 @@ private struct CashStorePage: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if current == .sell, sizeClass != .regular, cartBar.isVisible {
+                if current == .sell, !cartBar.isBeside, cartBar.isVisible {
                     CashStickyCartBar(state: cartBar)
                 }
             }

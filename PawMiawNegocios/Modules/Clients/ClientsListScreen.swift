@@ -229,7 +229,14 @@ private struct ClientsDirectory: View {
         let field = SearchField(prompt: view == .clients ? L("Client, pet, email or phone") : L("Pet, owner, phone or microchip"), text: $query, height: 44)
         return Group {
             if sizeClass == .regular {
-                HStack(spacing: 12) { tabs; field; sortMenu }
+                // One line only where the search keeps a readable width; else it has its own line.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { tabs; field.frame(minWidth: 280, idealWidth: 280, maxWidth: .infinity); sortMenu }
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 12) { tabs; Spacer(minLength: 0); sortMenu }
+                        field
+                    }
+                }
             } else {
                 VStack(alignment: .leading, spacing: 10) {
                     tabs

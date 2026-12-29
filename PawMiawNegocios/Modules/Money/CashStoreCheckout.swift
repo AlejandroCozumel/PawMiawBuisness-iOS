@@ -24,7 +24,6 @@ struct StoreCheckoutScreen: View {
 private struct CashCheckoutPage: View {
     let prefill: StorePrefill
     @EnvironmentObject private var workspace: Workspace
-    @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dismiss) private var dismiss
     @StateObject private var device = CashDeviceRegister()
     @StateObject private var cartBar = CashCartBarState()
@@ -77,7 +76,7 @@ private struct CashCheckoutPage: View {
                     }
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if sizeClass != .regular, cartBar.isVisible {
+                    if !cartBar.isBeside, cartBar.isVisible {
                         CashStickyCartBar(state: cartBar)
                     }
                 }

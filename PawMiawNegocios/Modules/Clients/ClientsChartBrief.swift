@@ -893,9 +893,12 @@ struct ClientsChartBrief: View {
     private func refresh() {
         if loadFailed { Task { await load() }; return }
         refreshing = true
+        // Polling ends once there is nothing being written: asked for again, it starts again.
+        let idle = !queuedOrRunning
         Task {
-            defer { refreshing = false }
             await generate(retry: true)
+            refreshing = false
+            if idle && queuedOrRunning { await poll() }
         }
     }
 

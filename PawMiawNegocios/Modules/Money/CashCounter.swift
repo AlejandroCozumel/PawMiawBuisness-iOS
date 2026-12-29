@@ -89,6 +89,8 @@ final class CashCartBarState: ObservableObject {
     @Published var totalText: String = ""
     @Published var itemCount: Int = 0
     @Published var isVisible: Bool = false
+    /// The sale is beside the products, so no bar is needed.
+    @Published var isBeside: Bool = false
     var openDrawer: () -> Void = {}
 }
 
@@ -211,6 +213,10 @@ struct CashCounter: View {
     var onCharged: (() -> Void)? = nil
     @EnvironmentObject private var workspace: Workspace
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var width: CGFloat = 0
+    /// The sale beside the products only where both fit: an open iPhone Duo or an iPad on its side
+    /// of the menu may be too narrow, and then the sale waits in the bar at the bottom, as on a phone.
+    private var beside: Bool { sizeClass == .regular && (width == 0 || width >= 760) }
 
     @State private var query = ""
     @State private var type = "product"
@@ -281,7 +287,7 @@ struct CashCounter: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             dailyRegisterBanner
-            if sizeClass == .regular {
+            if beside {
                 HStack(alignment: .top, spacing: 20) {
                     productsColumn.frame(maxWidth: .infinity)
                     saleColumn.frame(width: 400)
@@ -290,6 +296,9 @@ struct CashCounter: View {
                 productsColumn
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
+        .onChange(of: beside, initial: true) { _, now in cartBar?.isBeside = now }
         .task(id: productsQuery) {
             try? await Task.sleep(for: .milliseconds(180))
             guard !Task.isCancelled else { return }
@@ -502,7 +511,7 @@ struct CashCounter: View {
                     .init("service", L("Services"), icon: "briefcase-medical", tone: .hue(.sky)),
                     .init("all", L("All@kind"), icon: "layout-grid", tone: .page),
                 ], selection: Binding(get: { type }, set: { type = $0; UserDefaults.standard.set($0, forKey: typeKey) }), look: .raised, label: L("What to list"))
-                if sizeClass != .regular {
+                if !beside {
                     HStack(spacing: 8) {
                         PMButton(
                             client?.ownerName.nonEmpty ?? L("Choose client or collect bills"),
@@ -1059,7 +1068,7 @@ struct CashCounter: View {
             }
         }
         syncCartBar()
-        if sizeClass != .regular && (!cart.isEmpty || !billIds.isEmpty || client != nil) {
+        if !beside && (!cart.isEmpty || !billIds.isEmpty || client != nil) {
             drawerStep = .sale
             drawerOpen = true
         }
