@@ -40,7 +40,12 @@ enum PlanPurchase {
         let appleProductId: String
     }
 
-    private struct Synced: Decodable { let result: String }
+    private struct Synced: Decodable {
+        let result: String
+        /// The plan the store has now, and whether it runs.
+        let plan: String?
+        let open: Bool?
+    }
 
     // MARK: Prices
 
@@ -53,14 +58,16 @@ enum PlanPurchase {
 
     // MARK: Buying
 
-    static func buy(plan: String, cycle: PlanCycle, offer: PlanOffer, newWorkspace: Bool = false) async throws -> Outcome {
+    /// `atRenewal`: a smaller plan, or another cycle, starts when the paid time ends, so today's plan is the right answer.
+    static func buy(plan: String, cycle: PlanCycle, offer: PlanOffer, newWorkspace: Bool = false, atRenewal: Bool = false) async throws -> Outcome {
+        let bought = atRenewal ? nil : plan
         guard let key = offer.payments.appStore?.publicKey else { throw Failure(text: L("Plans can’t be bought in the app yet. We’re finishing it.")) }
         let prepared: Prepared = try await API.post("/provider-subscriptions/store/prepare",
                                                     body: ["store": "app_store", "plan": plan, "cycle": cycle.rawValue, "newWorkspace": newWorkspace])
         #if DEBUG
         if isPretend(key) {
             try await pretend(prepared)
-            return await settle() ? .bought : .settling
+            return await settle(bought) ? .bought : .settling
         }
         #endif
         try await identify(key, as: prepared.appUserId)
@@ -84,7 +91,7 @@ enum PlanPurchase {
                 throw Failure(text: error.localizedDescription)
             }
         }
-        return await settle() ? .bought : .settling
+        return await settle(bought) ? .bought : .settling
     }
 
     /// "Restore purchases": what this Apple ID already pays for this business.
@@ -129,17 +136,18 @@ enum PlanPurchase {
     }
 
     /// The server reads the purchase; a store that answers late is asked a few times.
-    private static func settle() async -> Bool {
+    private static func settle(_ plan: String?) async -> Bool {
         for wait in [0, 1, 2, 4] {
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
-            if (try? await sync()) == true { return true }
+            if (try? await sync(plan)) == true { return true }
         }
         return false
     }
 
-    static func sync() async throws -> Bool {
+    /// True once the business is on a plan that runs; on `plan`, when it was just bought (the store may still answer with the one before).
+    static func sync(_ plan: String? = nil) async throws -> Bool {
         let answer: Synced = try await API.post("/provider-subscriptions/store/sync")
-        return answer.result == "applied"
+        return answer.result == "applied" && answer.open != false && (plan == nil || answer.plan == plan)
     }
 
     // MARK: The lab's pretend store

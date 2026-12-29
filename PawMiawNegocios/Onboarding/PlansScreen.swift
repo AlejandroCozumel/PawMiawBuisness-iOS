@@ -245,7 +245,7 @@ struct OnboardPlansScreen: View {
                 }
             } else {
                 run {
-                    switch try await PlanPurchase.buy(plan: plan.plan, cycle: cycle, offer: offer, newWorkspace: workspace == nil) {
+                    switch try await PlanPurchase.buy(plan: plan.plan, cycle: cycle, offer: offer, newWorkspace: workspace == nil, atRenewal: waitsForRenewal(plan)) {
                     case .bought where waitsForRenewal(plan):
                         Toast.show(LF("Your plan changes to %@ on the next renewal.", plan.name))
                         await store.load(showLoading: false)
@@ -315,7 +315,7 @@ struct OnboardPlansScreen: View {
         checking = true
         defer { checking = false }
         do {
-            if try await PlanPurchase.sync(), let plan { settling = false; withAnimation { done = .bought(plan: plan.plan) } }
+            if let plan, try await PlanPurchase.sync(plan.plan) { settling = false; withAnimation { done = .bought(plan: plan.plan) } }
             else { Toast.show(L("Not yet. Wait a moment and check again.")) }
         } catch { Toast.error(error) }
     }
