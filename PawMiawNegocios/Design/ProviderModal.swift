@@ -240,6 +240,8 @@ struct ProviderModal<Content: View>: View {
         // A sheet with no body is exactly its header and footer, 16 pt under the buttons.
         .modifier(FitsWithoutBody(fits: !hasBody, height: headerHeight + footerHeight))
         .background(Theme.surface.ignoresSafeArea())
+        // A drawer covers the menu's strip.
+        .environment(\.menuStripEdge, nil)
         // The footer runs to the bottom edge (its own 24 under the buttons), not above the home indicator's gap.
         .ignoresSafeArea(.container, edges: hasBody ? .bottom : [])
         // The sheet's tinted header is its top: never a system bar over it, whether it was
@@ -305,9 +307,9 @@ struct ProviderModal<Content: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
-        .background(Rectangle().fill(Theme.cardBand(accent.color)).ignoresSafeArea(edges: asPage ? .top : []))
+        .background(Rectangle().fill(Theme.cardBand(accent.color)).ignoresSafeArea(edges: asPage ? [.top, .horizontal] : .horizontal))
         .overlay(alignment: .bottom) {
-            Rectangle().fill(Theme.cardRule(accent.color)).frame(height: 1.5)
+            Rectangle().fill(Theme.cardRule(accent.color)).frame(height: 1.5).ignoresSafeArea(edges: .horizontal)
         }
     }
 
@@ -366,8 +368,8 @@ struct ProviderModal<Content: View>: View {
         .padding(.bottom, hasBody ? 24 : 16)
         .frame(maxWidth: 704)
         .frame(maxWidth: .infinity)
-        .background { Rectangle().fill(Theme.surface) }
-        .overlay(alignment: .top) { Rectangle().fill(Theme.borderSoft).frame(height: 1.5) }
+        .background { Rectangle().fill(Theme.surface).ignoresSafeArea(edges: .horizontal) }
+        .overlay(alignment: .top) { Rectangle().fill(Theme.borderSoft).frame(height: 1.5).ignoresSafeArea(edges: .horizontal) }
     }
 
     private func run(_ action: () -> Void) {

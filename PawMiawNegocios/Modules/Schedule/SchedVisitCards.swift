@@ -445,6 +445,9 @@ struct SchedVisitReportCard: View {
     @State private var groomView: SvcGroomRequestView?
     @State private var state: SaveState = .idle
     @State private var edits = 0
+    /// Saves in a row that failed: the next try waits longer each time.
+    @State private var failures = 0
+    @State private var saving: Task<Bool, Never>?
     @State private var prefilled = false
     @State private var adopted: String?
 
@@ -483,8 +486,20 @@ struct SchedVisitReportCard: View {
             guard state == .dirty else { return }
             try? await Task.sleep(for: .milliseconds(1000))
             guard !Task.isCancelled, state == .dirty else { return }
-            await save()
+            saveSoon()
         }
+        // One that failed is tried again on its own: 5, 10, 20… up to 60 seconds later.
+        .task(id: failures) {
+            guard failures > 0, state == .error else { return }
+            try? await Task.sleep(for: .seconds(min(60, 5 * pow(2, Double(min(failures, 5) - 1)))))
+            guard !Task.isCancelled, state == .error else { return }
+            saveSoon()
+        }
+        // Finishing the visit, or leaving the page, doesn't leave the last answer behind.
+        .onReceive(NotificationCenter.default.publisher(for: SchedNoteSync.flush)) { note in
+            if (note.object as? String) == appointment.id, state == .dirty { saveSoon() }
+        }
+        .onDisappear { if state == .dirty { saveSoon() } }
         .task(id: appointment.id) { await prefill() }
     }
 
@@ -533,17 +548,34 @@ struct SchedVisitReportCard: View {
         onMissing(SvcReportText.missing(appointment.serviceCategory, next))
     }
 
+    private func saveSoon() { Task { await save() } }
+
+    /// One save at a time, each in a task of its own: another answer tapped meanwhile neither stops it
+    /// nor overtakes it, and goes out in the next one.
     @discardableResult
     private func save() async -> Bool {
-        guard let report else { return false }
+        let previous = saving
+        let mine = Task {
+            _ = await previous?.value
+            return await send()
+        }
+        saving = mine
+        return await mine.value
+    }
+
+    private func send() async -> Bool {
+        guard let sending = report else { return false }
         state = .saving
         do {
-            let _: SvcIgnored = try await API.put("/provider-appointments/\(appointment.id)/report", json: report)
+            let _: SvcIgnored = try await API.put("/provider-appointments/\(appointment.id)/report", json: sending)
+            failures = 0
             if state == .saving { state = .saved }
             return true
         } catch {
-            state = .error
-            Toast.error(error)
+            // Changed meanwhile: that change is on its way with all of it.
+            if state == .saving { state = .error }
+            if failures == 0 { Toast.error(error) }
+            failures += 1
             return false
         }
     }

@@ -184,7 +184,7 @@ struct ClientsInviteSheet: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4])))
                 } else {
-                    LazyVGrid(columns: PetTile.grid, spacing: 12) {
+                    PetTile.grid {
                         ForEach(activePets) { pet in petTile(pet) }
                     }
                 }

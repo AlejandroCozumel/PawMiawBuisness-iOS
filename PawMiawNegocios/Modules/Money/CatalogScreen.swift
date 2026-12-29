@@ -291,14 +291,10 @@ struct CatalogScreen: View {
                         .padding(.horizontal, 4)
                 }
             }
-            if wide {
-                HStack(alignment: .top, spacing: 16) {
-                    categoriesPanel.frame(width: 336)
-                    defaultsPanel
-                }
-            } else {
-                categoriesPanel
+            // The categories first on a phone too.
+            BesideLayout(beside: wide, side: 336, sideFirst: true, sideOnTop: true) {
                 defaultsPanel
+                categoriesPanel
             }
         }
         .reloadsOnScope { await load() }

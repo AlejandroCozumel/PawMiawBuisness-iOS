@@ -677,7 +677,7 @@ struct ClientsMergePetSheet: View {
                 if own.isEmpty {
                     EmptyState(systemImage: "paw-print", title: LF("%@ has no other pets.", source.clientName), accent: Theme.lime)
                 } else {
-                    LazyVGrid(columns: PetTile.grid, spacing: 12) { ForEach(own) { row($0, otherClient: false) } }
+                    PetTile.grid { ForEach(own) { row($0, otherClient: false) } }
                 }
             }
             if canSearchOthers {
@@ -690,7 +690,7 @@ struct ClientsMergePetSheet: View {
                             EmptyState(systemImage: "search", title: LF("No other client’s pet matches “%@”", searched), accent: Theme.lime)
                         } else {
                             VStack(spacing: 12) {
-                                LazyVGrid(columns: PetTile.grid, spacing: 12) {
+                                PetTile.grid {
                                     ForEach(others, id: \.entry.id) { found in
                                         row(found.choice, otherClient: true).onAppear { directory.loadMoreIfNeeded(found.entry) }
                                     }

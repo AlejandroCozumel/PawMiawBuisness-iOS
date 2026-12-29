@@ -19,7 +19,7 @@ Status: ⬜ not started · 🟡 partial (works, more of the web to port; see the
 | `PawMiawNegocios/Core` | `API` (Bearer-signed requests, `APIError`, `Page<T>`, `JSONValue`), `SessionStore`, `L()/LF()/LP()`, `Money`, `DateText`, `NameText` |
 | `PawMiawNegocios/Workspace` | `Workspace` (the business, the place, permissions, `moneyLevel`, `offers(...)`, `locationId`, `timeZone`, `currency`), `Permission`, `MoneyLevel`, `WorkspaceRole`, `BusinessCategory` |
 | `PawMiawNegocios/Design` | `Theme`, `ProviderState` (the six status colours) and `Hue`, `PMButton`/`.pm(...)`, `Card`, `PageScroll`, `PageSection`, `ListRow`, `FactRow`, `StatusChip`, `HueChip`, `CountBadge`, `FilterChip`/`FilterBar`, `ToneChip`, `Segmented`, `ToneTabs`, `Chip`, `TagChip`, `Tick`, `LoadingState`, `EmptyState`, `ErrorState`, `NoAccessState`, `NoticeCard`, `ListCard` + the list pieces, `Avatar`, `PetAvatar`, `RequireLocation`, `SearchField`, `Pager` + `PagedContent` + `PagerFooter`, `Loader` + `LoadedContent`, `Toast`, `FormState` + `FormScroll` + `FormField` + `PMTextField` + `MoneyField` + `ToggleRow` + `ChoiceCards` + `MenuField`, `ProviderModal` + `ModalSteps` + `ModalAction` + `ModalSection`, `ConfirmSheet` (the full list with signatures: `design/IOS-DESIGN-KIT.md`) |
-| `PawMiawNegocios/App` | the app, the shell (tabs on a phone, the sidebar on an iPad), `ProviderSection` (the sidebar's rules), `ProviderRoute` + `RouteView`, `Badges` |
+| `PawMiawNegocios/App` | the app, the frame (`AppShell`), what a folding phone asks of it (`Foldable`), `ProviderSection` (the sidebar's rules), `ProviderRoute` + `RouteView`, `Badges` |
 | `PawMiawNegocios/Auth` | sign-in, password reset, business chooser, "no business yet" |
 | `PawMiawNegocios/Modules/<Module>` | one folder per part of the workspace |
 | `PawMiawNegocios/{es,en}.lproj/<Module>.strings` | each module's words (Spanish first; the key is the English sentence; a module's files read its table first) |
@@ -65,7 +65,8 @@ Status: ⬜ not started · 🟡 partial (works, more of the web to port; see the
 - **Status colours** come from `ProviderState` (`.appointment(status)`, `.stay`, `.hospital`,
   `.groom`, `.invoice`, `.slot`, `.vaccine`, `.confirmation`); categories from `Hue`.
 - **Words**: every sentence through `L("English sentence")`; formatted ones `LF("%@ at %@", a, b)`;
-  plurals `LP(n, "%d visit", "%d visits")`. Add the Spanish to your module's
+  plurals `LP(n, "%d visit", "%d visits")` (or an `LF` that starts with `%d`, with its singular under
+  the same key plus `@one` in both `Localizable.strings`). Add the Spanish to your module's
   `es.lproj/<Module>.strings` (`"English" = "Español";`), copying the web's Spanish
   (`src/lib/*-copy.ts`, `NAV_SPANISH`, the paraglide messages) word for word where it exists.
 - **Reload** with `.reloadsOnScope { await load() }` (runs on appear, when the business or the
@@ -188,12 +189,31 @@ It is drawn from its own window (`.planLimitHost()` at the root, as the toast), 
 refused. Whoever manages the plan gets "See plans" (the web's Subscription page) and "Not now"; anyone else is told
 who to ask and "OK". A Free business's `access.phase` is `free`: open, no end date, no banners.
 
-### The iPad's sidebar
+### The menu: one frame for every size
 
-`SidebarShell` (`App/AppShell.swift`) draws it beside the page, not in a split view (that hides it
-where there is little room, and has no rail): whole (256) or as a rail of icons (72), with the
-button in it or ⌘B, remembered on the iPad. `sidebarRail` says which. Folding it changes the page's
-width, so a layout that depends on it keeps its views (`AnyLayout`), never an `if`/`else` of two.
+`WorkspaceFrame` (`App/AppShell.swift`) holds the pages once and only moves the menu, so a folding phone
+opened or closed (or an iPad's window resized) keeps the page, the drawer and what is being written.
+
+- **A phone**: the whole menu slides in from the left (the top bar's button, or a swipe from the edge).
+- **iPad, or an open folding phone** (regular width): `DockedSidebar` beside the page, not a split view
+  (that hides it where there is little room): 256 pt whole, or a 72 pt rail of icons, by the button in it
+  or ⌘B, remembered on the device. `sidebarRail` says which. Folding it changes the page's width, never
+  its size class.
+- **A closed folding phone** (iPhone Duo): iOS keeps a strip at the screen's side for the clock. `MenuStrip`
+  (`App/Foldable.swift`) puts the menu's icons there, light blue (`Theme.menuStrip`), under the clock, and
+  the whole menu slides out from that side. On an opened page iOS puts its own back button in the strip and
+  the icons start under it. Never run a page under the strip, and never turn iOS's vertical bar off
+  (`toolbarVerticalBehavior(.disabled)`): the clock would then lie over the page.
+
+Every iPhone stays upright except a folding one, told by its screen's shape (`AppOrientation`): held to
+upright, an open Duo shows the app in a narrow column.
+
+Rules for a page: draw its ground with `PageGround` (`PageScroll` and `providerPage` do); put the work and
+its side cards in `BesideLayout`, never in an `if sizeClass` with two stacks (that throws away what is being
+written when the phone opens); a handful of cards or fields go in `FilledGrid`, which always fills the row.
+
+To see the open size without the hinge: `xcrun devicectl device appResize start -d <udid> --preferred-size
+951x669`, then `xcrun simctl io <udid> screenshot --display=5 out.png`.
 
 ## Route → Swift file → status
 

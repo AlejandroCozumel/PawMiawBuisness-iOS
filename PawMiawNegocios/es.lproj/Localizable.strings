@@ -519,6 +519,7 @@
 "See all" = "Ver todo";
 "%@ more" = "%@ más";
 "Menu" = "Menú";
+"Close the menu" = "Cerrar el menú";
 "Theme" = "Tema";
 "Light" = "Claro";
 "Dark" = "Oscuro";
@@ -994,3 +995,27 @@
 "Double booking" = "Doble reserva";
 "Change the time" = "Cambiar la hora";
 "Book anyway" = "Agendar de todos modos";
+
+/* The singular of a sentence that starts with a number (`LF` picks it when the number is 1). */
+"%d days@one" = "%d día";
+"%d days overdue@one" = "Vencido hace %d día";
+"%d days ago@one" = "hace %d día";
+"%d visits@one" = "%d visita";
+"%d hours@one" = "%d hora";
+"%d hours before@one" = "%d hora de anticipación";
+"%d pets@one" = "%d mascota";
+"%d pets at once@one" = "%d mascota a la vez";
+"%d finished visits still missing their note or report@one" = "Visitas terminadas sin su nota o reporte: %d";
+"%d promises due today@one" = "Promesas que vencen hoy: %d";
+"%d photos didn’t upload. Add them again from the incident.@one" = "%d foto no se subió. Agrégala de nuevo desde el incidente.";
+"%d files attached@one" = "%d archivo adjunto";
+"%d rooms added.@one" = "%d espacio agregado.";
+"%d visits are still booked in it. They keep the room’s name; nothing is cancelled or moved for you.@one" = "Todavía hay %d visita agendada ahí. Conserva el nombre del espacio; nada se cancela ni se mueve por ti.";
+"%d lines have no price: the bill can’t be charged until they have one, or are marked a courtesy.@one" = "%d línea no tiene precio: la cuenta no se puede cobrar hasta que lo tenga, o se marque como cortesía.";
+"%d places free@one" = "%d lugar libre";
+"%d sessions cancelled.@one" = "%d sesión cancelada.";
+"%d sessions planned.@one" = "%d sesión planeada.";
+"%d reports to fill@one" = "%d reporte por llenar";
+"%d visits moved.@one" = "%d visita movida.";
+"%d visits moved; %d stay put because the other person is off then (a day off or their own hours).@one" = "%1$d visita movida; %2$d se quedan porque la otra persona no trabaja a esa hora (día libre o su propio horario).";
+"%d visits moved; %d stay put (under way, or the other person is busy then).@one" = "%1$d visita movida; %2$d se quedan (ya en curso, o la otra persona está ocupada a esa hora).";

@@ -129,6 +129,9 @@ enum Theme {
 
     // MARK: Sidebar (styles.css --provider-sidebar-*)
     static let sidebarBackground = Color.scheme(light: (245, 250, 254), dark: (28, 28, 30))
+    /// A closed folding phone's strip: the page headers' light blue (`heroFill`), solid.
+    static let menuStrip = Color.scheme(light: (222, 236, 254), dark: (22, 45, 79))
+    static let menuStripEdge = Color.scheme(light: (168, 203, 247), dark: (44, 76, 122))
     static let sidebarBorder = Color.scheme(light: (189, 211, 239), dark: (58, 58, 64))
     static let sidebarActive = Color.scheme(light: (0, 106, 252), dark: (76, 94, 111))
     static let sidebarActiveBorder = Color.scheme(light: (177, 158, 85), dark: (127, 160, 190))

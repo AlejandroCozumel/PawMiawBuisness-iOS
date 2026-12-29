@@ -102,7 +102,9 @@ enum SchedClash {
 /// "Ayer · …", or just "Viernes 6 de noviembre" — the kit's `DayBand`.
 func schedDayBand(_ day: String, detail: String? = nil) -> DayBand {
     if let relative = SchedDay.relative(day) {
-        return DayBand(title: SchedDay.longLabel(day).lowercased(), lead: relative, highlighted: day == SchedDay.today, trailing: detail)
+        // Mid-sentence a day is lowercase in Spanish, never in English.
+        let label = SchedDay.longLabel(day)
+        return DayBand(title: LocalizationManager.shared.currentLanguage == .spanish ? label.lowercased() : label, lead: relative, highlighted: day == SchedDay.today, trailing: detail)
     }
     return DayBand(title: SchedDay.longLabel(day), trailing: detail)
 }

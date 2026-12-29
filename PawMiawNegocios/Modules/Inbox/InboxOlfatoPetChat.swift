@@ -192,7 +192,7 @@ private struct InboxOlfatoPetThreadView: View {
                 InboxOlfatoThread(model: model, viewer: viewer, canEditWorkspace: canEditWorkspace, pet: pet, compact: true)
             }
         }
-        .background(Theme.canvas.ignoresSafeArea())
+        .background(PageGround())
         .providerPage(title)
         .task(id: ObjectIdentifier(model)) {
             let panel = viewer

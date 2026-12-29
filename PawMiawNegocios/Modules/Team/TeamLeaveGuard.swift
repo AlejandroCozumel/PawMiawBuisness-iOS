@@ -137,6 +137,7 @@ struct TeamLeaveGuard: ViewModifier {
     @State private var asking = false
     @State private var leaving = false
 
+    @Environment(\.menuStripEdge) private var stripEdge
     private var guarding: Bool { dirty && isPresented }
     private var unsaved: TeamUnsavedChange? {
         dirty ? TeamUnsavedChange(message: message, icon: systemImage ?? "triangle-alert") : nil
@@ -152,7 +153,8 @@ struct TeamLeaveGuard: ViewModifier {
                         Button { asking = true } label: {
                             HStack(spacing: 4) {
                                 Glyph("chevron-left", size: 20)
-                                Text(L("Back"))
+                                // Upright in a closed folding phone's strip: only the arrow fits.
+                                if stripEdge == nil { Text(L("Back")) }
                             }
                         }
                         .accessibilityLabel(L("Back"))

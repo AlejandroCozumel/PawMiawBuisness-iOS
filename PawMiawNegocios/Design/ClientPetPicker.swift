@@ -279,7 +279,7 @@ struct ClientPetPicker: View {
             if list.isEmpty {
                 PickerEmpty(text: L("This client has no pets yet."))
             } else {
-                LazyVGrid(columns: PetTile.grid, alignment: .leading, spacing: 12) {
+                PetTile.grid {
                     ForEach(list) { pet in
                         PetTile(pet: pet, chosen: petIds.contains(pet.id), several: pets == .several, note: petNote?(pet)) { toggle(pet.id) }
                     }

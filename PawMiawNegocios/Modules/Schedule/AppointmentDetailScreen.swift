@@ -258,16 +258,9 @@ struct AppointmentDetailScreen: View {
         _ = tick
         return PageScroll(refresh: { await load() }) {
             header(a, f)
-            if sizeClass == .regular {
-                HStack(alignment: .top, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 16) { sideCards(a, f) }
-                        .frame(width: 272)
-                    VStack(alignment: .leading, spacing: 16) { center(a, f) }
-                        .frame(maxWidth: .infinity)
-                }
-            } else {
-                center(a, f)
-                sideCards(a, f)
+            BesideLayout(beside: sizeClass == .regular, side: 272, share: 0.33, sideFirst: true) {
+                VStack(alignment: .leading, spacing: 16) { center(a, f) }
+                VStack(alignment: .leading, spacing: 16) { sideCards(a, f) }
             }
             bookingCard(a, f)
             if workspace.can(.clientsView) {

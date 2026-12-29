@@ -82,7 +82,7 @@ struct InboxOlfatoThread: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Theme.canvas.ignoresSafeArea())
+            .background(PageGround())
             .onScrollGeometryChange(for: CGFloat.self) { geometry in
                 geometry.contentSize.height - geometry.visibleRect.maxY
             } action: { _, distance in

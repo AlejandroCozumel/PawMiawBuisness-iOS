@@ -10,6 +10,7 @@ import SwiftUI
 
 @main
 struct PawMiawNegociosApp: App {
+    @UIApplicationDelegateAdaptor(AppOrientation.self) private var orientation
     @StateObject private var localization = LocalizationManager.shared
     @StateObject private var session = SessionStore()
     @StateObject private var workspace = Workspace.shared

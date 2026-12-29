@@ -104,6 +104,14 @@ final class LocalizationManager: ObservableObject {
         return Self.withoutContext(key)
     }
 
+    /// The sentence for exactly one, where the tables have it.
+    func singular(_ key: String, file: StaticString) -> String? {
+        let one = key + "@one"
+        let fileName = "\(file)".split(separator: "/").last.map(String.init) ?? ""
+        if let module = StringTables.moduleOfFile[fileName], let value = tables[module]?[one] { return value }
+        return tables["Localizable"]?[one] ?? merged[one]
+    }
+
     /// "Done@home" → "Done" (a key's context is never shown).
     private static func withoutContext(_ key: String) -> String {
         guard let at = key.lastIndex(of: "@"), at != key.startIndex else { return key }
@@ -120,9 +128,13 @@ func L(_ key: String, file: StaticString = #fileID) -> String {
     LocalizationManager.shared.localizedString(key, file: file)
 }
 
-/// A sentence with `%@` / `%d` arguments, in the app's language.
+/// A sentence with `%@` / `%d` arguments, in the app's language. One that starts with a number has its
+/// singular beside it in the tables, under the same key ending in "@one": "%d days" → "%d day".
 func LF(_ key: String, _ arguments: CVarArg..., file: StaticString = #fileID) -> String {
-    String(format: L(key, file: file), locale: LocalizationManager.shared.locale, arguments: arguments)
+    if key.hasPrefix("%d "), arguments.first as? Int == 1, let one = LocalizationManager.shared.singular(key, file: file) {
+        return String(format: one, locale: LocalizationManager.shared.locale, arguments: arguments)
+    }
+    return String(format: L(key, file: file), locale: LocalizationManager.shared.locale, arguments: arguments)
 }
 
 /// "1 visit" / "3 visits": the key's `one` and `other` forms, each with `%d`.

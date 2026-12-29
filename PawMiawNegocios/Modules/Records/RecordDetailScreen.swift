@@ -289,16 +289,9 @@ struct RecordDetailScreen: View {
     private func content(_ record: RecordsRecord) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             header(record)
-            if wide {
-                HStack(alignment: .top, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 16) { mainColumn(record) }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 16) { aside(record) }
-                        .frame(width: 340)
-                }
-            } else {
-                mainColumn(record)
-                aside(record)
+            BesideLayout(beside: wide, side: 340) {
+                VStack(alignment: .leading, spacing: 16) { mainColumn(record) }
+                VStack(alignment: .leading, spacing: 16) { aside(record) }
             }
         }
     }

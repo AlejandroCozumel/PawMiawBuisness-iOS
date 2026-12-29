@@ -103,6 +103,7 @@ struct ModuleHeader<Actions: View, Footer: View>: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// The fold chosen by a tap on this screen; nil until then.
     @State private var tapped: Bool? = nil
+    @State private var gridWidth: CGFloat = 0
 
     private var wide: Bool { sizeClass == .regular }
 
@@ -291,11 +292,27 @@ struct ModuleHeader<Actions: View, Footer: View>: View {
 
     // MARK: Numbers
 
+    /// The tiles in a row. Wide, as many as fit with no word of theirs cut, and rows of the same
+    /// length: six that don't fit in one row are three and three, never five and one.
+    private var statColumns: Int {
+        guard wide else { return stats.count == 3 ? 3 : 2 }
+        guard gridWidth > 0 else { return max(1, min(stats.count, 5)) }
+        let fit = max(1, Int((gridWidth + 1) / (narrowestTile + 1)))
+        let rows = (stats.count + fit - 1) / fit
+        return max(1, (stats.count + rows - 1) / max(1, rows))
+    }
+
+    /// The icon, the paddings and the longest word of the labels.
+    private var narrowestTile: CGFloat {
+        let base = UIFont(name: BrandFonts.textPostScriptName(for: .heavy), size: 10.5) ?? .systemFont(ofSize: 10.5, weight: .heavy)
+        let font = UIFontMetrics(forTextStyle: .body).scaledFont(for: base)
+        let words = stats.flatMap { $0.label.uppercased().split(separator: " ").map(String.init) }
+        let longest = words.map { ($0 as NSString).size(withAttributes: [.font: font, .kern: 1.05]).width }.max() ?? 0
+        return max(124, 70 + longest.rounded(.up))
+    }
+
     private var statGrid: some View {
-        let columns: Int = {
-            if wide { return stats.count >= 4 ? min(stats.count, 5) : stats.count }
-            return stats.count == 3 ? 3 : 2
-        }()
+        let columns = statColumns
         let rows = stride(from: 0, to: stats.count, by: columns).map { Array(stats[$0..<min($0 + columns, stats.count)]) }
         return VStack(spacing: 1) {
             ForEach(rows.indices, id: \.self) { index in
@@ -308,6 +325,7 @@ struct ModuleHeader<Actions: View, Footer: View>: View {
             }
         }
         .background { Theme.borderSoft }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
     }
 
     // MARK: Folded
@@ -472,7 +490,7 @@ private struct StatChip: View {
         HStack(spacing: 6) {
             ChipDot(dotColor)
             Text(stat.label).font(.brandText(12, weight: .bold)).foregroundStyle(ink).lineLimit(1)
-            Text(stat.value).font(.brandHeading(14)).foregroundStyle(valueInk).lineLimit(1)
+            Text(stat.value).font(.brandText(14, weight: .heavy)).monospacedDigit().foregroundStyle(valueInk).lineLimit(1)
                 .padding(.horizontal, stat.attention ? 7 : 0)
                 .background { if stat.attention { Capsule().fill(Theme.coral) } }
         }

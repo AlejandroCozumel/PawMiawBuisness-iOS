@@ -182,7 +182,7 @@ struct InboxOlfatoPage: View {
                 InboxOlfatoThread(model: model, viewer: viewer, canEditWorkspace: canEditWorkspace)
             }
         }
-        .background(Theme.canvas.ignoresSafeArea())
+        .background(PageGround())
         .task(id: ObjectIdentifier(model)) {
             let panel = viewer
             model.onGateRefusal = { [weak panel] in Task { await panel?.load() } }

@@ -7,13 +7,17 @@
 //  bell) and the sidebar sliding in from the left with every page, grouped
 //  OPERACIÓN · COBROS · NEGOCIO; there is no tab bar. On an iPad the same
 //  sidebar stays docked beside the page, whole or as a rail of icons.
+//  On a folding phone (iPhone Duo): open, docked on the left as on an iPad;
+//  closed, its icons sit in the strip iOS keeps at the screen's side for the
+//  clock (`MenuStrip`), and the whole menu slides out from that side.
+//  It is one frame for all of them: opening or closing the phone moves the
+//  menu and leaves the page, and whatever is being typed on it, where it was.
 //
 
 import SwiftUI
 import UIKit.UIGestureRecognizerSubclass
 
 struct AppShell: View {
-    @Environment(\.horizontalSizeClass) private var sizeClass
     @EnvironmentObject private var workspace: Workspace
     @StateObject private var badges = Badges()
     @State private var section: ProviderSection = .launchSection
@@ -21,13 +25,7 @@ struct AppShell: View {
     @State private var pendingLeave: PendingTeamLeave?
 
     var body: some View {
-        Group {
-            if sizeClass == .regular {
-                SidebarShell(selection: section, choose: chooseSection)
-            } else {
-                PhoneShell(section: section, choose: chooseSection)
-            }
-        }
+        WorkspaceFrame(section: section, choose: chooseSection)
         .environment(\.reportTeamUnsavedChange) { editor, change in unsaved.report(editor, change) }
         .environment(\.pendingTeamChange) { unsaved.pending }
         .environment(\.leaveTeamEditor, navigate)
@@ -84,95 +82,135 @@ struct SidebarRail {
     var collapsed = false
     /// Turns one into the other; nil where the sidebar isn't docked (the phone's slides in whole).
     var toggle: (() -> Void)? = nil
+    /// On a closed folding phone's blue strip: darker icons.
+    var onStrip = false
 }
 
 extension EnvironmentValues {
     @Entry var sidebarRail = SidebarRail()
 }
 
-// MARK: - Phone
+// MARK: - The frame
 
-private struct PhoneShell: View {
+/// The menu and the pages. Where the menu goes depends on the room:
+/// docked on the left (iPad, an open folding phone), as icons in the clock's strip with the whole
+/// menu behind them (a closed folding phone), or sliding in from the left (every other phone).
+private struct WorkspaceFrame: View {
     let section: ProviderSection
     let choose: (ProviderSection) -> Void
     @EnvironmentObject private var workspace: Workspace
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.systemStripEdge) private var stripEdge
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("pawmiaw.negocios.sidebar.collapsed") private var collapsed = false
     @State private var open = false
     /// While a finger moves the sidebar: how far out it is, 0 (hidden) to 1 (all out).
     @State private var pull: CGFloat?
-    /// Keeps each visited section's NavigationStack & scroll state alive when switching via the drawer.
+    /// Keeps each visited section's NavigationStack & scroll state alive when switching via the menu.
     @State private var visited: [ProviderSection] = []
+    @State private var stripWidth: CGFloat = 0
+    /// The sections with a page opened over their own.
+    @State private var covered: Set<ProviderSection> = []
 
     private static let width: CGFloat = 288
-    private var shown: CGFloat { pull ?? (open ? 1 : 0) }
+    private var docked: Bool { sizeClass == .regular }
+    private var strip: HorizontalEdge? { docked ? nil : stripEdge }
+    /// The side the menu slides in from.
+    private var side: HorizontalEdge { strip ?? .leading }
+    private var out: CGFloat { side == .leading ? 1 : -1 }
+    private var shown: CGFloat { docked ? 0 : pull ?? (open ? 1 : 0) }
     private var mounted: [ProviderSection] { visited.contains(section) ? visited : visited + [section] }
 
     var body: some View {
-        ZStack(alignment: .leading) {
-            ZStack {
-                ForEach(mounted) { item in
-                    let isActive = item == section
-                    NavigationStack {
-                        SectionView(section: item)
-                            .providerRoutes()
-                            .toolbar(.hidden, for: .navigationBar)
-                            .safeAreaInset(edge: .top, spacing: 0) { ProviderTopBar() }
-                            // As Gmail: a section's own page opens the sidebar from the left edge too. A page
-                            // opened inside it covers this one, so there the same swipe goes back.
-                            .gesture(SidebarEdgePull(moved: { distance in
-                                pull = min(1, max(0, distance / Self.width))
-                            }, ended: { distance, speed in
-                                settle(opened: speed > 300 || (speed > -300 && distance > Self.width * 0.4))
-                            }))
-                            // VoiceOver stays in the open menu. On the page: a NavigationStack ignores it.
-                            .accessibilityHidden(open || !isActive)
-                    }
-                    .opacity(isActive ? 1 : 0)
-                    .allowsHitTesting(isActive)
-                    .zIndex(isActive ? 1 : 0)
-                }
+        ZStack(alignment: side == .leading ? .leading : .trailing) {
+            HStack(spacing: 0) {
+                if docked { DockedSidebar(selection: section, choose: choose, collapsed: collapsed, toggle: fold) }
+                pages
             }
-            .environment(\.openSidebar, OpenSidebarAction(action: show))
-            .onAppear { if !visited.contains(section) { visited.append(section) } }
-            .onChange(of: section) { _, next in if !visited.contains(next) { visited.append(next) } }
-            .onChange(of: workspace.current?.clinicId) { _, _ in visited = [section] }
+            if !docked { drawer }
+        }
+        .overlay { if let strip { MenuStrip(edge: strip, selection: section, open: open, pushed: covered.contains(section), toggle: { settle(opened: !open) }, choose: pick) } }
+        .background(Theme.canvas.ignoresSafeArea())
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.trailing + $0.safeAreaInsets.leading } action: { stripWidth = $0 }
+        .onAppear { if !visited.contains(section) { visited.append(section) } }
+        .onChange(of: section) { _, next in if !visited.contains(next) { visited.append(next) } }
+        .onChange(of: workspace.current?.clinicId) { _, _ in visited = [section]; covered = [] }
+        .onChange(of: docked) { _, _ in open = false; pull = nil }
+    }
 
-            Color.black.opacity(0.1)
-                .background(.ultraThinMaterial.opacity(0.4))
-                .ignoresSafeArea()
-                .opacity(shown)
-                .onTapGesture { close() }
-                .gesture(closingDrag)
-                .allowsHitTesting(open)
-                .accessibilityHidden(true)
-            SidebarPanel(selection: section) { chosen in
-                close()
-                choose(chosen)
+    private var pages: some View {
+        ZStack {
+            ForEach(mounted) { item in
+                let isActive = item == section
+                NavigationStack {
+                    SectionView(section: item)
+                        .providerRoutes()
+                        .toolbar(.hidden, for: .navigationBar)
+                        .safeAreaInset(edge: .top, spacing: 0) { if !docked { ProviderTopBar() } }
+                        // As Gmail: a section's own page opens the sidebar from the screen's edge too. A page
+                        // opened inside it covers this one, so there the same swipe goes back.
+                        .gesture(SidebarEdgePull(edge: docked ? nil : side, moved: { distance in
+                            pull = min(1, max(0, distance * out / Self.width))
+                        }, ended: { distance, speed in
+                            settle(opened: speed * out > 300 || (speed * out > -300 && distance * out > Self.width * 0.4))
+                        }))
+                        .onAppear { withAnimation(.smooth(duration: 0.2)) { _ = covered.remove(item) } }
+                        .onDisappear { withAnimation(.smooth(duration: 0.2)) { _ = covered.insert(item) } }
+                        // VoiceOver stays in the open menu. On the page: a NavigationStack ignores it.
+                        .accessibilityHidden(open || !isActive)
+                }
+                .opacity(isActive ? 1 : 0)
+                .allowsHitTesting(isActive)
+                .accessibilityHidden(!isActive)
+                .zIndex(isActive ? 1 : 0)
             }
+        }
+        .frame(maxWidth: .infinity)
+        .environment(\.menuStripEdge, strip)
+        .environment(\.menuStripWidth, stripWidth)
+        .environment(\.openSidebar, OpenSidebarAction(action: docked || strip != nil ? nil : { settle(opened: true) }))
+    }
+
+    @ViewBuilder
+    private var drawer: some View {
+        Color.black.opacity(0.1)
+            .background(.ultraThinMaterial.opacity(0.4))
+            .ignoresSafeArea()
+            .opacity(shown)
+            .onTapGesture { close() }
+            .gesture(closingDrag)
+            .allowsHitTesting(open)
+            .accessibilityHidden(true)
+        SidebarPanel(selection: section, choose: pick)
             .frame(width: Self.width)
             .frame(maxHeight: .infinity)
             .background(Theme.sidebarBackground.ignoresSafeArea())
-            .overlay(alignment: .trailing) { Rectangle().fill(Theme.borderSoft).frame(width: 1).ignoresSafeArea() }
-            .shadow(color: Theme.navy.opacity(shown > 0 ? 0.14 : 0), radius: 24, x: 8)
-            .offset(x: (shown - 1) * (Self.width + 32))
+            .overlay(alignment: side == .leading ? .trailing : .leading) { Rectangle().fill(Theme.borderSoft).frame(width: 1).ignoresSafeArea() }
+            .shadow(color: Theme.navy.opacity(shown > 0 ? 0.14 : 0), radius: 24, x: 8 * out)
+            // Past the strip beside it too, where there is one.
+            .offset(x: (shown - 1) * (Self.width + 132) * out)
             .gesture(closingDrag)
             .allowsHitTesting(open)
             // A container: a trait or an action put on it bare would go to each of its rows.
             .accessibilityElement(children: .contain)
             .accessibilityAction(.escape) { close() }
             .accessibilityHidden(!open)
-        }
     }
 
-    /// Open, a drag to the left takes the sidebar with the finger; let go, it goes the rest of the way.
+    private func pick(_ chosen: ProviderSection) {
+        close()
+        choose(chosen)
+    }
+
+    /// Open, a drag back to its side takes the sidebar with the finger; let go, it goes the rest of the way.
     /// Only a sideways drag: an up-and-down one scrolls the pages, and a row under the finger isn't tapped.
     private var closingDrag: SidebarClosingPull {
-        SidebarClosingPull(moved: { distance in
+        SidebarClosingPull(out: out, moved: { distance in
             guard open else { return }
-            pull = max(0, 1 + min(0, distance) / Self.width)
+            pull = max(0, 1 + min(0, distance * out) / Self.width)
         }, ended: { distance, speed in
             guard open else { return }
-            settle(opened: !(speed < -300 || (speed < 300 && distance < -Self.width * 0.4)))
+            settle(opened: !(speed * out < -300 || (speed * out < 300 && distance * out < -Self.width * 0.4)))
         })
     }
 
@@ -183,17 +221,47 @@ private struct PhoneShell: View {
         }
     }
 
-    private func show() { settle(opened: true) }
-
     private func close() { settle(opened: false) }
+
+    private func fold() {
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.3)) { collapsed.toggle() }
+    }
 }
 
-/// A drag to the left that starts sideways (a pan that gives up when the finger first goes up, down or right).
+/// The sidebar beside the page, whole or as a rail of icons, remembered on this device. Its own
+/// layout, not a split view: a split view hides its sidebar where there is little room (an iPad
+/// upright), and it has no rail to be.
+private struct DockedSidebar: View {
+    let selection: ProviderSection
+    let choose: (ProviderSection) -> Void
+    let collapsed: Bool
+    let toggle: () -> Void
+
+    private var shape: some InsettableShape { RoundedRectangle(cornerRadius: 26, style: .continuous) }
+
+    var body: some View {
+        SidebarPanel(selection: selection, choose: choose)
+            .frame(width: collapsed ? 72 : 256)
+            .frame(maxHeight: .infinity)
+            .background(Theme.sidebarBackground)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
+            .shadow(color: Theme.navy.opacity(0.08), radius: 14, x: 2, y: 4)
+            .padding(8)
+            .environment(\.sidebarRail, SidebarRail(collapsed: collapsed, toggle: toggle))
+            .accessibilityElement(children: .contain)
+    }
+}
+
+/// A drag back to the menu's side that starts sideways (a pan that gives up when the finger first goes up, down or the other way).
 private struct SidebarClosingPull: UIGestureRecognizerRepresentable {
+    /// 1 for a menu on the left (closed by a drag to the left), -1 for one on the right.
+    let out: CGFloat
     let moved: (CGFloat) -> Void
     let ended: (CGFloat, CGFloat) -> Void
 
     final class Sideways: UIPanGestureRecognizer {
+        var out: CGFloat = 1
         private var start: CGPoint?
 
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -204,7 +272,7 @@ private struct SidebarClosingPull: UIGestureRecognizerRepresentable {
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
             if state == .possible, let start, let now = touches.first?.location(in: nil) {
                 let dx = now.x - start.x, dy = now.y - start.y
-                if hypot(dx, dy) > 4, abs(dy) > abs(dx) || dx > 0 { state = .failed; return }
+                if hypot(dx, dy) > 4, abs(dy) > abs(dx) || dx * out > 0 { state = .failed; return }
             }
             super.touchesMoved(touches, with: event)
         }
@@ -217,28 +285,37 @@ private struct SidebarClosingPull: UIGestureRecognizerRepresentable {
 
     func makeUIGestureRecognizer(context: Context) -> Sideways { Sideways() }
 
+    func updateUIGestureRecognizer(_ recognizer: Sideways, context: Context) { recognizer.out = out }
+
     func handleUIGestureRecognizerAction(_ recognizer: Sideways, context: Context) {
         let distance = recognizer.translation(in: nil).x
         switch recognizer.state {
         case .began, .changed: moved(distance)
         case .ended: ended(distance, recognizer.velocity(in: nil).x)
-        case .cancelled, .failed: ended(0, 1000)
+        case .cancelled, .failed: ended(0, 1000 * out)
         default: break
         }
     }
 }
 
-/// A swipe in from the screen's left edge (UIKit's edge pan: it never takes a touch that starts
+/// A swipe in from the screen's edge on the menu's side (UIKit's edge pan: it never takes a touch that starts
 /// elsewhere, so the page's taps and scrolling stay as they are). Reports how far the finger has come.
 private struct SidebarEdgePull: UIGestureRecognizerRepresentable {
+    /// The menu's side; nil where it is docked and there is nothing to pull.
+    let edge: HorizontalEdge?
     let moved: (CGFloat) -> Void
     /// How far, and how fast it was going (points a second) when let go.
     let ended: (CGFloat, CGFloat) -> Void
 
     func makeUIGestureRecognizer(context: Context) -> UIScreenEdgePanGestureRecognizer {
         let recognizer = UIScreenEdgePanGestureRecognizer()
-        recognizer.edges = .left
+        updateUIGestureRecognizer(recognizer, context: context)
         return recognizer
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UIScreenEdgePanGestureRecognizer, context: Context) {
+        recognizer.isEnabled = edge != nil
+        recognizer.edges = edge == .trailing ? .right : .left
     }
 
     func handleUIGestureRecognizerAction(_ recognizer: UIScreenEdgePanGestureRecognizer, context: Context) {
@@ -246,7 +323,7 @@ private struct SidebarEdgePull: UIGestureRecognizerRepresentable {
         switch recognizer.state {
         case .began, .changed: moved(distance)
         case .ended: ended(distance, recognizer.velocity(in: nil).x)
-        case .cancelled, .failed: ended(0, -1000)
+        case .cancelled, .failed: ended(0, edge == .trailing ? 1000 : -1000)
         default: break
         }
     }
@@ -286,7 +363,8 @@ struct ProviderTopBar: View {
         }
         .padding(.horizontal, 16)
         .frame(minHeight: 56)
-        .background(Theme.surface)
+        // Not under the strip a closed folding phone has at its side.
+        .background(Theme.surface, ignoresSafeAreaEdges: .top)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.borderSoft).frame(height: 1) }
     }
 }
@@ -344,7 +422,7 @@ struct SidebarPanel: View {
             .padding(rail.collapsed ? 8 : 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .bottom) { Rectangle().fill(Theme.sidebarBorder).frame(height: 1) }
-            ScrollView {
+            ScrollViewReader { scroller in ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     let groups = SectionGroup.allCases.map { group in
                         (group, group.sections.filter { $0.isVisible(in: workspace, olfatoShown: badges.olfatoShown, pharmacyShown: badges.pharmacyShown) })
@@ -362,7 +440,7 @@ struct SidebarPanel: View {
                         }
                         VStack(spacing: 4) {
                             ForEach(entry.1) { section in
-                                SidebarItem(section: section, count: badges.count(section), selected: section == selection) { choose(section) }
+                                SidebarItem(section: section, count: badges.count(section), selected: section == selection) { choose(section) }.id(section)
                             }
                         }
                     }
@@ -370,6 +448,8 @@ struct SidebarPanel: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 12)
             }
+            // The page it is on is in sight, however short the screen.
+            .onAppear { if let selection { scroller.scrollTo(selection) } } }
             SidebarAccountRow(choose: choose)
                 .padding(rail.collapsed ? 8 : 12)
                 .overlay(alignment: .top) { Rectangle().fill(Theme.sidebarBorder).frame(height: 1) }
@@ -379,7 +459,7 @@ struct SidebarPanel: View {
 
 /// One page in the sidebar: 32 tall, icon 16, label 14; chosen = PAW Blue
 /// with a gold edge and white bold words; its number in a red capsule.
-private struct SidebarItem: View {
+struct SidebarItem: View {
     let section: ProviderSection
     let count: Int
     let selected: Bool
@@ -395,7 +475,7 @@ private struct SidebarItem: View {
                         // No room beside the name: the number sits on the icon's corner.
                         .overlay {
                             CountBadge(count: count)
-                                .overlay { if count > 0 { Capsule().strokeBorder(Theme.sidebarBackground, lineWidth: Theme.borderWidth) } }
+                                .overlay { if count > 0 { Capsule().strokeBorder(rail.onStrip ? Theme.menuStrip : Theme.sidebarBackground, lineWidth: Theme.borderWidth) } }
                                 .scaleEffect(0.85)
                                 .offset(x: 15, y: -12)
                         }
@@ -409,7 +489,7 @@ private struct SidebarItem: View {
                     .padding(.horizontal, 12)
                 }
             }
-            .foregroundStyle(selected ? Theme.sidebarActiveInk : Theme.inkSoft)
+            .foregroundStyle(selected ? Theme.sidebarActiveInk : rail.onStrip ? Theme.inkStrong : Theme.inkSoft)
             .frame(minHeight: 44)
             .background {
                 if selected {
@@ -579,61 +659,6 @@ struct LocationMenu: View {
     }
 }
 
-// MARK: - iPad
-
-/// The sidebar beside the page, whole or as a rail of icons, remembered on this iPad. Its own
-/// layout, not a split view: a split view hides its sidebar where there is little room (an iPad
-/// upright), and it has no rail to be.
-private struct SidebarShell: View {
-    let selection: ProviderSection
-    let choose: (ProviderSection) -> Void
-    @EnvironmentObject private var workspace: Workspace
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage("pawmiaw.negocios.sidebar.collapsed") private var collapsed = false
-    @State private var visited: [ProviderSection] = []
-
-    private var shape: some InsettableShape { RoundedRectangle(cornerRadius: 26, style: .continuous) }
-    private var mounted: [ProviderSection] { visited.contains(selection) ? visited : visited + [selection] }
-
-    var body: some View {
-        HStack(spacing: 0) {
-            SidebarPanel(selection: selection, choose: choose)
-                .frame(width: collapsed ? 72 : 256)
-                .frame(maxHeight: .infinity)
-                .background(Theme.sidebarBackground)
-                .clipShape(shape)
-                .overlay(shape.strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
-                .shadow(color: Theme.navy.opacity(0.08), radius: 14, x: 2, y: 4)
-                .padding(8)
-                .environment(\.sidebarRail, SidebarRail(collapsed: collapsed, toggle: toggle))
-                .accessibilityElement(children: .contain)
-            ZStack {
-                ForEach(mounted) { item in
-                    let isActive = item == selection
-                    NavigationStack {
-                        SectionView(section: item)
-                            .providerRoutes()
-                            .toolbar(.hidden, for: .navigationBar)
-                    }
-                    .opacity(isActive ? 1 : 0)
-                    .allowsHitTesting(isActive)
-                    .accessibilityHidden(!isActive)
-                    .zIndex(isActive ? 1 : 0)
-                }
-            }
-            .frame(maxWidth: .infinity)
-        }
-        .background(Theme.canvas.ignoresSafeArea())
-        .onAppear { if !visited.contains(selection) { visited.append(selection) } }
-        .onChange(of: selection) { _, next in if !visited.contains(next) { visited.append(next) } }
-        .onChange(of: workspace.current?.clinicId) { _, _ in visited = [selection] }
-    }
-
-    private func toggle() {
-        withAnimation(reduceMotion ? nil : .smooth(duration: 0.3)) { collapsed.toggle() }
-    }
-}
-
 // MARK: - Page bar
 
 extension View {
@@ -666,7 +691,7 @@ private struct ProviderPageBar: ViewModifier {
                     }
                 }
             }
-            .background(Theme.canvas.ignoresSafeArea())
+            .background(PageGround())
     }
 }
 

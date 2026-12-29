@@ -262,10 +262,7 @@ struct FormGrid<Content: View>: View {
     }
 
     var body: some View {
-        let columns = sizeClass == .compact
-            ? [GridItem(.flexible(), spacing: 12, alignment: .top)]
-            : [GridItem(.adaptive(minimum: minimum), spacing: 12, alignment: .top)]
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 12) { content() }
+        FilledGrid(minimum: sizeClass == .compact ? .infinity : minimum) { content() }
     }
 }
 
@@ -448,8 +445,7 @@ struct FormChoices<Value: Hashable>: View {
     }
 
     var body: some View {
-        let columns = stacked ? [GridItem(.flexible(), spacing: 12)] : [GridItem(.adaptive(minimum: minimum), spacing: 12)]
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
+        FilledGrid(minimum: stacked ? .infinity : minimum) {
             ForEach(options) { option in
                 let on = isOn(option.value)
                 let reason = option.unavailableReason?.nonEmpty
@@ -632,7 +628,7 @@ struct FormFacts: View {
 
     var body: some View {
         if !shown.isEmpty {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: minimum), spacing: 12)], alignment: .leading, spacing: 12) {
+            FilledGrid(minimum: minimum) {
                 ForEach(shown) { fact in
                     HStack(spacing: 12) {
                         if let icon = fact.icon?.nonEmpty { FormMark(icon, hue: fact.hue ?? blockHue ?? .sky) }
@@ -794,8 +790,8 @@ struct PetTile: View {
                   disabled: note?.disabled == true && !chosen, action: action)
     }
 
-    /// The pets' grid (web `.form-pets`): as many columns of at least 144 as fit.
-    static let grid = [GridItem(.adaptive(minimum: 144), spacing: 12, alignment: .top)]
+    /// The pets' grid (web `.form-pets`): as many columns of at least 144 as fit, filling the row.
+    static let grid = FilledGrid(minimum: 144)
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous) }
 

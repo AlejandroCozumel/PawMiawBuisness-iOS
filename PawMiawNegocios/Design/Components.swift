@@ -26,7 +26,7 @@ struct PageScroll<Content: View>: View {
                 .padding(.vertical, 16)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(ground.ignoresSafeArea())
+        .background(PageGround(color: ground))
         .refreshable { await refresh?() }
     }
 }
