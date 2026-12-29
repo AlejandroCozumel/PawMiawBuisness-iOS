@@ -662,11 +662,36 @@ struct LocationMenu: View {
 // MARK: - Page bar
 
 extension View {
-    /// A page's bar: no duplicate text title (each page's `ModuleHeader` carries it).
-    /// Root sections hide the system bar; pushed pages show `<` plus the PawMiaw wordmark on iPhone
-    /// (and `<` alone on iPad beside the docked sidebar).
+    /// A page's bar. Root sections hide the system bar and keep the wordmark (`ProviderTopBar`). An
+    /// opened page's bar says what is open (the owner, 29 Dec 2026): on a phone its `ModuleHeader` puts
+    /// its photo, name, line and round buttons there; on an iPad only once the header is scrolled past.
+    /// Until there is a header (loading, an error), a phone's bar has the page's title.
     func providerPage(_ title: String, root: Bool = false) -> some View {
         modifier(ProviderPageBar(title: title, root: root))
+    }
+}
+
+private extension View {
+    /// What scrolls under a bar with a name in it goes under the page's own ground: iOS's edge lets it
+    /// show through the name, and beside a closed fold's strip it covers the strip's colour too. The bar
+    /// stays while scrolling (iOS 27 hides it on a closed fold).
+    @ViewBuilder func groundUnderBar(_ on: Bool) -> some View {
+        let page = overlay(alignment: .top) {
+            if on {
+                LinearGradient(colors: [Theme.canvas, Theme.canvas.opacity(0)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 10)
+                    .background(alignment: .top) { Theme.canvas.frame(height: 0).background(Theme.canvas.ignoresSafeArea(edges: .top)) }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        if #available(iOS 27.0, *) {
+            page.scrollEdgeEffectHidden(on, for: .top).toolbarMinimizationBehavior(on ? .never : .automatic, for: .navigationBar)
+        } else if #available(iOS 26.0, *) {
+            page.scrollEdgeEffectHidden(on, for: .top)
+        } else {
+            page
+        }
     }
 }
 
@@ -674,13 +699,30 @@ private struct ProviderPageBar: ViewModifier {
     let title: String
     let root: Bool
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.isPresented) private var isPresented
+    @State private var headerInBar = false
+    /// The page in the window, under the bar.
+    @State private var page = CGRect.zero
 
     func body(content: Content) -> some View {
         content
+            .environment(\.pageBar, isPresented ? PageBar(phone: sizeClass != .regular, bottom: page.minY, width: page.width) : nil)
+            .onPreferenceChange(HeaderInBar.self) { headerInBar = $0 }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { page = $0 }
+            .groundUnderBar(isPresented)
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if sizeClass != .regular {
+                if sizeClass != .regular, isPresented {
+                    if !headerInBar {
+                        ToolbarItem(placement: .principal) {
+                            Text(title).font(.brandHeading(18, relativeTo: .headline)).foregroundStyle(Theme.inkStrong)
+                                .lineLimit(1)
+                                .frame(idealWidth: page.width, maxWidth: .infinity, alignment: .leading)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                    }
+                } else if sizeClass != .regular {
                     ToolbarItem(placement: .principal) {
                         Image("Wordmark")
                             .resizable()

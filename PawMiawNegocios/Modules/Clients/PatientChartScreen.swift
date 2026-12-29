@@ -270,6 +270,7 @@ struct ClientsChartView: View {
             icon: "paw-print",
             title: chart.pet.name,
             subtitle: subtitle(chart).nonEmpty ?? ClientsText.species(chart.pet.species),
+            barLine: [chart.pet.breed?.nonEmpty ?? ClientsText.species(chart.pet.species), ClientsText.age(chart.pet.birthDate), ClientsText.weight(chart.pet.weightGrams)].compactMap { $0?.nonEmpty }.joined(separator: " · "),
             accent: Theme.aqua,
             media: AnyView(PetAvatar(name: chart.pet.name, species: chart.pet.species, photoURL: chart.pet.photoUrl, size: wide ? 56 : 36)),
             titleAccessory: chart.isArchived ? AnyView(Chip(text: chart.died ? L("Deceased") : L("Archived"), tone: .muted)) : nil,

@@ -391,6 +391,7 @@ private struct HospDetailHeader<Actions: View>: View {
             icon: "paw-print",
             title: detail.petName,
             subtitle: aboutPet.nonEmpty,
+            barLine: detail.client?.name?.nonEmpty,
             accent: Theme.pink,
             media: AnyView(chartLink {
                 // The header's photo well: 36 on a phone, 56 wider.

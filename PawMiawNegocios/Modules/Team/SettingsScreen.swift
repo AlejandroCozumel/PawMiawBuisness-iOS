@@ -465,7 +465,8 @@ private struct TeamSettingsSectionPage: View {
             }
             TeamSettingsSectionBody(section: section, model: model)
         }
-        .providerPage(section.title)
+        // The card under it says the section.
+        .providerPage(L("Settings"))
         .onPreferenceChange(TeamUnsavedKey.self) { unsaved = $0 }
         // Leaving with unsaved changes asks first (switching sections on the web keeps drafts; here each is a page).
         .modifier(TeamLeaveGuard(dirty: !unsaved.isEmpty, message: LF("Your changes to %@ are not saved yet.", unsaved.joined(separator: ", "))))

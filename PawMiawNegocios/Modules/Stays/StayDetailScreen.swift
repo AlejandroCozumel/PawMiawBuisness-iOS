@@ -179,13 +179,14 @@ private struct StaysStayDetailView: View {
     private var header: some View {
         let pet = stay.petList.first
         let subtitle = "\(stay.clientName ?? "") · \(StaysDay.short(stay.checkInDay))\(stay.kind == "boarding" ? " – \(StaysDay.short(stay.checkOutDay))" : "")"
+        let barLine = "\(stay.clientName ?? "") · \(StaysDay.dayMonth(stay.checkInDay))\(stay.kind == "boarding" ? " – \(StaysDay.dayMonth(stay.checkOutDay))" : "")"
         let media = pet?.photoUrl == nil ? nil : AnyView(PetAvatar(name: pet?.petName, species: pet?.petSpecies, photoURL: pet?.photoUrl, size: 56))
         // The actions for this stage on their own line; a stay with none has no empty line.
         if hasActions {
-            ModuleHeader(icon: "bed-double", title: stay.petNames, subtitle: subtitle, accent: Theme.aqua, media: media,
+            ModuleHeader(icon: "bed-double", title: stay.petNames, subtitle: subtitle, barLine: barLine, accent: Theme.aqua, media: media,
                          stats: headerStats, actionsOnRow: true, storageKey: "stay") { actions }
         } else {
-            ModuleHeader(icon: "bed-double", title: stay.petNames, subtitle: subtitle, accent: Theme.aqua, media: media, stats: headerStats, storageKey: "stay")
+            ModuleHeader(icon: "bed-double", title: stay.petNames, subtitle: subtitle, barLine: barLine, accent: Theme.aqua, media: media, stats: headerStats, storageKey: "stay")
         }
     }
 

@@ -427,6 +427,7 @@ struct AppointmentDetailScreen: View {
             icon: "paw-print",
             title: a.petName,
             subtitle: "\(a.serviceLabel) · \(dateLabel)",
+            barLine: "\(a.serviceLabel) · \(a.start.map { DateText.relativeDay($0) } ?? dateLabel)",
             accent: Theme.aqua,
             media: AnyView(petMedia(a)),
             stats: journey(a, f).map(\.stat),

@@ -443,6 +443,8 @@ struct DrawerPage<Content: View>: View {
         } else {
             NavigationStack {
                 content()
+                    // The drawer has its own top: a header in it keeps its name, whatever page opened it.
+                    .environment(\.pageBar, nil)
                     .navigationTitle(title)
                     .toolbar(.hidden, for: .navigationBar)
                     .safeAreaInset(edge: .top, spacing: 0) { DrawerHead(title: title, closeTitle: L("Close")) { dismiss() } }

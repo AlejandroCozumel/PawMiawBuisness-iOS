@@ -18,12 +18,18 @@ struct PageScroll<Content: View>: View {
     var refresh: (() async -> Void)? = nil
     @ViewBuilder let content: () -> Content
 
+    private enum Anchor { case top }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: spacing) { content() }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 16)
+        ScrollViewReader { scroller in
+            ScrollView {
+                VStack(alignment: .leading, spacing: spacing) { content() }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 16)
+                    .id(Anchor.top)
+            }
+            .environment(\.pageToTop, PageToTop { withAnimation { scroller.scrollTo(Anchor.top, anchor: .top) } })
         }
         .scrollDismissesKeyboard(.interactively)
         .background(PageGround(color: ground))

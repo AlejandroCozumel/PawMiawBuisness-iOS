@@ -294,6 +294,7 @@ struct ClientDetailScreen: View {
             icon: "users-round",
             title: client.ownerName,
             subtitle: missingContact ? nil : contact,
+            barLine: missingContact ? nil : phone ?? email ?? contact,
             accent: Theme.lime,
             media: AnyView(Avatar(name: client.ownerName, imageURL: client.photoUrl, size: wide ? 56 : 36)),
             titleAccessory: AnyView(HStack(spacing: 6) {

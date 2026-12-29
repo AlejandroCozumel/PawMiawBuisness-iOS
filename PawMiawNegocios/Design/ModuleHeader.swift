@@ -6,8 +6,64 @@
 //  its stats. The expanded summary opens by default on iPad. The folded
 //  layout shows the same stats as chips and remembers the choice per page.
 //
+//  On an opened page its name goes in the page's bar (`PageBar`): on a phone the photo, the name, one
+//  line and the round buttons live there and the card starts with its chips; on an iPad the card stays
+//  whole and the bar takes the photo and the name once the card is scrolled past.
+//
 
 import SwiftUI
+
+/// The bar of the opened page a header is on; nil on a section's own page and in a drawer.
+struct PageBar: Equatable {
+    /// A phone's: the header's name is always in it.
+    let phone: Bool
+    /// Where the bar ends, down the window.
+    let bottom: CGFloat
+    /// The page's width: iOS centres what a bar holds at its own size, so it asks for all of it and
+    /// gets what the back button leaves.
+    let width: CGFloat
+}
+
+/// Back to the page's top (`PageScroll`): what a button in the bar opens is up there.
+struct PageToTop {
+    let action: () -> Void
+    func callAsFunction() { action() }
+}
+
+extension EnvironmentValues {
+    @Entry var pageBar: PageBar? = nil
+    @Entry var pageToTop: PageToTop? = nil
+}
+
+/// The page has a header, and it is what the bar shows.
+struct HeaderInBar: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+/// One line of the bar, which says when it didn't fit.
+private struct BarText: View {
+    let text: String
+    let font: Font
+    let color: Color
+    @Binding var cut: Bool
+    @State private var shown: CGFloat = 0
+    @State private var whole: CGFloat = 0
+
+    var body: some View {
+        Text(text).font(font).foregroundStyle(color).lineLimit(1)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { shown = $0; check() }
+            .background(alignment: .leading) {
+                Text(text).font(font).lineLimit(1).fixedSize().hidden()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { whole = $0; check() }
+            }
+    }
+
+    private func check() {
+        guard shown > 0, whole > 0 else { return }
+        cut = whole > shown + 1
+    }
+}
 
 /// The round icon well every provider card and header uses (web `IconBadge`;
 /// the provider workspace draws them round).
@@ -81,6 +137,9 @@ struct ModuleHeader<Actions: View, Footer: View>: View {
     let icon: String
     let title: String
     var subtitle: String? = nil
+    /// The one line under the name in a phone's bar, where the subtitle is too long for it or says
+    /// something else first (whose pet it is). The whole subtitle is then in the opened card.
+    var barLine: String? = nil
     var accent: Color = Theme.blue
     /// A photo in place of the icon (a pet, a person).
     var media: AnyView? = nil
@@ -104,12 +163,39 @@ struct ModuleHeader<Actions: View, Footer: View>: View {
     /// The fold chosen by a tap on this screen; nil until then.
     @State private var tapped: Bool? = nil
     @State private var gridWidth: CGFloat = 0
+    @Environment(\.pageBar) private var pageBar
+    @Environment(\.pageToTop) private var pageToTop
+    @Environment(\.menuStripEdge) private var stripEdge
+    @State private var titleCut = false
+    @State private var lineCut = false
+    /// An iPad's: the card's name has gone under the bar.
+    @State private var passed = false
+    /// A phone's card with its name in the bar and nothing else to say isn't drawn.
+    @State private var faceHeight: CGFloat?
+    @State private var footerHeight: CGFloat?
+    /// The open card's words over its numbers: none, no room for them.
+    @State private var openFace: CGFloat = 1
+
+    /// The name is in the page's bar, not in the card.
+    private var inBar: Bool { pageBar?.phone == true }
+    /// A sentence ("Confirm, propose other dates or decline.") is for the opened card: the bar would only cut it.
+    private var shownBarLine: String? {
+        if let barLine { return barLine.nonEmpty }
+        guard let subtitle = subtitle?.nonEmpty, !subtitle.hasSuffix(".") || subtitle.count < 32 else { return nil }
+        return subtitle
+    }
+    /// The bar doesn't say all of the subtitle: the opened card does.
+    private var subtitleInCard: Bool { subtitle?.nonEmpty != nil && (!inBar || lineCut || shownBarLine != subtitle?.nonEmpty) }
+    private var bare: Bool {
+        guard inBar, (footerHeight ?? 1) < 1 else { return false }
+        return collapsed ? (faceHeight ?? 1) < 1 : openFace < 1 && stats.isEmpty && (!actionsOnRow || Actions.self == EmptyView.self)
+    }
 
     private var wide: Bool { sizeClass == .regular }
 
     private var foldKey: String? { storageKey.map { "header-collapsed:\($0)" } }
 
-    private var canCollapse: Bool { !stats.isEmpty || subtitle?.nonEmpty != nil }
+    private var canCollapse: Bool { !stats.isEmpty || subtitleInCard }
 
     /// Folded or open (web provider-module-header.tsx): what the person chose for this page
     /// (remembered once they fold or open it), else the screen's default — folded on an
@@ -124,6 +210,7 @@ struct ModuleHeader<Actions: View, Footer: View>: View {
     private func setCollapsed(_ value: Bool) {
         withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.34)) { tapped = value }
         if let foldKey { UserDefaults.standard.set(value, forKey: foldKey) }
+        if inBar, !value { pageToTop?() }
     }
 
     var body: some View {
@@ -131,8 +218,69 @@ struct ModuleHeader<Actions: View, Footer: View>: View {
             if collapsed { folded } else { open }
             VStack(spacing: 0) { footer() }
                 .background { Rectangle().fill(Theme.surface) }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
         }
         .moduleHeroSurface()
+        .frame(height: bare ? 0 : nil)
+        .opacity(bare ? 0 : 1)
+        .accessibilityHidden(bare)
+        .onGeometryChange(for: Bool.self) { [bottom = pageBar?.bottom ?? 0] in $0.frame(in: .global).minY + 60 < bottom } action: { passed = $0 }
+        .onChange(of: drawer != nil) { _, opened in if inBar, opened { pageToTop?() } }
+        .preference(key: HeaderInBar.self, value: pageBar != nil)
+        .toolbar {
+            if let pageBar {
+                ToolbarItem(placement: .principal) {
+                    barIdentity(phone: pageBar.phone)
+                        .opacity(pageBar.phone || passed ? 1 : 0)
+                        .animation(.easeOut(duration: 0.18), value: passed)
+                        .accessibilityHidden(!pageBar.phone && !passed)
+                }
+            }
+        }
+    }
+
+    // MARK: In the bar
+
+    private func barIdentity(phone: Bool) -> some View {
+        HStack(spacing: 10) {
+            barLead
+            VStack(alignment: .leading, spacing: 0) {
+                BarText(text: title, font: .brandHeading(18, relativeTo: .headline), color: Theme.inkStrong, cut: $titleCut)
+                    .accessibilityAddTraits(.isHeader)
+                if let line = shownBarLine {
+                    BarText(text: line, font: .brandText(12.5, weight: .semibold), color: Theme.inkSoft, cut: $lineCut)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if phone { buttons }
+        }
+        // Beside the closed fold's strip the bar runs to its very edge.
+        .padding(.trailing, stripEdge == .trailing ? 16 : 0)
+        .frame(idealWidth: pageBar?.width, maxWidth: .infinity, alignment: .leading)
+        // The bar is as tall as iOS makes it: its words grow only as far as they fit.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
+
+    /// The same photo; without one, the icon on its own pale colour (the bar has no hero behind it).
+    @ViewBuilder private var barLead: some View {
+        if let media {
+            // Drawn at the size the card gives it, then made to fit.
+            let drawn: CGFloat = wide ? 56 : 36
+            media.frame(width: drawn, height: drawn).clipShape(Circle())
+                .scaleEffect(36 / drawn).frame(width: 36, height: 36)
+        } else {
+            Glyph(icon, size: 18).foregroundStyle(Theme.inkStrong)
+                .frame(width: 36, height: 36)
+                .background(Theme.wash(accent, 30), in: Circle())
+        }
+    }
+
+    /// The whole name, when the bar cut it.
+    @ViewBuilder private var cutTitle: some View {
+        if titleCut {
+            Text(title).font(.brandHeading(18, relativeTo: .title3)).foregroundStyle(Theme.inkStrong)
+                .fixedSize(horizontal: false, vertical: true).movesWithDay()
+        }
     }
 
     private func drawerCard(_ drawer: AnyView) -> some View {
@@ -171,31 +319,36 @@ struct ModuleHeader<Actions: View, Footer: View>: View {
                     }
                     if let drawer { drawerCard(drawer).transition(.opacity) }
                 } else {
-                    HStack(alignment: .center, spacing: 12) {
+                    if inBar {
+                        cutTitle
+                    } else {
                         HStack(alignment: .center, spacing: 12) {
-                            lead(size: 36)
-                            heading(20)
+                            HStack(alignment: .center, spacing: 12) {
+                                lead(size: 36)
+                                heading(20)
+                            }
+                            .movesWithDay()
+                            Spacer(minLength: 8)
+                            buttons
                         }
-                        .movesWithDay()
-                        Spacer(minLength: 8)
-                        buttons
                     }
                     if let drawer { drawerCard(drawer).transition(.opacity) }
                     if let titleAccessory {
                         FlowLayout(spacing: 6) { titleAccessory }
-                            .padding(.top, -4)
+                            .padding(.top, inBar ? 0 : -4)
                             .movesWithDay()
                     }
-                    if let subtitle = subtitle?.nonEmpty {
-                        Text(subtitle).font(.brandText(13, weight: .medium)).foregroundStyle(Theme.inkStrong).lineLimit(2)
-                            .padding(.top, -4)
+                    if subtitleInCard, let subtitle = subtitle?.nonEmpty {
+                        Text(subtitle).font(.brandText(13, weight: .medium)).foregroundStyle(Theme.inkStrong).lineLimit(inBar ? nil : 2)
+                            .padding(.top, inBar ? 0 : -4)
                             .movesWithDay()
                     }
                     if !actionsOnRow, Actions.self != EmptyView.self { actionRow(wraps: true) }
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { openFace = $0 }
             .padding(.horizontal, wide ? 24 : 16)
-            .padding(.vertical, wide ? 16 : 12)
+            .padding(.vertical, inBar && openFace < 1 ? (actionsOnRow ? 6 : 0) : wide ? 16 : 12)
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if actionsOnRow, Actions.self != EmptyView.self {
@@ -335,10 +488,14 @@ struct ModuleHeader<Actions: View, Footer: View>: View {
             if wide {
                 wideHeader { foldedTitle }
             } else {
-                HStack(spacing: 12) {
-                    foldedTitle
-                    Spacer(minLength: 8)
-                    buttons
+                if inBar {
+                    cutTitle
+                } else {
+                    HStack(spacing: 12) {
+                        foldedTitle
+                        Spacer(minLength: 8)
+                        buttons
+                    }
                 }
             }
             if let drawer { drawerCard(drawer).transition(.opacity) }
@@ -364,8 +521,9 @@ struct ModuleHeader<Actions: View, Footer: View>: View {
                 actionRow(wraps: true)
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { faceHeight = $0 }
         .padding(.horizontal, wide ? 20 : 16)
-        .padding(.vertical, 10)
+        .padding(.vertical, inBar ? 12 : 10)
     }
 
     private var foldedTitle: some View {
@@ -403,14 +561,14 @@ extension View {
 }
 
 extension ModuleHeader where Footer == EmptyView {
-    init(icon: String, title: String, subtitle: String? = nil, accent: Color = Theme.blue, media: AnyView? = nil, titleAccessory: AnyView? = nil, tool: AnyView? = nil, drawer: AnyView? = nil, stats: [ModuleStat] = [], actionsOnRow: Bool = false, storageKey: String? = nil, @ViewBuilder actions: @escaping () -> Actions) {
-        self.init(icon: icon, title: title, subtitle: subtitle, accent: accent, media: media, titleAccessory: titleAccessory, tool: tool, drawer: drawer, stats: stats, actionsOnRow: actionsOnRow, storageKey: storageKey, actions: actions, footer: { EmptyView() })
+    init(icon: String, title: String, subtitle: String? = nil, barLine: String? = nil, accent: Color = Theme.blue, media: AnyView? = nil, titleAccessory: AnyView? = nil, tool: AnyView? = nil, drawer: AnyView? = nil, stats: [ModuleStat] = [], actionsOnRow: Bool = false, storageKey: String? = nil, @ViewBuilder actions: @escaping () -> Actions) {
+        self.init(icon: icon, title: title, subtitle: subtitle, barLine: barLine, accent: accent, media: media, titleAccessory: titleAccessory, tool: tool, drawer: drawer, stats: stats, actionsOnRow: actionsOnRow, storageKey: storageKey, actions: actions, footer: { EmptyView() })
     }
 }
 
 extension ModuleHeader where Actions == EmptyView, Footer == EmptyView {
-    init(icon: String, title: String, subtitle: String? = nil, accent: Color = Theme.blue, media: AnyView? = nil, titleAccessory: AnyView? = nil, tool: AnyView? = nil, drawer: AnyView? = nil, stats: [ModuleStat] = [], storageKey: String? = nil) {
-        self.init(icon: icon, title: title, subtitle: subtitle, accent: accent, media: media, titleAccessory: titleAccessory, tool: tool, drawer: drawer, stats: stats, actionsOnRow: false, storageKey: storageKey, actions: { EmptyView() }, footer: { EmptyView() })
+    init(icon: String, title: String, subtitle: String? = nil, barLine: String? = nil, accent: Color = Theme.blue, media: AnyView? = nil, titleAccessory: AnyView? = nil, tool: AnyView? = nil, drawer: AnyView? = nil, stats: [ModuleStat] = [], storageKey: String? = nil) {
+        self.init(icon: icon, title: title, subtitle: subtitle, barLine: barLine, accent: accent, media: media, titleAccessory: titleAccessory, tool: tool, drawer: drawer, stats: stats, actionsOnRow: false, storageKey: storageKey, actions: { EmptyView() }, footer: { EmptyView() })
     }
 }
 

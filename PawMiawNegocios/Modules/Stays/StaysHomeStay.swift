@@ -115,12 +115,13 @@ struct StaysHomeStayView: View {
     private var header: some View {
         let pet = stay.petList.first
         let subtitle = "\(stay.clientName ?? "") · \(StaysDay.short(stay.checkInDay)) – \(StaysDay.short(stay.checkOutDay))"
+        let barLine = "\(stay.clientName ?? "") · \(StaysDay.dayMonth(stay.checkInDay)) – \(StaysDay.dayMonth(stay.checkOutDay))"
         let media = pet?.photoUrl == nil ? nil : AnyView(PetAvatar(name: pet?.petName, species: pet?.petSpecies, photoURL: pet?.photoUrl, size: 56))
         if hasActions {
-            ModuleHeader(icon: "house", title: stay.petNames, subtitle: subtitle, accent: Theme.aqua, media: media,
+            ModuleHeader(icon: "house", title: stay.petNames, subtitle: subtitle, barLine: barLine, accent: Theme.aqua, media: media,
                          stats: headerStats, actionsOnRow: true, storageKey: "home-stay") { actions }
         } else {
-            ModuleHeader(icon: "house", title: stay.petNames, subtitle: subtitle, accent: Theme.aqua, media: media, stats: headerStats, storageKey: "home-stay")
+            ModuleHeader(icon: "house", title: stay.petNames, subtitle: subtitle, barLine: barLine, accent: Theme.aqua, media: media, stats: headerStats, storageKey: "home-stay")
         }
     }
 

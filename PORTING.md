@@ -159,6 +159,25 @@ the right. On an iPad a row may keep real columns.
 Home's rows are `EdgeRow` and `EdgeRowBody` (`Design/Components.swift`). Buttons under an `EmptyState`
 go in a `FlowLayout(centered: true)`.
 
+### The bar of an opened page
+
+A page opened from another says what it is in its own bar (the owner, 29 Dec 2026). `ModuleHeader` does it
+by itself (`PageBar`, set by `providerPage`): a page never draws its bar.
+
+- **Phone** (and a folding one closed): no wordmark. Back, the real photo (else the icon on its pale
+  colour, or initials), the name, one line, and the header's round buttons (`tool`, the fold's). The card
+  under it starts with its chips and has no title row; with nothing else to say it isn't drawn. Folded,
+  the card still shows its numbers and its actions.
+- **Tablet, iPad and an open fold**: the card stays whole; the photo and the name come into the bar once
+  the card is scrolled past.
+- `barLine` is the bar's line where the subtitle is too long or says something else first (whose pet it
+  is): keep it to one short fact or two. A sentence never goes in the bar. What the bar cuts (a long
+  name) or leaves out is in the card.
+- A page with no `ModuleHeader`, or one still loading, has its page title in the bar. A section's own page
+  keeps the wordmark. In a drawer
+  or a form nothing changes. The page's own ground lies under the bar (`groundUnderBar`), and iOS 27
+  doesn't hide it while scrolling.
+
 ### Moving between days
 
 `glidesBetweenDays(shown:asked:)` (`Design/DayGlide.swift`) on every page with a day or a week to

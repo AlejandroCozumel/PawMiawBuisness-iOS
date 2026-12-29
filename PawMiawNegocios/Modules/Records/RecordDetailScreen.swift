@@ -305,6 +305,7 @@ struct RecordDetailScreen: View {
             icon: record.kind.systemImage,
             title: record.titleText,
             subtitle: [record.kind.label, record.petText, record.clientText, RecordsText.longDate(record.eventAt)].joined(separator: " · "),
+            barLine: "\(record.petText) · \(DateText.date(record.eventAt))",
             accent: Theme.aqua,
             media: AnyView(GeometryReader { proxy in
                 PetAvatar(name: record.petName, species: record.petSpecies, photoURL: record.petPhotoUrl, size: proxy.size.width)
