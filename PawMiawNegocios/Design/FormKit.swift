@@ -318,6 +318,8 @@ struct FormChoice<Footer: View>: View {
     var multiple: Bool = false
     var disabled: Bool = false
     var invalid: Bool = false
+    /// The mark over the title, for several side by side on a phone (the words get the whole card).
+    var markOver: Bool = false
     /// Under a hairline: a price, whether it is free, why it can't be chosen.
     let footer: Footer
     let onSelect: () -> Void
@@ -346,27 +348,28 @@ struct FormChoice<Footer: View>: View {
     var body: some View {
         Button(action: onSelect) {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .center, spacing: 12) {
-                    if icon?.nonEmpty != nil || emoji?.nonEmpty != nil || photoURL?.nonEmpty != nil {
-                        FormMark(icon?.nonEmpty ?? "map-pin", hue: shownHue, dimmed: disabled, emoji: emoji, photoURL: photoURL)
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(title).font(.brandHeading(16, relativeTo: .headline)).foregroundStyle(Theme.inkStrong)
-                                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                            if let badge = badge?.nonEmpty { Chip(badge, color: shownHue.color, percent: 24, dot: true, size: .small) }
+                if markOver, hasMark {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 0) {
+                            mark
+                            Spacer(minLength: 4)
+                            tick
                         }
-                        if let detail = detail?.nonEmpty {
-                            Text(detail).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
-                                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                        }
+                        words
                     }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    ChoiceTick(on: selected, invalid: invalid).opacity(selected || (multiple && !disabled) ? 1 : 0)
+                } else {
+                    HStack(alignment: .center, spacing: 12) {
+                        if hasMark { mark }
+                        words.frame(maxWidth: .infinity, alignment: .leading)
+                        tick
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
                 if Footer.self != EmptyView.self {
                     VStack(spacing: 0) {
                         StitchedDivider()
@@ -392,6 +395,37 @@ struct FormChoice<Footer: View>: View {
         .disabled(disabled)
         .animation(.easeOut(duration: 0.16), value: selected)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var hasMark: Bool { icon?.nonEmpty != nil || emoji?.nonEmpty != nil || photoURL?.nonEmpty != nil }
+
+    private var mark: some View {
+        FormMark(icon?.nonEmpty ?? "map-pin", hue: shownHue, dimmed: disabled, emoji: emoji, photoURL: photoURL)
+    }
+
+    private var tick: some View {
+        ChoiceTick(on: selected, invalid: invalid).opacity(selected || (multiple && !disabled) ? 1 : 0)
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title).font(.brandHeading(16, relativeTo: .headline)).foregroundStyle(Theme.inkStrong)
+                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                if let badge = badge?.nonEmpty { Chip(badge, color: shownHue.color, percent: 24, dot: true, size: .small) }
+            }
+            if let detail = detail?.nonEmpty {
+                Text(detail).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
+                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// The same card with its mark over the title.
+    func over() -> Self {
+        var copy = self
+        copy.markOver = true
+        return copy
     }
 }
 

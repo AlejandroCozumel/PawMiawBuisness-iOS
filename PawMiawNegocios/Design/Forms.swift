@@ -587,7 +587,7 @@ struct ChoiceCards<Value: Hashable>: View {
         HStack(alignment: .top, spacing: 12) {
             ForEach(Array(options.enumerated()), id: \.offset) { index, option in
                 FormChoice(title: option.title, icon: icons.indices.contains(index) ? icons[index] : nil,
-                           selected: option.value == selection) { selection = option.value }
+                           selected: option.value == selection) { selection = option.value }.over()
             }
         }
         .fixedSize(horizontal: false, vertical: true)

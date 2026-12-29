@@ -138,6 +138,8 @@ struct ClientDetailScreen: View {
     private var canAddRecords: Bool { workspace.can(.recordsCreate) && (workspace.can(.recordsAssignSelf) || workspace.can(.recordsAssignAnyone)) }
     private var seesMoney: Bool { workspace.moneyLevel >= .charging }
     private var wide: Bool { sizeClass == .regular }
+    /// The pets card's width: its columns need room beside the pet's name (an open Duo and a narrow iPad stack them).
+    @State private var petsWidth: CGFloat = 0
 
     var body: some View {
         Group {
@@ -443,7 +445,7 @@ struct ClientDetailScreen: View {
                 ForEach(Array(pets.enumerated()), id: \.element.id) { index, pet in
                     if index > 0 { RowDivider() }
                     ClientsPetRow(
-                        client: client, pet: pet, activity: page.petActivity[pet.id], wide: wide,
+                        client: client, pet: pet, activity: page.petActivity[pet.id], wide: wide && petsWidth >= 880,
                         canBook: canBook && pet.isActive && !client.isArchived,
                         canAddRecord: canAddRecords, canEdit: workspace.can(.petsEdit),
                         onOpen: { route = .clientPet(clientId: client.id, petId: pet.id) },
@@ -462,6 +464,7 @@ struct ClientDetailScreen: View {
                 }
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { petsWidth = $0 }
     }
 
     private func useLinkedName(_ client: ClientsClient, _ name: String) {
