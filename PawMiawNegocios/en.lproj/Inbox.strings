@@ -9,6 +9,8 @@
 "Sign@notification" = "Sign";
 "Schedule@action" = "Schedule";
 "Open visit@notification" = "Open visit";
+
+"Open session@notification" = "Open session";
 "Open@notification" = "Open";
 "Active@show" = "Active";
 "Everyone@for" = "Everyone";

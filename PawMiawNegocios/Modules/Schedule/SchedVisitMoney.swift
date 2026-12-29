@@ -40,6 +40,7 @@ struct SchedAdmitSheet: View {
     @State private var attendingId = ""
     @State private var estimate: Int?
     @State private var deposit: Int?
+    @State private var depositRevision = 0
     @State private var signHere = false
     @State private var admitNow = true
     @State private var internalNote = ""
@@ -140,6 +141,19 @@ struct SchedAdmitSheet: View {
                 FormGrid {
                     MoneyField(label: L("Estimate"), cents: $estimate, key: "estimate", form: form)
                     MoneyField(label: L("Deposit"), cents: $deposit, key: "deposit", form: form)
+                        .id(depositRevision)
+                }
+                if let estimate, estimate >= 3 {
+                    FlowLayout(spacing: 8) {
+                        ForEach([30, 50], id: \.self) { percent in
+                            let cents = (estimate * percent + 50) / 100
+                            CashMethodPill(title: LF("Deposit %d%% of estimate", percent), isOn: deposit == cents) {
+                                deposit = cents
+                                depositRevision += 1
+                                form.clear("deposit")
+                            }
+                        }
+                    }
                 }
                 if hasEstimate {
                     Text(LF("The family signs an estimate of %@.", Money.format(estimate ?? 0, currency: nil))).font(Theme.text(12)).foregroundStyle(Theme.inkSoft)

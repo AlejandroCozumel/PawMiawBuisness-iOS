@@ -759,6 +759,12 @@ struct SchedCancelPreview: Decodable {
     let fee: Fee?
     /// The business's late-cancel window; nil = never late.
     let windowHours: Int?
+    /// What a no-show costs, to charge or waive; nil when the business has no fee (or an older server).
+    var noShowFee: Fee? = nil
+
+    var missedFee: SchedFeeRequired? {
+        noShowFee?.amount.map { SchedFeeRequired(kind: "no_show", amount: $0, currency: noShowFee?.currency) }
+    }
 
     /// The late-cancellation fee the family's cancel would take, when it applies.
     var familyFee: SchedFeeRequired? {

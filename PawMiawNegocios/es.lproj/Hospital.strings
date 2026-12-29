@@ -795,3 +795,11 @@
 
 "Team only — never shown to the family." = "Solo para el equipo — nunca se muestra a la familia.";
 "Visible to %@ in PawMiaw." = "Visible para %@ en PawMiaw.";
+
+"This patient is also checked in for a stay" = "Este paciente también está en una estancia";
+
+"Coordinate care with the stays team before giving food or medication." = "Coordina los cuidados con el equipo de estancias antes de dar comida o medicamentos.";
+
+"Waiting for pickup" = "En espera de recogida";
+
+"Complete the follow-up at pickup. After two hours the managers get a reminder." = "Completa el seguimiento al entregar la mascota. Después de dos horas se avisa a los responsables.";

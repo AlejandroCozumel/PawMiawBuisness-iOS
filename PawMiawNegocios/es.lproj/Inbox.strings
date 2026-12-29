@@ -263,3 +263,5 @@
 "Show %d more sources" = "Mostrar %d fuentes más";
 "p. %d@source" = "pág. %d";
 "page %d@source" = "página %d";
+
+"Open session@notification" = "Abrir la sesión";

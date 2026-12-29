@@ -6,7 +6,8 @@
 //  and "the day kept" in lib/home-visits.ts). Every Arrive, Finish, home-stay
 //  arrival and leave, and a walk's route, is written to this phone first — so
 //  the card flips at once and a dead zone loses nothing — then sent in the
-//  order it was pressed, with the time it was pressed. Today's list as it last
+//  order it was pressed, with the time it was pressed. A group walk's pickups,
+//  start, "back home" and finish go the same way when there is no signal. Today's list as it last
 //  loaded is kept too, to read the day with no signal. Both are kept per
 //  business and person, emptied as the server takes each press, and dropped at
 //  sign-out. The app sends while it is open (no background sending).
@@ -88,9 +89,9 @@ final class SvcConnectivity: ObservableObject {
 
 struct SvcOutboxEntry: Codable, Identifiable, Equatable {
     let id: String
-    /// arrive, finish, stay_arrive, stay_leave, route_points.
+    /// arrive, finish, stay_arrive, stay_leave, route_points; a group walk's: group_check_in, group_start, group_home, group_finish.
     let kind: String
-    /// The card it belongs to (`a_…` / `s_…`).
+    /// The card it belongs to (`a_…` / `s_…`), or the group session (`g_…`).
     let itemId: String
     let path: String
     var body: [String: JSONValue]
@@ -122,6 +123,8 @@ final class SvcOutbox: ObservableObject {
     static let maxAge: TimeInterval = 12 * 3600
 
     @Published private(set) var entries: [SvcOutboxEntry]
+    /// What the server said is still under way when this person arrived somewhere else (an earlier day's too).
+    @Published private(set) var stillOpen: [SvcStillOpen] = []
     private let key: String?
     private var flushing = false
     private var timer: Task<Void, Never>?
@@ -166,6 +169,7 @@ final class SvcOutbox: ObservableObject {
             guard UserDefaults.standard.object(forKey: "pawmiaw_negocios_user") == nil else { return }
             Task { @MainActor in
                 guard !SvcOutbox.stores.isEmpty else { return }
+                SvcGroupWalkRecorder.shared.reset()
                 SvcOutbox.stores.removeAll()
                 SvcDeviceStore.clearAll()
             }
@@ -181,6 +185,16 @@ final class SvcOutbox: ObservableObject {
     var waiting: [SvcOutboxEntry] { entries.filter { $0.isPress && $0.state != "failed" } }
     var failed: [SvcOutboxEntry] { entries.filter { $0.isPress && $0.state == "failed" } }
 
+    /// The presses a card already shows: none from a refused one on, for the ones behind it can't go through either.
+    private var shown: [SvcOutboxEntry] {
+        var refused = Set<String>()
+        return entries.filter { entry in
+            guard entry.isPress else { return false }
+            if entry.state == "failed" { refused.insert(entry.itemId) }
+            return !refused.contains(entry.itemId)
+        }
+    }
+
     var pending: [String: SvcPending] {
         var out: [String: SvcPending] = [:]
         for entry in waiting {
@@ -190,9 +204,9 @@ final class SvcOutbox: ObservableObject {
     }
 
     /// The day as the person left it: a press not sent yet already shows on its card at the time it was pressed.
-    /// A failed press shows nothing — the card is as the server has it.
+    /// A failed press shows nothing, nor do the ones behind it — the card is as the server has it.
     func apply(_ items: [SvcHomeVisitItem]) -> [SvcHomeVisitItem] {
-        let presses = waiting
+        let presses = shown
         guard !presses.isEmpty else { return items }
         return items.map { item in
             var next = item
@@ -213,6 +227,48 @@ final class SvcOutbox: ObservableObject {
             return next
         }
     }
+
+    /// A group session as the person left it, with this phone's unsent presses on it.
+    func apply(_ session: SvcSessionDetail) -> SvcSessionDetail {
+        let presses = shown.filter { $0.itemId == SvcGroupWalkRecorder.key(session.id) }
+        guard !presses.isEmpty else { return session }
+        var next = session
+        func move(_ from: [String], to status: String, only id: String? = nil) {
+            for index in next.pets.indices where from.contains(next.pets[index].status) && (id == nil || next.pets[index].appointmentId == id) { next.pets[index].status = status }
+        }
+        for entry in presses {
+            // "/provider-appointments/<id>/check-in": whose it is.
+            let pet = entry.path.split(separator: "/").dropFirst().first.map(String.init)
+            switch entry.kind {
+            case "group_check_in": move(["scheduled"], to: "checked_in", only: pet)
+            case "group_start": move(entry.body["everyone"] == .bool(true) ? ["scheduled", "checked_in"] : ["checked_in"], to: "in_progress")
+            case "group_home": move(["in_progress"], to: "completed", only: pet)
+            case "group_finish": move(["in_progress"], to: "completed")
+            default: break
+            }
+        }
+        return next
+    }
+
+    /// A group session's press: sent now, or kept with its time when there is no signal (or an earlier one still waits).
+    /// The server's answer; nil when it was kept.
+    func press(_ kind: String, sessionId: String, path: String, body: [String: JSONValue] = [:]) async throws -> Data? {
+        let itemId = SvcGroupWalkRecorder.key(sessionId), pressedAt = Date()
+        let behind = entries.contains { $0.itemId == itemId && $0.isPress }
+        if SvcConnectivity.shared.online && !behind {
+            var payload = body
+            payload["at"] = .string(DateText.iso(pressedAt))
+            do {
+                return try await API.data("POST", path, query: [:], body: JSONEncoder().encode(payload))
+            } catch let error as APIError where error.isOffline {
+                // The signal went as it was pressed.
+            }
+        }
+        add(kind: kind, itemId: itemId, path: path, body: body, pressedAt: pressedAt)
+        return nil
+    }
+
+    func forgetStillOpen(_ id: String) { stillOpen.removeAll { $0.id == id } }
 
     // MARK: Writing
 
@@ -326,7 +382,9 @@ final class SvcOutbox: ObservableObject {
         let fresh = Date().timeIntervalSince(DateText.parse(entry.pressedAt) ?? Date()) < Self.maxAge
         do {
             let data = try JSONEncoder().encode(entry.body)
-            _ = try await API.data("POST", entry.path, query: [:], body: data)
+            let answer = try await API.data("POST", entry.path, query: [:], body: data)
+            if entry.kind == "arrive", let said = try? API.decoder.decode(ArriveAnswer.self, from: answer) { stillOpen = said.stillOpen ?? [] }
+            if entry.kind == "route_points", (try? API.decoder.decode(RouteAnswer.self, from: answer))?.closed == true { routeClosed(entry) }
             if entry.isPress { announceDataChanged() }
             return .sent
         } catch let error as APIError {
@@ -335,14 +393,44 @@ final class SvcOutbox: ObservableObject {
             if entry.kind == "stay_leave" && error.status == 409 && error.code == "visit_not_started" { announceDataChanged(); return .sent }
             let transient = error.isOffline || error.status >= 500 || error.status == 408 || error.status == 429
             if transient { return fresh ? .retry : .failed(L("It was pressed more than 12 hours ago"), nil) }
-            // A route batch the server won't take (the walk closed, routes off): nobody can act on it.
-            if !entry.isPress { return .sent }
+            // A route batch the server won't take (the walk closed or given to someone else, routes off): nobody
+            // can act on it, and the phone stops recording.
+            if !entry.isPress { routeClosed(entry); return .sent }
+            // The group session is shown as the server has it again. A press whose answer was lost on the way,
+            // sent a second time, is refused but already done.
+            if entry.itemId.hasPrefix("g_") {
+                let done = await alreadyDone(entry)
+                announceDataChanged()
+                if done { return .sent }
+            }
             return .failed(error.message, error.code)
         } catch is CancellationError {
             return .retry
         } catch {
             return fresh ? .retry : .failed(nil, nil)
         }
+    }
+
+    /// Whether the session is already where this press takes it (or further on).
+    private func alreadyDone(_ entry: SvcOutboxEntry) async -> Bool {
+        guard let session: SvcSessionDetail = try? await API.get("/provider-sessions/\(entry.itemId.dropFirst(2))") else { return false }
+        let pet = entry.path.split(separator: "/").dropFirst().first.map(String.init)
+        let status = session.pets.first { $0.appointmentId == pet }?.status
+        let went = session.pets.contains { ["in_progress", "completed"].contains($0.status) }
+        switch entry.kind {
+        case "group_check_in": return ["checked_in", "in_progress", "completed"].contains(status ?? "")
+        case "group_home": return status == "completed"
+        case "group_start": return went && !session.pets.contains { $0.status == "checked_in" }
+        case "group_finish": return session.doneCount > 0 && session.withThem == 0
+        default: return false
+        }
+    }
+
+    private struct ArriveAnswer: Decodable { let stillOpen: [SvcStillOpen]? }
+    private struct RouteAnswer: Decodable { let closed: Bool? }
+
+    private func routeClosed(_ entry: SvcOutboxEntry) {
+        NotificationCenter.default.post(name: SvcWalkTracking.closed, object: entry.itemId)
     }
 
     private func settle(_ id: String, _ outcome: Outcome) {
@@ -440,6 +528,30 @@ enum SvcDayCache {
               let kept = try? JSONDecoder().decode(SvcCachedDay.self, from: data) else { return nil }
         let today = DateText.dayKey(Date(), zone: SvcTime.zone(kept.day.timeZone))
         return kept.day.date == today ? kept : nil
+    }
+}
+
+/// Today's group sessions as they last loaded, to run them with no signal.
+enum SvcSessionCache {
+    private static func key(_ clinicId: String, _ userId: String) -> String { "sessions.v1.\(clinicId).\(userId)" }
+
+    private static func all(_ clinicId: String, _ userId: String) -> [String: SvcSessionDetail] {
+        let kept = SvcDeviceStore.read(key(clinicId, userId)).flatMap { try? JSONDecoder().decode([String: SvcSessionDetail].self, from: $0) } ?? [:]
+        return kept.filter { DateText.parse($0.value.startsAt).map { DateText.calendar.isDateInToday($0) } ?? false }
+    }
+
+    static func save(_ session: SvcSessionDetail, clinicId: String?, userId: String?) {
+        guard let clinicId, let userId, DateText.parse(session.startsAt).map({ DateText.calendar.isDateInToday($0) }) == true else { return }
+        var kept = all(clinicId, userId), copy = session
+        // How to get into a home is never kept on the phone.
+        copy.roster = copy.roster?.map { var row = $0; row.accessNotes = nil; return row }
+        kept[session.id] = copy
+        SvcDeviceStore.write(key(clinicId, userId), try? JSONEncoder().encode(kept))
+    }
+
+    static func read(_ sessionId: String, clinicId: String?, userId: String?) -> SvcSessionDetail? {
+        guard let clinicId, let userId else { return nil }
+        return all(clinicId, userId)[sessionId]
     }
 }
 

@@ -51,6 +51,7 @@ struct HospDischargeSheet: View {
     @State private var followUpNote = ""
     @State private var rows: [HospTakeHomeDraft] = []
     @State private var prescribe = false
+    @State private var awaitingPickup = false
     @State private var keepDraft = false
     @State private var saving = false
     @State private var done: HospDischargeDone?
@@ -58,6 +59,12 @@ struct HospDischargeSheet: View {
     private var onApp: Bool { detail.client?.onPawMiaw == true }
     private var openDoses: [HospOpenDose] { detail.openDoses ?? [] }
     private var unpriced: Bool { (detail.bill?.lines ?? []).contains(where: \.needsPrice) }
+
+    private var hospitalCalendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = detail.zone
+        return calendar
+    }
 
     var body: some View {
         ProviderModal(
@@ -131,7 +138,7 @@ struct HospDischargeSheet: View {
                             multiline: true, required: true, icon: "notebook-pen")
                 FormGrid {
                     PMTextField(L("Diagnosis"), text: $diagnosis, prompt: L("e.g. Acute gastroenteritis"), icon: "stethoscope")
-                    OptionalDateField(label: L("Recheck on"), date: $followUpAt, placeholder: L("No recheck"), zone: detail.zone, min: Calendar.current.startOfDay(for: Date()), components: [.date],
+                    OptionalDateField(label: L("Recheck on"), date: $followUpAt, placeholder: L("No recheck"), zone: detail.zone, min: hospitalCalendar.startOfDay(for: Date()), components: [.date],
                                       defaultDate: Date().addingTimeInterval(7 * 86_400), optional: false, icon: "calendar-days")
                 }
                 if followUpAt != nil {
@@ -154,6 +161,7 @@ struct HospDischargeSheet: View {
                                selected: prescribe, multiple: true) { prescribe.toggle() }
                 }
             }
+            FormChoice(title: L("Waiting for pickup"), detail: L("Complete the follow-up at pickup. After two hours the managers get a reminder."), selected: awaitingPickup, multiple: true) { awaitingPickup.toggle() }
             // Only whoever sees the bill (money level 1) chooses where it goes; a $0 line keeps it a draft.
             let addingBilledMeds = rows.contains { $0.item != nil && $0.addToBill }
             if let bill = detail.bill, bill.lines?.isEmpty != false, bill.dailyFee == nil, !addingBilledMeds {
@@ -205,9 +213,7 @@ struct HospDischargeSheet: View {
         }
         var followUp: String?
         if let day = followUpAt {
-            var calendar = Calendar(identifier: .gregorian)
-            calendar.timeZone = detail.zone
-            followUp = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day).map { DateText.iso($0) }
+            followUp = hospitalCalendar.date(bySettingHour: 9, minute: 0, second: 0, of: day).map { DateText.iso($0) }
         }
         saving = true
         Task {
@@ -221,6 +227,7 @@ struct HospDischargeSheet: View {
                     "followUpNote": followUp != nil ? followUpNote.nonEmpty : nil,
                     "takeHome": takeHome,
                     "prescribe": prescribe && !takeHome.isEmpty,
+                    "awaitingPickup": awaitingPickup,
                     "keepDraft": keepDraft || unpriced,
                 ])
                 Toast.show(onApp ? LF("%@ is discharged. The family has been told.", detail.petName) : LF("%@ is discharged.", detail.petName))

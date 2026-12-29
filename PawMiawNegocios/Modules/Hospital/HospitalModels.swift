@@ -375,6 +375,7 @@ struct HospConsentRequest: Codable, Hashable {
 
 /// One hospitalization: the summary's facts and the whole record.
 struct HospDetail: Codable, Identifiable, Hashable {
+    let alsoBoarding: Bool?
     let id: String
     let status: String?
     let emergency: Bool?

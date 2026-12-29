@@ -36,7 +36,15 @@ struct SchedStatusPills: View {
         if appointment.isRequested {
             SchedPendingMark()
         } else {
-            Chip(text: SchedStatus.label(appointment.status), tone: (missed) ? .danger : .custom(ProviderState.appointment(appointment.status).color))
+            Chip(text: SchedStatus.label(appointment.status), tone: missed ? .custom(Theme.inkSoft) : .custom(ProviderState.appointment(appointment.status).color))
+        }
+        if appointment.status == "scheduled", let start = appointment.start, SchedDay.key(start) == SchedDay.today {
+            TimelineView(.periodic(from: start, by: 60)) { clock in
+                let minutes = Int(clock.date.timeIntervalSince(start) / 60)
+                if minutes > 0 {
+                    Chip(text: LF("%d min past start", minutes), tone: .custom(Theme.mango))
+                }
+            }
         }
         if appointment.bookedOnline == true { SchedOnlineMark() }
         if appointment.status == "completed" && appointment.noCharge == true { Chip(text: L("No charge"), tone: .custom(Theme.lime)) }
@@ -103,11 +111,12 @@ func schedDayBand(_ day: String, detail: String? = nil) -> DayBand {
 
 /// The next step a row's button takes (as on Home and the visit page).
 enum SchedRowAction {
-    case open, answer, checkIn, start, finish
+    case open, answer, checkIn, start, finish, correctAttendance
 
     var title: String {
         switch self {
         case .open: L("Open")
+        case .correctAttendance: L("They came")
         case .answer: L("Answer")
         case .checkIn: L("Check in")
         case .start: L("Start")
@@ -118,6 +127,7 @@ enum SchedRowAction {
     var systemImage: String {
         switch self {
         case .open: "chevron-right"
+        case .correctAttendance: "badge-check"
         case .answer: "message-square-reply"
         case .checkIn: "arrow-right-to-line"
         case .start: "play"
@@ -126,6 +136,10 @@ enum SchedRowAction {
     }
 
     static func next(for appointment: SchedAppointment, canCheckIn: Bool, canStart: Bool) -> SchedRowAction {
+        if appointment.status == "no_show", let start = appointment.start {
+            let when = SchedDay.when(appointment.startsAt, zone: SchedData.zone(of: appointment.locationId))
+            if (canCheckIn && when == "today") || (canStart && when == "past" && Date().timeIntervalSince(start) <= 31 * 86400) { return .correctAttendance }
+        }
         if appointment.group?.isSession == true { return .open }
         if appointment.isRequested { return .answer }
         if appointment.status == "scheduled" && canCheckIn && SchedDay.key(appointment.startsAt) == SchedDay.today { return .checkIn }

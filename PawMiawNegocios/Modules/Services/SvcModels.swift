@@ -436,7 +436,8 @@ struct SvcSessionPet: Codable, Hashable, Identifiable {
     let name: String
     let species: String?
     let photoUrl: String?
-    let status: String
+    /// The server's, or what a press still on this phone makes of it (`SvcOutbox.apply`).
+    var status: String
     let clientName: String
 
     var id: String { appointmentId }
@@ -486,7 +487,7 @@ struct SvcRosterEntry: Codable, Hashable {
     let onMyWayAt: String?
     let address: String?
     let serviceAddressId: String?
-    let accessNotes: String?
+    var accessNotes: String?
     let pickupOrder: Int?
     let clientPhone: String?
     let familyOnApp: Bool?
@@ -520,7 +521,7 @@ struct SvcSessionDetail: Codable, Identifiable {
     let onlineBooking: Bool?
     let onlineBookingOpen: Bool?
     let size: Int
-    let pets: [SvcSessionPet]
+    var pets: [SvcSessionPet]
     let locationId: String?
     let assignedMember: SvcPersonRef?
     let roomId: String?
@@ -533,8 +534,13 @@ struct SvcSessionDetail: Codable, Identifiable {
     let startMode: String?
     let meetingPoint: String?
     let reportsMissing: Int?
-    let roster: [SvcRosterEntry]?
+    var roster: [SvcRosterEntry]?
     let waitlist: [SvcWaitEntry]?
+    /// Planned with others that repeat ("every Tuesday"), and how many of them come after this one.
+    let seriesId: String?
+    let laterInSeries: Int?
+    /// Only in the answer to planning one that repeats.
+    let series: SvcSessionSeries?
 
     var staying: [SvcSessionPet] { pets.filter { !$0.gone } }
     var isPickup: Bool { startMode == "pickup" }
@@ -572,7 +578,30 @@ struct SvcSessionMoveResult: Decodable {
 
 struct SvcSkipped: Decodable { let appointmentId: String?; let error: String? }
 
-struct SvcSessionCancelResult: Decodable { let notifiedFamilies: Int? }
+/// How many sessions a repeating one planned, and the dates it couldn't (closed, or its person or room taken).
+struct SvcSessionSeries: Codable, Hashable {
+    struct Skipped: Codable, Hashable { let startsAt: String; let reason: String }
+    let id: String
+    let created: Int
+    let skipped: [Skipped]
+}
+
+struct SvcSessionAddResult: Decodable {
+    struct Failed: Decodable { let startsAt: String; let reason: String }
+    struct Later: Decodable { let added: Int; let full: [String]; let failed: [Failed]? }
+    let later: Later?
+}
+
+struct SvcSessionCancelResult: Decodable { let notifiedFamilies: Int?; let cancelledSessions: Int?; let keptSessions: [String]? }
+
+/// A home visit of this person still under way when they arrived somewhere else.
+struct SvcStillOpen: Codable, Identifiable, Equatable {
+    let appointmentId: String
+    let petName: String
+    let serviceLabel: String
+    let startedAt: String?
+    var id: String { appointmentId }
+}
 
 struct SvcRoom: Decodable, Identifiable, Hashable {
     let id: String

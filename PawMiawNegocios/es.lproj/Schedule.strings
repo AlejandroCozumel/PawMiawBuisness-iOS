@@ -1170,3 +1170,14 @@
 "Choose another time, person or room." = "Elige otra hora, persona o espacio.";
 "Move it anyway" = "Moverla de todos modos";
 "There is another visit at that time." = "Ya hay otra visita a esa hora.";
+
+"%d min past start" = "%d min desde el inicio";
+
+"Deposit %d%% of estimate" = "Anticipo del %d%% del presupuesto";
+
+"The family will be told the no-show was corrected. Any unpaid fee is canceled. Money already paid stays as credit. Apply it at checkout or refund it from Deposits." = "Avisaremos a la familia que se corrigió la inasistencia. Se cancela el cargo pendiente. Lo pagado queda como saldo a favor. Aplícalo al cobrar o devuélvelo desde Anticipos.";
+
+/* Group walks: repeats, one pet home first, left open */
+"%@ sessions are planned now. Days that are closed or already taken are skipped." = "Se planean %@ sesiones ahora. Los días cerrados u ocupados se saltan.";
+"%@ sessions · %@ · until %@" = "%@ sesiones · %@ · hasta el %@";
+"in all" = "en total";

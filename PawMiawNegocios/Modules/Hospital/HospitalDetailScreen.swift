@@ -408,6 +408,9 @@ private struct HospDetailHeader<Actions: View>: View {
 
     @ViewBuilder private var footer: some View {
         let triage = detail.triagePriority.flatMap { detail.isAdmitted || detail.isPending ? $0 : nil }
+        if detail.alsoBoarding == true && (detail.isAdmitted || detail.isPending) {
+            NoticeCard(tone: .problem, title: L("This patient is also checked in for a stay"), message: L("Coordinate care with the stays team before giving food or medication."))
+        }
         let reason = detail.reason?.nonEmpty
         let allergies = detail.patient?.allergies ?? []
         let petId = canOpenChart ? detail.patient?.providerClientPetId : nil

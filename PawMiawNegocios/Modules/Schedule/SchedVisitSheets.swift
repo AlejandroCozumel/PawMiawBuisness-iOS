@@ -58,6 +58,9 @@ struct SchedCheckInSheet: View {
             submit()
         } content: {
             FormFlow {
+                if appointment.status == "no_show" {
+                    FormNotice(message: L("The family will be told the no-show was corrected. Any unpaid fee is canceled. Money already paid stays as credit. Apply it at checkout or refund it from Deposits."))
+                }
                 FormBlock(question: .what, title: L("At the desk"),
                           hint: vetCare ? L("What the vet should know before walking in.") : groomVisit ? L("What the groomer should know before starting.") : L("What whoever takes the visit should know before starting."),
                           systemImage: "scale") {
@@ -602,6 +605,9 @@ struct SchedRecordPastSheet: View {
             submit()
         } content: {
             FormFlow {
+                if appointment.status == "no_show" {
+                    FormNotice(message: L("The family will be told the no-show was corrected. Any unpaid fee is canceled. Money already paid stays as credit. Apply it at checkout or refund it from Deposits."))
+                }
                 VStack(alignment: .leading, spacing: 12) {
                     if let answer = appointment.familyAttendance {
                         FormNotice(message: answer == "attended" ? L("The family says they went.") : L("The family says they didn’t go."))
@@ -693,7 +699,7 @@ struct SchedMissedSheet: View {
     /// "family", "business", or "" while nobody is chosen.
     @State private var who = ""
     @State private var whoChosen = false
-    @State private var decision = "charge"
+    @State private var decision = ""
     @State private var feeNote = ""
     @State private var onlyThisPet = false
     @State private var working = false
@@ -724,7 +730,8 @@ struct SchedMissedSheet: View {
 
     /// The fee to decide on, or nil: never for the business; the server's 409 wins over the preview.
     private var fee: SchedFeeRequired? {
-        guard cancelling && asksWho else { return refusedFee }
+        guard cancelling else { return refusedFee ?? preview?.missedFee }
+        guard asksWho else { return refusedFee }
         if who == "business" { return nil }
         if let refusedFee { return refusedFee }
         return who == "family" ? preview?.familyFee : nil
@@ -738,7 +745,7 @@ struct SchedMissedSheet: View {
     }
 
     var body: some View {
-        ProviderModal(title: mode == "no_show" ? LF("%@ didn’t come", petName) : L("Cancel the visit"), subtitle: subtitle, systemImage: mode == "no_show" ? "circle-slash" : "calendar-x-2", accent: .pink, isDirty: !reason.isEmpty || !feeNote.isEmpty || whoChosen, form: form, primaryTitle: mode == "no_show" ? L("Mark no-show") : L("Cancel visit"), primaryVariant: .destructive, isWorking: working, cancelTitle: L("Back"), primaryDisabled: reading) {
+        ProviderModal(title: mode == "no_show" ? LF("%@ didn’t come", petName) : L("Cancel the visit"), subtitle: subtitle, systemImage: mode == "no_show" ? "circle-slash" : "calendar-x-2", accent: .pink, isDirty: !reason.isEmpty || !feeNote.isEmpty || whoChosen, form: form, primaryTitle: mode == "no_show" ? L("Mark no-show") : L("Cancel visit"), primaryVariant: .primary, isWorking: working, cancelTitle: L("Back"), primaryDisabled: reading || (fee != nil && decision.isEmpty)) {
             submit()
         } content: {
             FormFlow {
@@ -792,7 +799,7 @@ struct SchedMissedSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
-        .task { if cancelling { await loadPreview() } }
+        .task { await loadPreview() }
     }
 
     private var whoOptions: [OptionCard<String>] {
@@ -804,6 +811,7 @@ struct SchedMissedSheet: View {
     }
 
     private func choose(_ next: String) {
+        if who != next { decision = ""; feeNote = "" }
         who = next
         whoChosen = true
         form.clear("who")
@@ -828,7 +836,10 @@ struct SchedMissedSheet: View {
         ]) else { return }
         var body: [String: Any?] = [:]
         // The business's own cancellation sends no fee at all (a charge would be refused: `business_cancel_no_fee`).
-        if fee != nil && !(cancelling && who == "business") { body["fee"] = ["decision": decision, "note": feeNote.nonEmpty] as [String: Any?] }
+        if fee != nil && !(cancelling && who == "business") {
+            guard !decision.isEmpty else { return }
+            body["fee"] = ["decision": decision, "note": decision == "waive" ? feeNote.nonEmpty : nil] as [String: Any?]
+        }
         if !together.isEmpty { body["onlyThisPet"] = onlyThisPet }
         if cancelling {
             body["reason"] = reason.nonEmpty
@@ -848,6 +859,7 @@ struct SchedMissedSheet: View {
                 dismiss()
             } catch {
                 if let wanted = (error as? SchedFailure)?.fee {
+                    decision = ""
                     refusedFee = wanted
                     // Only the family's cancellation takes a fee: the server asking means it reads it as theirs.
                     if asksWho && who != "family" {

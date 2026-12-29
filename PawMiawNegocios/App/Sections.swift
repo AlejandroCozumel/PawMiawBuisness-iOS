@@ -283,6 +283,8 @@ enum ProviderRoute: Hashable {
     case invoice(String)
     case sale(String)
     case stay(String)
+    /// A group walk or class.
+    case groupSession(String)
     case storeRegister(locationId: String?)
     case invoicesToCharge(locationId: String?)
     case recordsToComplete
@@ -319,6 +321,7 @@ struct RouteView: View {
         case .invoice(let id): InvoiceDetailScreen(invoiceId: id)
         case .sale(let id): SaleDetailScreen(saleId: id)
         case .stay(let id): StayDetailScreen(stayId: id)
+        case .groupSession(let id): SvcSessionScreen(sessionId: id)
         case .storeRegister(let locationId): StoreScreen(opensRegister: true, registerLocationId: locationId)
         case .invoicesToCharge(let locationId): InvoicesScreen(opensOnCharging: true, chargingLocationId: locationId)
         case .recordsToComplete: RecordsScreen(initialView: .toComplete)

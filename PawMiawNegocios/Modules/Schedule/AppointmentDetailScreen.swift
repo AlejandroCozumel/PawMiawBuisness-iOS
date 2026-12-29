@@ -190,7 +190,9 @@ struct AppointmentDetailScreen: View {
         let collect = invoice.map { $0.status == "draft" ? ($0.totalAmount ?? 0) - ($0.amountPaid ?? 0) : ($0.balanceDueAmount ?? 0) } ?? 0
         let dayWhen = SchedDay.when(a.startsAt, zone: SchedData.zone(of: a.locationId))
         let start = w.can(.appointmentsComplete)
-        let openEarlier = dayWhen == "past" && (a.status == "checked_in" || a.status == "in_progress")
+        // Begun less than four hours ago, it only went past midnight: it finishes as usual.
+        let running = a.status == "in_progress" && DateText.parse(a.startedAt ?? "").map { Date().timeIntervalSince($0) < 4 * 3600 } == true
+        let openEarlier = dayWhen == "past" && !running && (a.status == "no_show" || a.status == "checked_in" || a.status == "in_progress")
         let within = (a.start.map { Date().timeIntervalSince($0) } ?? 0) <= 31 * 86_400
         return Facts(
             status: a.status,
@@ -229,6 +231,7 @@ struct AppointmentDetailScreen: View {
         if f.openSinceEarlierDay {
             return f.theyCame ? Primary(title: L("They came"), systemImage: "badge-check") { sheet = .recordPast } : nil
         }
+        if f.status == "no_show" && f.checkIn && f.dayWhen == "today" { return Primary(title: L("They came"), systemImage: "badge-check") { sheet = .checkIn } }
         if f.status == "scheduled" && f.checkIn { return Primary(title: L("Check in"), systemImage: "log-in") { arrive(f) } }
         if f.status == "checked_in" && f.start { return Primary(title: L("Start"), systemImage: "play") { startVisit(a) } }
         if f.status == "in_progress" && (f.start || f.checksOut) {
@@ -366,7 +369,8 @@ struct AppointmentDetailScreen: View {
         if !f.missed {
             SchedVisitUpdatesCard(appointment: a, canSend: workspace.can(.appointmentsComplete))
         }
-        if f.readsBills {
+        // A visit that didn't happen has no bill of its own: its fee, if any, is said in the header.
+        if f.readsBills && !(f.missed && invoice == nil) {
             SchedVisitBillCard(appointment: a, invoice: invoice, stage: f.stage, collectAmount: f.collectAmount, canCollect: f.canCollect)
         }
     }

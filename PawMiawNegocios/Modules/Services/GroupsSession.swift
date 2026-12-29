@@ -20,17 +20,23 @@ struct SvcSessionScreen: View {
     let sessionId: String
 
     @EnvironmentObject private var workspace: Workspace
+    @EnvironmentObject private var account: SessionStore
     @State private var session: SvcSessionDetail?
+    @State private var now = Date()
     @State private var failed: String?
     @State private var members: [SvcMember] = []
     @State private var editing = false
     @State private var cancelling = false
+    @State private var handingOver = false
     @State private var pushed: SvcSessionRoute?
 
     var body: some View {
         PageScroll(refresh: { await load() }) {
             if let session {
                 header(session)
+                SvcSessionLate(session: session, now: now)
+                SvcSessionRecording(session: session)
+                SvcSessionPresses(sessionId: session.id, outbox: svcOutbox(workspace, account))
                 SvcSessionFacts(session: session)
                 petsCard(session)
                 if session.active && !session.started && workspace.can(.appointmentsCreate) {
@@ -56,17 +62,13 @@ struct SvcSessionScreen: View {
             if let session { SvcSessionFormSheet(session: session, people: svcSessionLeaders(members, workspace: workspace)) { _ in Task { await load() } } }
         }
         .sheet(isPresented: $cancelling) {
-            if let session {
-                ConfirmSheet(title: LF("Cancel %@?", session.serviceLabel), message: L("Every pet’s visit is cancelled and each family is told, with the reason."), confirmTitle: L("Cancel the session"), destructive: true, askReason: true, reasonRequired: true, reasonLabel: L("Why is it cancelled?"), cancelTitle: L("Keep it"), confirmIcon: "calendar-x-2") { reason in
-                    let result: SvcSessionCancelResult = try await API.post("/provider-sessions/\(session.id)/cancel", body: ["reason": reason ?? ""])
-                    let told = result.notifiedFamilies ?? 0
-                    Toast.show(told > 0 ? LF("Session cancelled. %d families were told.", told) : L("Session cancelled."))
-                    announceDataChanged()
-                    await load()
-                }
-            }
+            if let session { SvcSessionCancelSheet(session: session) { Task { await load() } } }
+        }
+        .sheet(isPresented: $handingOver) {
+            if let session { SvcSessionHandoverSheet(session: session, people: svcSessionLeaders(members, workspace: workspace)) { Task { await load() } } }
         }
         .reloadsOnScope { await load() }
+        .tickingNow($now)
         .task { members = await svcLoadMembers(workspace) }
     }
 
@@ -75,6 +77,10 @@ struct SvcSessionScreen: View {
         ModuleHeader(icon: "users-round", title: session.serviceLabel,
                      subtitle: "\(DateText.dayTime(session.startsAt)) – \(DateText.time(session.endsAt))",
                      accent: Theme.aqua, storageKey: "group-session") {
+            // Under way, only who leads it can change: the walker had to stop.
+            if session.active && session.withThem > 0 && workspace.can(.appointmentsEdit) {
+                PMButton(L("Someone else takes over"), systemImage: "user-round-cog", variant: .outline) { handingOver = true }
+            }
             if session.active && !session.started {
                 if workspace.can(.appointmentsEdit) {
                     PMButton(L("Edit"), systemImage: "pencil", variant: .outline) { editing = true }
@@ -89,14 +95,14 @@ struct SvcSessionScreen: View {
     /// "Pets · 3/6": the roster, and the session's next move under it.
     private func petsCard(_ session: SvcSessionDetail) -> some View {
         SectionCard(L("Pets") + " · " + session.placesText,
-                    subtitle: session.active && session.booked > 0 && !session.started ? (session.isPickup ? L("Mark each dog as picked up; the walk starts with them.") : L("Mark who arrived; the session starts with them.")) : nil,
+                    subtitle: session.active && session.dayHasCome && session.booked > 0 && !session.started ? (session.isPickup ? L("Mark each dog as picked up; the walk starts with them.") : L("Mark who arrived; the session starts with them.")) : nil,
                     icon: "users-round", accent: Theme.aqua) {
             if session.pets.isEmpty {
                 EmptyState(systemImage: "users-round", title: L("No pets yet."), accent: Theme.blue)
             } else {
                 SvcSessionRoster(session: session, boxed: false, push: { pushed = $0 }) { await load() }
             }
-            if session.active && workspace.can(.appointmentsComplete) && (session.withThem + session.doneCount + session.arrived + session.booked) > 0 {
+            if session.active && session.dayHasCome && workspace.can(.appointmentsComplete) && (session.withThem + session.doneCount + session.arrived + session.booked) > 0 {
                 RowDivider()
                 SvcSessionMoveButtons(session: session, canRun: true) { await load() }
                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -107,7 +113,8 @@ struct SvcSessionScreen: View {
 
     private func load() async {
         do {
-            session = try await API.get("/provider-sessions/\(sessionId)")
+            let read = try await svcReadSession(sessionId, workspace: workspace, userId: account.user?.id)
+            session = read
             failed = nil
         } catch is CancellationError {
         } catch {
@@ -159,6 +166,7 @@ private struct SvcSessionFacts: View {
                 if let room = session.room { fact(room, icon: "door-open") }
                 if session.isPickup { fact(L("Picked up at home"), icon: "house") }
                 else if let point = session.meetingPoint?.nonEmpty { fact(point, icon: "map-pin") }
+                if let later = session.laterInSeries, later > 0 { fact(LP(later, "Repeats · 1 more after this", "Repeats · %d more after this"), icon: "repeat") }
                 if let price = session.priceAmount { fact(LF("%@ per pet", Money.format(price, currency: workspace.currency))) }
                 // "Online" only when families really can: the session's switch and its location's online booking.
                 if session.onlineBookingOpen ?? session.onlineBooking ?? false {
@@ -200,6 +208,7 @@ struct SvcSessionRoster: View {
     let reload: () async -> Void
 
     @EnvironmentObject private var workspace: Workspace
+    @EnvironmentObject private var account: SessionStore
     @State private var missed: SvcMissedTarget?
     @State private var onMyWay: SvcOnMyWayTarget?
     @State private var quickAction: QuickConfirmation?
@@ -240,7 +249,7 @@ struct SvcSessionRoster: View {
         switch status {
         case "checked_in": session.isPickup ? L("Picked up") : L("Roster · Here")
         case "in_progress": session.isWalk ? L("On the walk") : L("In class")
-        case "completed": L("Roster · Done")
+        case "completed": session.isPickup ? L("Back home") : L("Roster · Done")
         case "no_show": L("Didn’t come")
         case "cancelled", "canceled": L("Session · Cancelled")
         default: L("Roster · Booked")
@@ -252,8 +261,10 @@ struct SvcSessionRoster: View {
         let stop = session.isPickup && !row.gone ? (stops.firstIndex { $0.id == row.id }.map { $0 + 1 }) : nil
         let withThem = row.status == "in_progress" || row.status == "completed"
         let gaps = entry?.reportMissing ?? []
-        let canCheckIn = session.active && workspace.can(.appointmentsCheckIn) && row.status == "scheduled"
+        let canCheckIn = session.active && session.dayHasCome && workspace.can(.appointmentsCheckIn) && row.status == "scheduled"
         let started = (DateText.parse(session.startsAt) ?? .distantFuture) <= Date()
+        // One dog's walk can end before the others': taken home first, or its family comes for it.
+        let canGoHome = session.active && workspace.can(.appointmentsComplete) && row.status == "in_progress" && (session.isPickup || session.withThem > 1)
         let canMenu = session.active && !row.gone && (workspace.can(.appointmentsCancel) || (session.isPickup && workspace.can(.appointmentsEdit))) && (row.status == "scheduled" || row.status == "checked_in")
         return VStack(alignment: .leading, spacing: 8) {
             // The photo beside its two lines and nothing else: the rest starts at the edge (PORTING.md).
@@ -343,6 +354,10 @@ struct SvcSessionRoster: View {
                     }
                 }
             }
+            if canGoHome {
+                PMButton(session.isPickup ? L("Back home") : L("Leaves now"), systemImage: session.isPickup ? "house" : "log-out", variant: .outline, size: .compact, isWorking: working == row.id) { goHome(row) }
+                    .disabled(working != nil)
+            }
             if canCheckIn {
                 FlowLayout(spacing: 6) {
                     if session.isPickup, entry?.address?.nonEmpty != nil, entry?.onMyWayAt == nil {
@@ -365,6 +380,26 @@ struct SvcSessionRoster: View {
         .opacity(row.gone ? 0.6 : 1)
     }
 
+    private func goHome(_ row: SvcSessionPet) {
+        quickAction = QuickConfirmation(title: session.isPickup ? LF("%@ is back home", row.name) : LF("%@ leaves now", row.name),
+                                        message: session.withThem > 1 ? L("Only this pet’s part ends. The others go on, and its bill goes to the desk.") : L("It was the last one: the session ends, and its bill goes to the desk."),
+                                        icon: session.isPickup ? "house" : "log-out") {
+            working = row.id
+            Task {
+                defer { working = nil }
+                await SvcGroupWalkRecorder.shared.flush(session.id)
+                do {
+                    let sent = try await svcOutbox(workspace, account).press("group_home", sessionId: session.id, path: "/provider-appointments/\(row.appointmentId)/finish")
+                    Toast.show(sent == nil ? L("Saved · will send when there’s signal") : session.isPickup ? LF("%@ is back home.", row.name) : LF("%@ left. The others go on.", row.name))
+                    announceDataChanged()
+                } catch {
+                    Toast.error(error)
+                }
+                await reload()
+            }
+        }
+    }
+
     private func arrived(_ row: SvcSessionPet) {
         quickAction = QuickConfirmation(title: session.isPickup ? L("Picked up") : L("Arrived"), message: row.name, icon: "door-open") {
             confirmArrival(row)
@@ -374,19 +409,25 @@ struct SvcSessionRoster: View {
     private func confirmArrival(_ row: SvcSessionPet) {
         working = row.id
         let underWay = rows.contains { $0.status == "in_progress" }
+        let outbox = svcOutbox(workspace, account)
         Task {
             defer { working = nil }
             do {
-                let _: SvcIgnored = try await API.post("/provider-appointments/\(row.appointmentId)/check-in", body: [:])
+                let arrived = try await outbox.press("group_check_in", sessionId: session.id, path: "/provider-appointments/\(row.appointmentId)/check-in")
                 defer { announceDataChanged() }
                 // Late, once the others started: they join the walk or the class right away.
                 if underWay && workspace.can(.appointmentsComplete) {
-                    let _: SvcIgnored = try await API.post("/provider-sessions/\(session.id)/start", body: [:])
-                    if session.isPickup {
+                    let joined = try await outbox.press("group_start", sessionId: session.id, path: "/provider-sessions/\(session.id)/start")
+                    SvcGroupWalkRecorder.shared.started(session)
+                    if joined == nil {
+                        Toast.show(L("Saved · will send when there’s signal"))
+                    } else if session.isPickup {
                         Toast.show(LF("%@ picked up and on the walk.", row.name))
                     } else {
                         Toast.show(session.isWalk ? LF("%@ joined the walk.", row.name) : LF("%@ is here and in the class.", row.name))
                     }
+                } else if arrived == nil {
+                    Toast.show(L("Saved · will send when there’s signal"))
                 } else {
                     Toast.show(session.isPickup ? LF("%@ picked up.", row.name) : LF("%@ is here.", row.name))
                 }
@@ -423,6 +464,7 @@ private struct SvcAddPets: View {
     @State private var client: PickedClient?
     @State private var picked: [String] = []
     @State private var full: Int?
+    @State private var scope = "this"
     @State private var working = false
 
     private var dogsOnly: Bool { session.serviceCategory == "walker" || session.serviceCategory == "trainer" }
@@ -433,7 +475,12 @@ private struct SvcAddPets: View {
                 ClientPetPicker(client: Binding(get: { client }, set: { client = $0; full = nil }),
                                 petIds: Binding(get: { picked }, set: { picked = $0; full = nil }),
                                 pets: .several, label: L("Find a client"), petNote: note)
-                if let client, !(client.activePets.isEmpty) { actions }
+                if let client, !(client.activePets.isEmpty) {
+                    if let later = session.laterInSeries, later > 0 {
+                        FormField(label: L("Which ones?")) { SvcSeriesScopeField(session: session, later: later, scope: $scope) }
+                    }
+                    actions
+                }
             }
             .padding(16)
         }
@@ -473,6 +520,7 @@ private struct SvcAddPets: View {
         client = nil
         picked = []
         full = nil
+        scope = "this"
     }
 
     private func give(allowOver: Bool) async {
@@ -482,8 +530,17 @@ private struct SvcAddPets: View {
         do {
             var body: [String: Any?] = ["providerClientId": client.id, "providerClientPetIds": picked]
             if allowOver { body["allowOverCapacity"] = true }
-            let _: SvcIgnored = try await SvcAPI.send("POST", "/provider-sessions/\(session.id)/pets", body: body)
-            Toast.show(LF("Added to %@.", session.serviceLabel))
+            if scope == "following" { body["scope"] = scope }
+            let result: SvcSessionAddResult = try await SvcAPI.send("POST", "/provider-sessions/\(session.id)/pets", body: body)
+            if let later = result.later {
+                Toast.show(LF("Added to this one and %d more.", later.added)
+                           + (later.full.isEmpty ? "" : " " + LF("Full, not added: %@.", SvcSessionSeries.days(later.full))))
+                if let failed = later.failed, let first = failed.first {
+                    Toast.error(LF("Not added on %1$@: %2$@", SvcSessionSeries.days(failed.map(\.startsAt)), first.reason))
+                }
+            } else {
+                Toast.show(LF("Added to %@.", session.serviceLabel))
+            }
             reset()
             announceDataChanged()
             await reload()
@@ -611,6 +668,8 @@ struct SvcSessionFormSheet: View {
     @State private var price: Int?
     @State private var online = true
     @State private var notes = ""
+    /// A new one may repeat ("every Tuesday"): each is its own session, planned now.
+    @State private var repeating = SchedRepeatDraft()
     /// The server's refusals for this time, person and room, and what was accepted of them.
     @State private var clash: String?
     @State private var clashOk = false
@@ -690,6 +749,11 @@ struct SvcSessionFormSheet: View {
                     }
                     if let hours { FormNotice(tone: .warn, title: hours) }
                     if let shownClash { ClashNotice(message: shownClash) }
+                }
+                if session == nil {
+                    FormBlock(question: .when, title: L("Does it repeat?"), systemImage: "repeat") {
+                        SchedRepeatFields(draft: $repeating, firstDay: dayKey, category: category, visits: false)
+                    }
                 }
                 FormBlock(question: .staff, title: L("Who leads it"), required: true) {
                     StaffField(label: L("Who leads it"), people: leaders, serviceId: serviceId, category: category,
@@ -898,6 +962,7 @@ struct SvcSessionFormSheet: View {
             ("start", startsAt() == nil ? L("Choose a date and time.") : nil),
             ("member", memberId.isEmpty ? L("Choose a person") : nil),
             ("capacity", (places ?? 0) < 1 ? L("Choose how many places it has.") : nil),
+            ("repeat", session == nil && repeating.on && SchedRepeat.dates(repeating, first: dayKey).isEmpty ? L("Choose an end date within 26 weeks of the first visit") : nil),
         ]) else { return }
         // A clash or the hours are saved only once accepted.
         if (shownClash != nil && !clashOk) || (hours != nil && !hoursOk) { askClash(); return }
@@ -922,11 +987,17 @@ struct SvcSessionFormSheet: View {
         if clashOk { body["allowDoubleBooking"] = true }
         if hoursOk { body["outsideHours"] = true }
         if session == nil, let location = workspace.locationId { body["locationId"] = location }
+        if session == nil, let rhythm = SchedRepeat.body(repeating, first: dayKey) { body["repeat"] = rhythm }
         Task {
             defer { working = false }
             do {
                 let saved: SvcSessionDetail = try await SvcAPI.send(session == nil ? "POST" : "PATCH", session.map { "/provider-sessions/\($0.id)" } ?? "/provider-sessions", body: body)
-                Toast.show(session == nil ? L("Session planned.") : L("Session saved."))
+                if let series = saved.series {
+                    Toast.show(LF("%d sessions planned.", series.created)
+                               + (series.skipped.isEmpty ? "" : " " + LF("Closed or taken, not planned: %@.", SvcSessionSeries.days(series.skipped.map(\.startsAt)))))
+                } else {
+                    Toast.show(session == nil ? L("Session planned.") : L("Session saved."))
+                }
                 announceDataChanged()
                 dismiss()
                 onSaved(saved.id)
@@ -1073,7 +1144,6 @@ struct SvcGroupReportSheet: View {
             }
             PMTextField(L("A note for the family"), text: Binding(get: { report.note ?? "" }, set: { value in edit(pet) { $0.note = value.isEmpty ? nil : value } }), icon: "message-circle")
             SvcPhotoSlot(label: L("Photo"), url: report.photoUrl, disabled: false, appointmentId: pet.appointmentId) { url in edit(pet) { $0.photoUrl = url } }
-                .frame(maxWidth: 224)
             PMButton(L("Full report"), systemImage: "clipboard-pen", variant: .outline, size: .compact) {
                 full = SvcReportTarget(subtitle: "\(pet.name) · \(session.serviceLabel)", pets: [SvcReportPet(id: pet.appointmentId, name: pet.name)], canWrite: true)
             }

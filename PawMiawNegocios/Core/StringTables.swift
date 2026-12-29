@@ -131,6 +131,7 @@ enum StringTables {
         "GroomingScreen.swift": "Services",
         "GroomingTabs.swift": "Services",
         "GroupsScreen.swift": "Services",
+        "GroupsSeries.swift": "Services",
         "GroupsSession.swift": "Services",
         "HomeVisitCard.swift": "Services",
         "HomeVisitsScreen.swift": "Services",

@@ -281,6 +281,17 @@ private struct SvcHomeVisitsContent: View {
             } else {
                 let pending = outbox.pending
                 let refused = outbox.failed
+                // An earlier day's, or another place's: not on this list, and still under way for its family.
+                ForEach(outbox.stillOpen.filter { open in !(day.items.contains { $0.appointmentId == open.id }) }) { open in
+                    NoticeCard(tone: .problem, title: LF("%@’s visit is still open", open.petName),
+                               message: LF("%1$@, started %2$@. If it ended, finish it so the family knows.", open.serviceLabel, open.startedAt.map { DateText.dayTime($0) } ?? "—"),
+                               actionTitle: L("Open visit"), action: { outbox.forgetStillOpen(open.id); pushed = .appointment(open.id) })
+                }
+                ForEach(leftOpen(shown)) { item in
+                    NoticeCard(tone: .problem, title: LF("%@’s visit is still open", item.petNames),
+                               message: LF("Started at %@. The next one is under way: if this one ended, finish it so the family knows.", SvcTime.clock(item.arrivedAt ?? item.startsAt, day.timeZone)),
+                               actionTitle: L("Finish it"), action: { finish(item) })
+                }
                 VStack(spacing: 14) {
                     ForEach(shown) { item in
                         SvcVisitCard(item: item, day: day, now: now, pressing: pending[item.id]?.holdsNextPress == true, handlers: handlers,
@@ -317,11 +328,20 @@ private struct SvcHomeVisitsContent: View {
         }
     }
 
+    /// A person can't be at two homes: with a later arrival under way, the earlier ones were probably never finished.
+    private func leftOpen(_ items: [SvcHomeVisitItem]) -> [SvcHomeVisitItem] {
+        let open = items.filter { !$0.isStay && $0.phase == "in_progress" && $0.actions?.finish == true && $0.assigned != nil }
+        return Dictionary(grouping: open) { $0.assigned?.id ?? "" }.values
+            .flatMap { mine in mine.sorted { ($0.arrivedAt ?? $0.startsAt) < ($1.arrivedAt ?? $1.startsAt) }.dropLast() }
+            .sorted { $0.startsAt < $1.startsAt }
+    }
+
     /// The visit under way, else the next one this person can arrive at (never one whose press was refused).
     private func barVisit(_ items: [SvcHomeVisitItem]) -> SvcHomeVisitItem? {
         let blocked = Set(outbox.failed.map(\.itemId))
         let open = items.filter { !blocked.contains($0.id) }
-        return open.first { $0.phase == "in_progress" && $0.actions?.finish == true }
+        // Of two under way, the one just arrived at: the other has its own notice.
+        return open.filter { $0.phase == "in_progress" && $0.actions?.finish == true }.max { ($0.arrivedAt ?? $0.startsAt) < ($1.arrivedAt ?? $1.startsAt) }
             ?? open.filter { $0.actions?.arrive == true }.sorted { $0.startsAt < $1.startsAt }.first
     }
 

@@ -122,6 +122,8 @@ struct SchedRepeatFields: View {
     /// The first visit's day.
     let firstDay: String
     let category: String?
+    /// Visits of a booking; false for group sessions.
+    var visits = true
 
     private static let shown = 8
 
@@ -152,7 +154,7 @@ struct SchedRepeatFields: View {
                     FormStepper(L("Every"), value: $draft.everyWeeks, in: 1...SchedRepeat.maxWeeks, icon: "repeat") { "\($0) \(L("week(s)"))" }
                 }
                 if draft.mode == "weeks" {
-                    FormStepper(L("How many times"), value: $draft.occurrences, in: 2...52, icon: "hash") { "\($0) \(L("visits in all"))" }
+                    FormStepper(L("How many times"), value: $draft.occurrences, in: 2...52, icon: "hash") { "\($0) \(visits ? L("visits in all") : L("in all"))" }
                 } else {
                     untilField
                 }
@@ -190,7 +192,7 @@ struct SchedRepeatFields: View {
                 FieldError(L("Choose an end date within 26 weeks of the first visit"))
             } else if draft.mode == "weekdays" {
                 let days = SchedRepeat.weekdays(draft.weekdays, first: firstDay).map { SchedRepeat.weekdayLabel($0) }.joined(separator: ", ")
-                Text(LF("%@ visits · %@ · until %@", String(dates.count), days, SchedDay.shortLabel(until))).font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
+                Text(LF(visits ? "%@ visits · %@ · until %@" : "%@ sessions · %@ · until %@", String(dates.count), days, SchedDay.shortLabel(until))).font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
             }
         }
     }
@@ -208,7 +210,7 @@ struct SchedRepeatFields: View {
                         Text(LF("and %@ more", String(dates.count - Self.shown))).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft)
                     }
                 }
-                Text(LF("%@ visits are booked now. Days that are closed or already taken are skipped.", String(dates.count))).font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
+                Text(LF(visits ? "%@ visits are booked now. Days that are closed or already taken are skipped." : "%@ sessions are planned now. Days that are closed or already taken are skipped.", String(dates.count))).font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
             }
         }
     }

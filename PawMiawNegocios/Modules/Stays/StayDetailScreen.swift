@@ -153,7 +153,7 @@ private struct StaysStayDetailView: View {
                 }
             case .close(let kind):
                 ConfirmSheet(title: kind == "no_show" ? L("Mark as no-show?") : L("Cancel this stay?"),
-                             message: L("The room is freed for these nights. This cannot be undone."),
+                             message: L("This frees the room and cannot be undone. Any deposit stays on the client’s account. Review it separately before issuing a refund or charging a fee."),
                              confirmTitle: kind == "no_show" ? L("Mark no-show") : L("Cancel stay"),
                              destructive: true, askReason: true, reasonRequired: false, reasonLabel: L("Reason"), cancelTitle: L("Back")) { reason in
                     let _: StaysStay = try await API.patch("/provider-stays/\(stay.id)", body: ["status": kind, "cancellationReason": reason])
@@ -208,6 +208,9 @@ private struct StaysStayDetailView: View {
     @ViewBuilder
     private var lateBanner: some View {
         // A day late either way: what happened and what to do, above everything.
+        if stay.roomStillOccupied == true {
+            NoticeCard(tone: .problem, title: L("A previous guest is still here"), message: L("Check the room before arrival. Move this booking if there is no space."))
+        }
         if let late = stay.late, stay.isOpen {
             NoticeCard(
                 tone: .problem,

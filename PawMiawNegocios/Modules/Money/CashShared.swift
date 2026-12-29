@@ -409,6 +409,7 @@ final class CashTenders: ObservableObject {
         var reference: String = ""
         /// Bumped when a quick-cash chip fills "Handed over", so its field shows the new figure.
         var revision = 0
+        var amountRevision = 0
     }
 
     @Published var tenders: [Tender] = []
@@ -532,9 +533,22 @@ struct CashTendersView: View {
                             .accessibilityLabel(L("Remove payment"))
                         }
                     }
+                    if state.allowBalance && state.tenders.count == 1 && tender.method != "credit" && state.total >= 3 {
+                        FlowLayout(spacing: 8) {
+                            ForEach([30, 50, 100], id: \.self) { percent in
+                                let cents = (state.total * percent + 50) / 100
+                                CashMethodPill(title: LF("%d%% of balance", percent), isOn: tender.amount == cents) {
+                                    tender.amount = cents
+                                    tender.tendered = nil
+                                    tender.amountRevision += 1
+                                    tender.revision += 1
+                                }
+                            }
+                        }
+                    }
                     FormGrid {
                         MoneyField(label: L("Amount"), cents: $tender.amount)
-                            .id("\(tender.id)-\(tender.method)-amount")
+                            .id("\(tender.id)-\(tender.method)-amount-\(tender.amountRevision)")
                         if tender.method == "credit" {
                             FormNotice(message: LF("From their deposits: %@ available.", cashMoney(state.credit, state.currency)))
                         } else if tender.method == "cash" {

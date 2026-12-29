@@ -139,6 +139,7 @@ struct StaysStay: Codable, Identifiable, Hashable {
     let checkedInAt: String?
     let checkedOutAt: String?
     let today: String?
+    let roomStillOccupied: Bool?
     let lateArrival: Bool?
     let lateDeparture: Bool?
     let heldUntilDay: String?
@@ -1012,7 +1013,7 @@ struct StaysEyebrow: View {
     }
 }
 
-/// A red line for a pet a day late (stays-late-and-dates.md).
+/// Red lines for a pet a day late (stays-late-and-dates.md), and for one whose room another guest hasn't left.
 struct StaysLateLine: View {
     let stay: StaysStay
     var body: some View {
@@ -1021,6 +1022,9 @@ struct StaysLateLine: View {
                 .font(Theme.text(12, weight: .bold))
                 .foregroundStyle(Theme.destructive)
                 .lineLimit(1)
+        }
+        if stay.roomStillOccupied == true {
+            Text(L("A previous guest is still here")).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.destructive)
         }
     }
 }

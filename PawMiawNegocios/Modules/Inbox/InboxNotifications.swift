@@ -250,6 +250,8 @@ enum InboxNotificationText {
         case "appointment_confirmation": return L("Confirm appointment")
         case "appointment_reschedule": return L("Review change")
         case "provider_appointment": return L("Open visit@notification")
+        // About a group walk or class, or about one home visit left open: whichever it opens.
+        case "provider_session": return n.actionUrl?.hasPrefix("/provider/groups") == true ? L("Open session@notification") : L("Open visit@notification")
         // A family's "Sí fuimos" after a no-show: the visit, where the business decides.
         case "visit_dispute": return L("Open visit@notification")
         case "household_appointment", "appointment": return L("View appointment")

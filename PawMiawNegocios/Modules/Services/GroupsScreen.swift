@@ -243,6 +243,8 @@ struct SvcTodaySessionCard: View {
     let push: (SvcSessionRoute) -> Void
 
     @EnvironmentObject private var workspace: Workspace
+    @EnvironmentObject private var account: SessionStore
+    @State private var now = Date()
     @State private var session: SvcSessionDetail?
     @State private var failed: String?
 
@@ -258,6 +260,7 @@ struct SvcTodaySessionCard: View {
                     .cardSurface(elevated: false)
             }
         }
+        .tickingNow($now)
         .task { await load() }
         .onReceive(NotificationCenter.default.publisher(for: .pawMiawDataChanged)) { _ in Task { await load() } }
     }
@@ -291,6 +294,9 @@ struct SvcTodaySessionCard: View {
             .padding(16)
             RowDivider()
             VStack(alignment: .leading, spacing: 8) {
+                SvcSessionLate(session: session, now: now)
+                SvcSessionRecording(session: session)
+                SvcSessionPresses(sessionId: session.id, outbox: svcOutbox(workspace, account))
                 if session.pets.isEmpty {
                     Text(L("No pets yet. Add them from the details, or families take a place from the app.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
                 } else {
@@ -322,7 +328,8 @@ struct SvcTodaySessionCard: View {
 
     private func load() async {
         do {
-            session = try await API.get("/provider-sessions/\(sessionId)")
+            let read = try await svcReadSession(sessionId, workspace: workspace, userId: account.user?.id)
+            session = read
             failed = nil
         } catch is CancellationError {
         } catch {
@@ -405,6 +412,8 @@ struct SvcSessionMoveButtons: View {
     let canRun: Bool
     let reload: () async -> Void
 
+    @EnvironmentObject private var workspace: Workspace
+    @EnvironmentObject private var account: SessionStore
     @State private var quickAction: QuickConfirmation?
     @State private var working = false
     @State private var reporting = false
@@ -456,10 +465,20 @@ struct SvcSessionMoveButtons: View {
         working = true
         Task {
             defer { working = false }
+            // The last of the route is with the server before the walk closes.
+            if action == "finish" { await SvcGroupWalkRecorder.shared.flush(session.id) }
             do {
-                let result: SvcSessionMoveResult = try await SvcAPI.send("POST", "/provider-sessions/\(session.id)/\(action)", body: everyone ? ["everyone": true] : [:])
+                let answer = try await svcOutbox(workspace, account).press("group_\(action)", sessionId: session.id, path: "/provider-sessions/\(session.id)/\(action)", body: everyone ? ["everyone": .bool(true)] : [:])
+                guard let answer else {
+                    if action == "start" { SvcGroupWalkRecorder.shared.started(session) }
+                    Toast.show(L("Saved · will send when there’s signal"))
+                    await reload()
+                    return
+                }
+                let result = try API.decoder.decode(SvcSessionMoveResult.self, from: answer)
                 let moved = result.moved?.count ?? 0
                 if action == "start" {
+                    SvcGroupWalkRecorder.shared.started(session)
                     Toast.show(moved == 1 ? L("Started with 1 pet.") : LF("Started with %d pets.", moved))
                 } else {
                     Toast.show(moved == 1 ? L("Finished for 1 pet. Its family has its bill.") : LF("Finished for %d pets. Each family has its own bill.", moved))

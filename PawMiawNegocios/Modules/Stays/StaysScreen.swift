@@ -307,11 +307,19 @@ private struct StaysTodayMovements: View {
 
     var body: some View {
         if !arrivals.isEmpty || !departures.isEmpty {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 16, alignment: .top)], spacing: 16) {
-                group(L("Arriving today"), arrivals, departure: false, folded: $arrivalsFolded)
-                group(L("Leaving today"), departures, departure: true, folded: $departuresFolded)
+            // The two side by side fill the width; on a phone, one under the other.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 16) {
+                    lists.frame(minWidth: 320, maxWidth: .infinity)
+                }
+                VStack(spacing: 16) { lists }
             }
         }
+    }
+
+    @ViewBuilder private var lists: some View {
+        group(L("Arriving today"), arrivals, departure: false, folded: $arrivalsFolded)
+        group(L("Leaving today"), departures, departure: true, folded: $departuresFolded)
     }
 
     private func group(_ title: String, _ list: [StaysStay], departure: Bool, folded: Binding<Bool>) -> some View {

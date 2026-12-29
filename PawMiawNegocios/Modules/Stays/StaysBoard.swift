@@ -12,7 +12,7 @@
 import SwiftUI
 
 // The web's grid: a 8.5rem room column, 3.6rem days, 2.9rem lanes (a 2.4rem bar).
-private let dayWidth: CGFloat = 57.6
+private let dayWidthMin: CGFloat = 57.6
 private let laneHeight: CGFloat = 46.4
 private let barHeight: CGFloat = 38.4
 private let labelWidth: CGFloat = 136
@@ -47,6 +47,10 @@ struct StaysBoardView: View {
     let offersRooms: Bool
     let offersSitting: Bool
     let onBook: (StaysBookingPreset) -> Void
+
+    /// The days' own width on screen: on a wide one they stretch to fill it.
+    @State private var daysWidth: CGFloat = 0
+    private var dayWidth: CGFloat { max(dayWidthMin, daysWidth / CGFloat(max(1, days))) }
 
     private var dayKeys: [String] { (0..<days).map { StaysDay.add(fromDay, $0) } }
 
@@ -144,6 +148,7 @@ struct StaysBoardView: View {
                         }
                     }
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { daysWidth = $0 }
             }
             if units.isEmpty && offersRooms {
                 EmptyState(systemImage: "bed-double", title: L("Add your rooms to see the board"),
@@ -250,7 +255,9 @@ private struct StaysBar: View {
                 }
                 .font(Theme.text(12.8, weight: .bold))
                 .foregroundStyle(Theme.inkStrong)
-                if let late = stay.late {
+                if stay.roomStillOccupied == true {
+                    Text(L("A previous guest is still here")).font(Theme.text(10.9, weight: .bold)).foregroundStyle(Theme.destructive).lineLimit(1)
+                } else if let late = stay.late {
                     Text(late == .departure ? LF("Was due out %@", StaysDay.dayMonth(stay.checkOutDay)) : LF("Was due in %@", StaysDay.dayMonth(stay.checkInDay)))
                         .font(Theme.text(10.9, weight: .bold)).foregroundStyle(Theme.destructive).lineLimit(1)
                 } else {

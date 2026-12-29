@@ -188,6 +188,8 @@ struct SchedVisitList: View {
                 Task { await SchedVisitOps.startWithGate(visit) { gate = $0 } }
             }
         // Answering and finishing happen on the visit's page.
+        case .correctAttendance:
+            if SchedDay.when(visit.startsAt, zone: SchedData.zone(of: visit.locationId)) == "today" { checkingIn = visit } else { opened = visit.id }
         case .open, .answer, .finish: opened = visit.id
         }
     }

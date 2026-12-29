@@ -81,7 +81,7 @@ struct SchedVisitBanners: View {
             if a.isGone {
                 // Who cancelled: the family (a fee may follow) or the business (never one). Older visits don't say.
                 let cancelled = a.cancelledBy == "family" ? L("Cancelled by the family") : a.cancelledBy == "business" ? L("Cancelled by your business") : L("Cancelled")
-                banner(.danger, a.status == "no_show" ? L("They didn’t come") : cancelled, [outcome ?? a.cancelReason, fee].compactMap { $0?.nonEmpty }.joined(separator: " · ").nonEmpty) { EmptyView() }
+                banner(.info, a.status == "no_show" ? L("They didn’t come") : cancelled, [outcome ?? a.cancelReason, fee].compactMap { $0?.nonEmpty }.joined(separator: " · ").nonEmpty) { EmptyView() }
             }
             // "Sí fuimos": the family says the pet did come after the no-show was recorded. Nothing changes by itself.
             if a.status == "no_show", let disputed = a.disputedAt {

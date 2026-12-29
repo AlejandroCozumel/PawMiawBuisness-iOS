@@ -70,7 +70,9 @@ enum InboxRoutes {
             return .section(.accountSecurity)
         case "schedule", "agenda": return .section(.schedule)
         case "grooming": return .section(.grooming)
-        case "groups": return .section(.groups)
+        case "groups":
+            if let session = query["session"]?.nonEmpty { return .groupSession(session) }
+            return .section(.groups)
         case "home-visits": return .section(.homeVisits)
         case "patients": return .section(.patients)
         case "due": return .section(.due)

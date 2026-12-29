@@ -6,3 +6,9 @@
 "%d arriving late" = "%d late";
 "Estimated total" = "Estimate";
 "Expires %@@ask" = "Expires %@";
+
+"This frees the room and cannot be undone. Any deposit stays on the client’s account. Review it separately before issuing a refund or charging a fee." = "This frees the room and cannot be undone. Any deposit stays on the client’s account. Review it separately before issuing a refund or charging a fee.";
+
+"A previous guest is still here" = "A previous guest is still here";
+
+"Check the room before arrival. Move this booking if there is no space." = "Check the room before arrival. Move this booking if there is no space.";
