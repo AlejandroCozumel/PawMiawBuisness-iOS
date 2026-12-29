@@ -311,7 +311,7 @@ private struct OnboardBusinessPage: View {
             ErrorState(message: L("We couldn’t load the services.")) { await model.loadCatalog() }
         } else {
             // Large text: one a row, so no word is cut in two.
-            FilledGrid(minimum: typeSize.isAccessibilitySize ? 260 : sizeClass == .compact ? 140 : 200, fills: true) {
+            FilledGrid(minimum: typeSize.isAccessibilitySize ? 260 : sizeClass == .compact ? 140 : 170, fills: true) {
                 ForEach(cards, id: \.id) { card in
                     FormChoice(title: card.label ?? card.id, detail: sizeClass == .compact ? nil : card.description, icon: TeamServicesSection.icon(card.id), hue: Hue.category(card.id),
                                selected: model.categories.contains(card.id), multiple: true, invalid: form.error("categories") != nil) {

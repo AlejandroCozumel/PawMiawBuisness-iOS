@@ -143,7 +143,7 @@ enum HomeWelcomeText {
         switch role {
         case "owner": return L("Owner")
         case "admin": return L("Admin")
-        case "receptionist": return L("Front desk")
+        case "receptionist": return L("Receptionist")
         default: break
         }
         let clinic = categories.contains("vet") || categories.contains("emergency")
