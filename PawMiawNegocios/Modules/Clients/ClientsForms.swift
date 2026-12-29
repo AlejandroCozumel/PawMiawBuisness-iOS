@@ -109,7 +109,7 @@ struct ClientsPetFields: View {
         }
         FormBlock(question: .who, title: L("Pet profile"), systemImage: "paw-print") {
             if !linked {
-                FormPhoto(label: L("Pet photo"), currentURL: currentPhotoURL, draft: $draft.photo, placeholder: .species(draft.species), allowsRemove: false)
+                FormPhoto(label: L("Pet photo"), currentURL: currentPhotoURL, draft: $draft.photo, placeholder: .species(draft.species))
             }
         } content: {
             FormGrid {
@@ -219,7 +219,7 @@ private struct ClientsContactFields: View {
 
     var body: some View {
         FormBlock(question: .who, title: L("Client profile"), systemImage: "contact-round") {
-            FormPhoto(label: L("Client photo"), currentURL: currentPhotoURL, draft: $photo, placeholder: .initials("\(firstName) \(lastName)"), allowsRemove: false)
+            FormPhoto(label: L("Client photo"), currentURL: currentPhotoURL, draft: $photo, placeholder: .initials("\(firstName) \(lastName)"))
         } content: {
             FormGrid {
                 PMTextField(L("First name"), text: $firstName, key: "ownerFirstName", form: form, prompt: L("e.g. Alejandro"), capitalization: .words, required: true, icon: "user-round")
@@ -535,7 +535,7 @@ struct ClientsEditClientSheet: View {
 
     private var dirty: Bool {
         firstName != (client.ownerFirstName ?? client.ownerName) || lastName != (client.ownerLastName ?? "") || email != (client.ownerEmail ?? "")
-            || phone != (client.ownerPhone ?? "") || language != (client.recipientLanguage ?? "") || notes != (client.notes ?? "") || photo.data != nil
+            || phone != (client.ownerPhone ?? "") || language != (client.recipientLanguage ?? "") || notes != (client.notes ?? "") || !photo.isEmpty
     }
 
     var body: some View {
@@ -572,6 +572,9 @@ struct ClientsEditClientSheet: View {
                 if let photo = photo.data {
                     do { let _: EmptyResponse = try await ImageUpload.upload(photo, to: "/provider-clients/\(client.id)/photo") }
                     catch { Toast.error(L("Client details were saved, but the client photo upload failed. You can add it again later.")) }
+                } else if photo.removed, client.photoUrl != nil {
+                    do { try await API.send("DELETE", "/provider-clients/\(client.id)/photo") }
+                    catch { Toast.error(L("The details were saved, but the photo could not be removed. Try again.")) }
                 }
                 Toast.show(LF("%@ was updated.", saved.ownerName))
                 announceDataChanged()
@@ -749,6 +752,9 @@ struct ClientsEditPetSheet: View {
                 if let photo = draft.photo.data, !pet.isLinked {
                     do { let _: EmptyResponse = try await ImageUpload.upload(photo, to: "/provider-client-pets/\(pet.id)/photo") }
                     catch { Toast.error(L("Pet details were saved, but the pet photo upload failed. You can add it again later.")) }
+                } else if draft.photo.removed, pet.photoUrl != nil, !pet.isLinked {
+                    do { try await API.send("DELETE", "/provider-client-pets/\(pet.id)/photo") }
+                    catch { Toast.error(L("The details were saved, but the photo could not be removed. Try again.")) }
                 }
                 Toast.show(LF("%@ was updated for %@.", pet.isLinked ? pet.petName : draft.name.trimmingCharacters(in: .whitespaces), clientName))
                 announceDataChanged()

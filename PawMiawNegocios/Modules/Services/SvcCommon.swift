@@ -430,12 +430,13 @@ struct SvcReportView: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: photos.count > 1 ? 2 : 1), spacing: 8) {
                     ForEach(photos, id: \.url) { photo in
                         VStack(alignment: .leading, spacing: 0) {
-                            AsyncImage(url: APIConfig.assetURL(photo.url)) { phase in
-                                if let image = phase.image { image.resizable().scaledToFill() } else { Theme.surfaceMuted }
+                            PhotoThumb(url: photo.url, among: photos.map(\.url), name: photo.label) {
+                                PhotoPicture(url: photo.url, fills: true)
+                                    .frame(maxWidth: .infinity)
+                                    .aspectRatio(compact ? 1 : 4 / 3, contentMode: .fit)
+                                    .background(Theme.surfaceMuted)
+                                    .clipped()
                             }
-                            .frame(maxWidth: .infinity)
-                            .aspectRatio(compact ? 1 : 4 / 3, contentMode: .fit)
-                            .clipped()
                             if photos.count > 1 {
                                 Text(photo.label).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft).padding(.horizontal, 8).padding(.vertical, 4)
                             }

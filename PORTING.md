@@ -134,6 +134,19 @@ its own button. What an older server leaves out is as before. `RecordsAccess.wor
 page, and `Workspace.onlyOwnCare` is for what the care role isn't asked about. **Only someone with
 `clients.assign_anyone` can be told the business has no clients**: anyone else may just have none of their own.
 
+### Choosing and looking at photos
+
+The owner's design, 29 Dec 2026; the same on Android and the web.
+
+- One photo: `FormPhoto`/`PhotoField` open `PhotoDrawer` (take or choose, drag and pinch to place it,
+  Turn, Change, Delete). `cut` says how much of it is kept: `.circle` a face, `.square` a product,
+  `.logo` a logo (it may be smaller than its square), `.whole` everything else (never cut).
+- Several: `FormPhotos` (squares across the whole width; hold one and drag it to change the order; the
+  last square adds more). Give it `onMove` wherever the order is kept.
+- A photo already on a page is a `PhotoThumb`: a tap opens `PhotoViewer`, with the ones beside it one
+  swipe away.
+- A saved photo that can be deleted goes when the form is saved, with "Undo" until then.
+
 ### Cards and rows with a photo
 
 **A photo never takes a column of its own down the card** (the owner's rule, 30 Nov 2026). On a phone

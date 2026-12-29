@@ -197,11 +197,10 @@ struct StaysHomeVisitSheet: View {
             ModalSection(title: L("Report cards from this visit"), systemImage: "message-square-heart", question: .notes) {
                 ForEach(reports) { report in
                     VStack(alignment: .leading, spacing: 0) {
-                        if let url = APIConfig.assetURL(report.photoUrl) {
-                            AsyncImage(url: url) { phase in
-                                if let image = phase.image { image.resizable().scaledToFill() } else { Theme.surfaceMuted }
+                        if let url = report.photoUrl?.nonEmpty {
+                            PhotoThumb(url: url, among: reports.compactMap { $0.photoUrl?.nonEmpty }) {
+                                PhotoPicture(url: url, fills: true).frame(maxWidth: .infinity).frame(height: 180).background(Theme.surfaceMuted).clipped()
                             }
-                            .frame(maxWidth: .infinity).frame(height: 180).clipped()
                         }
                         VStack(alignment: .leading, spacing: 4) {
                             if let mood = StaysWords.mood(report.mood) { Text(mood.emoji) }

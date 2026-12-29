@@ -257,7 +257,6 @@ struct IncidentItem: View {
     @State private var pickerItem: PhotosPickerItem?
     @State private var adding = false
     @State private var reopening = false
-    @State private var viewing: IncidentPhoto?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -274,18 +273,14 @@ struct IncidentItem: View {
             block(L("Who was involved"), incident.involved)
             let photos = incident.photos ?? []
             if !photos.isEmpty {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 8)], spacing: 8) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 8)], spacing: 8) {
                     ForEach(Array(photos.enumerated()), id: \.offset) { index, url in
-                        Button { viewing = IncidentPhoto(url: url, index: index) } label: {
-                            AsyncImage(url: APIConfig.assetURL(url)) { phase in
-                                if let image = phase.image { image.resizable().scaledToFill() } else { Theme.surfaceMuted }
-                            }
-                            .frame(height: 72)
-                            .frame(maxWidth: .infinity)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        PhotoThumb(url: url, among: photos, name: LF("Photo %d of the incident", index + 1)) {
+                            PhotoPicture(url: url, fills: true)
+                                .aspectRatio(1, contentMode: .fit)
+                                .background(Theme.surfaceMuted)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(LF("Photo %d of the incident", index + 1))
                     }
                 }
             }
@@ -331,9 +326,6 @@ struct IncidentItem: View {
             pickerItem = nil
             Task { await addPhoto(item) }
         }
-        .sheet(item: $viewing) { photo in
-            IncidentPhotoSheet(photos: incident.photos ?? [], start: photo.index, title: incident.petName)
-        }
     }
 
     @ViewBuilder private func block(_ label: String, _ text: String?) -> some View {
@@ -376,30 +368,12 @@ struct IncidentItem: View {
     }
 }
 
-struct IncidentPhoto: Identifiable { let url: String; let index: Int; var id: Int { index } }
-
-/// An incident's photos, large, one after another.
-struct IncidentPhotoSheet: View {
-    let photos: [String]
-    let start: Int
-    var title: String? = nil
-    @State private var page = 0
-
-    var body: some View {
-        ProviderModal(title: title ?? L("Photos"), subtitle: LF("Photo %d of the incident", page + 1), systemImage: "photo.on.rectangle", accent: .pink, cancelTitle: L("Close")) {
-            TabView(selection: $page) {
-                ForEach(Array(photos.enumerated()), id: \.offset) { index, url in
-                    AsyncImage(url: APIConfig.assetURL(url)) { phase in
-                        if let image = phase.image { image.resizable().scaledToFit() } else { ProgressView() }
-                    }
-                    .tag(index)
-                }
-            }
-            .tabViewStyle(.page)
-            .frame(height: 420)
-        }
-        .onAppear { page = start }
-    }
+/// A photo chosen and not sent yet.
+struct PickedPhoto: Identifiable {
+    let id = UUID().uuidString
+    let data: Data
+    let image: UIImage?
+    init(_ data: Data) { self.data = data; image = UIImage(data: data) }
 }
 
 // MARK: - Record an incident
@@ -423,7 +397,7 @@ struct IncidentRecordSheet: View {
     @State private var whatHappened = ""
     @State private var actionsTaken = ""
     @State private var involved = ""
-    @State private var photos: [Data] = []
+    @State private var photos: [PickedPhoto] = []
     @State private var confirming = false
     @State private var working = false
 
@@ -506,13 +480,14 @@ struct IncidentRecordSheet: View {
                 ModalSection(title: L("Photos"), subtitle: L("Up to 6. They go to the family with the report.")) {
                     FormField(label: "", key: "photos", form: form) {
                         FormPhotos(label: L("Photo"),
-                                   items: photos.enumerated().map { FormPhotoItem(id: "\($0.offset)", image: UIImage(data: $0.element)) },
+                                   items: photos.map { FormPhotoItem(id: $0.id, image: $0.image) },
                                    max: IncidentWords.photoMax,
                                    onAdd: { added in
-                                       photos.append(contentsOf: added.prefix(Swift.max(0, IncidentWords.photoMax - photos.count)))
+                                       photos.append(contentsOf: added.prefix(Swift.max(0, IncidentWords.photoMax - photos.count)).map(PickedPhoto.init))
                                        form.clear("photos")
                                    },
-                                   onRemove: { id in if let index = Int(id), photos.indices.contains(index) { photos.remove(at: index) } })
+                                   onRemove: { id in photos.removeAll { $0.id == id } },
+                                   onMove: { from, to in photos.move(from, to: to) })
                     }
                 }
             }
@@ -541,7 +516,7 @@ struct IncidentRecordSheet: View {
                    ("whatHappened", whatHappened.trimmingCharacters(in: .whitespacesAndNewlines))]
         if let actions = actionsTaken.nonEmpty { fields.append(("actionsTaken", actions)) }
         if let people = involved.nonEmpty { fields.append(("involved", people)) }
-        let files = photos.enumerated().map { API.UploadFile(field: "photos", fileName: "photo-\($0.offset + 1).jpg", mimeType: "image/jpeg", data: $0.element) }
+        let files = photos.enumerated().map { API.UploadFile(field: "photos", fileName: "photo-\($0.offset + 1).jpg", mimeType: "image/jpeg", data: $0.element.data) }
         let parts = fields
         working = true
         Task {

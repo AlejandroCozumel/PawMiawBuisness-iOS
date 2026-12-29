@@ -104,7 +104,6 @@ struct RecordsRecordSheet: View {
     @State private var removedSaved: Set<String> = []
     @State private var saving = false
 
-    @State private var photoItems: [PhotosPickerItem] = []
     @State private var importing = false
     /// The picked file being dragged into a new place.
 
@@ -489,11 +488,11 @@ struct RecordsRecordSheet: View {
 
     private var attachments: some View {
         let removedCount = savedFiles.filter { removedSaved.contains($0.id) }.count
-        let limits = "\(L("Images and PDFs")) · \(LF("up to %@ each", "10 MB"))"
         return VStack(alignment: .leading, spacing: 10) {
             // The form kit's gallery: saved files (× marks one to go, ↶ keeps it), then the new ones in
             // their upload order (a long-press drag moves one), then the add tile and "Choose files".
             FormPhotos(label: L("Files"), items: attachmentItems, max: Self.maxFiles + removedCount, disabled: saving,
+                       onAdd: { datas in addTaken(datas) },
                        onPick: { items in Task { await addPhotos(items) } },
                        onRemove: { id in removeAttachment(id) },
                        onMove: { from, to in moveAttachment(from, to) },
@@ -504,8 +503,6 @@ struct RecordsRecordSheet: View {
                                    .disabled(saving)
                            }
                        })
-            Text(newFiles.count > 1 ? L("Drag to change the order.") : limits)
-                .font(Theme.text(12)).foregroundStyle(Theme.inkSoft)
         }
     }
 
@@ -513,12 +510,13 @@ struct RecordsRecordSheet: View {
     private var attachmentItems: [FormPhotoItem] {
         let saved = savedFiles.map { file in
             let removed = removedSaved.contains(file.id)
-            return FormPhotoItem(id: "s:\(file.id)", dimmed: removed, caption: removed ? L("Removed on save") : file.fileName,
+            return FormPhotoItem(id: "s:\(file.id)", dimmed: removed, caption: removed ? L("Removed on save") : file.isImage ? nil : file.fileName,
+                                 movable: false, load: file.isImage ? { await RecordsFileStore.shared.image(for: file.url) } : nil,
                                  removeIcon: removed ? "undo-2" : "x",
                                  removeLabel: removed ? LF("Keep %@", file.fileName) : LF("Remove %@@file", file.fileName))
         }
-        let fresh = newFiles.enumerated().map { index, file in
-            FormPhotoItem(id: "n:\(file.id.uuidString)", image: file.preview, caption: file.name, place: newFiles.count > 1 ? index + 1 : nil,
+        let fresh = newFiles.map { file in
+            FormPhotoItem(id: "n:\(file.id.uuidString)", image: file.preview, caption: file.preview == nil ? file.name : nil,
                           removeLabel: LF("Remove %@@file", file.name))
         }
         return saved + fresh
@@ -565,6 +563,13 @@ struct RecordsRecordSheet: View {
         .background(Theme.wash(Theme.pink, 16))
     }
 
+    /// The camera's photos.
+    private func addTaken(_ datas: [Data]) {
+        for data in datas where usedSlots < Self.maxFiles {
+            newFiles.append(RecordsPickedFile(name: "\(L("Photo"))-\(newFiles.count + 1).jpg", mime: "image/jpeg", data: data, preview: UIImage(data: data)))
+        }
+    }
+
     private func addPhotos(_ items: [PhotosPickerItem]) async {
         var problems: [String] = []
         for (offset, item) in items.enumerated() {
@@ -590,7 +595,6 @@ struct RecordsRecordSheet: View {
             }
             newFiles.append(RecordsPickedFile(name: name, mime: mime, data: data, preview: UIImage(data: data)))
         }
-        photoItems = []
         if let first = problems.first { Toast.error(first) }
     }
 

@@ -1037,3 +1037,22 @@
 "Tap one or more pets to continue" = "Toca una o más mascotas para continuar";
 "Tap a client, or one of their pets" = "Toca un cliente, o una de sus mascotas";
 "Show more" = "Ver más";
+
+/* Photos (PhotoDrawer, PhotoViewer, FormPhotos) */
+"Use this photo" = "Usar esta foto";
+"Drag and pinch to place it" = "Arrastra y pellizca para acomodarla";
+"The photo" = "La foto";
+"Turn" = "Girar";
+"Delete" = "Eliminar";
+"Choose from your photos" = "Elegir de tus fotos";
+"Put first" = "Poner primero";
+"The photo could not be opened." = "No se pudo abrir la foto.";
+"Photo %d" = "Foto %d";
+"Opens it whole" = "La abre completa";
+"see or change the photo" = "ver o cambiar la foto";
+"Hold a photo and drag it to change the order." = "Mantén presionada una foto y arrástrala para cambiar el orden.";
+"Move before" = "Mover antes";
+"Move after" = "Mover después";
+"One more fits." = "Cabe una más.";
+"You can add up to %d." = "Puedes agregar hasta %d.";
+"The details were saved, but the photo could not be removed. Try again." = "Los datos se guardaron, pero la foto no se pudo quitar. Inténtalo de nuevo.";

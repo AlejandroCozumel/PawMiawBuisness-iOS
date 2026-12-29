@@ -211,6 +211,10 @@ struct StaffMemberScreen: View {
                     guard let clinicId else { return }
                     let _: EmptyResponse = try await API.upload("/provider-workspaces/\(clinicId)/members/\(member.id)/photo", fileField: "photo", fileName: "photo.jpg", mimeType: "image/jpeg", fileData: data)
                     await load()
+                } onRemovePhoto: {
+                    guard let clinicId else { return }
+                    try await API.send("DELETE", "/provider-workspaces/\(clinicId)/members/\(member.id)/photo")
+                    await load()
                 }
 
                 TeamMemberAccessCard(member: member, canEdit: canEditAccess, roleAccess: waitingAccess) { accessOpen = true }

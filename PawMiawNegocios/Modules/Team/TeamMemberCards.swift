@@ -43,6 +43,7 @@ struct TeamMemberProfileCard: View {
     let credentialsShown: Bool
     let onSave: (TeamProfileFields) async throws -> Void
     let onUploadPhoto: (Data) async throws -> Void
+    let onRemovePhoto: () async throws -> Void
 
     @State private var draft = TeamProfileFields()
     @State private var started = false
@@ -51,7 +52,7 @@ struct TeamMemberProfileCard: View {
     @StateObject private var flash = TeamSavedFlash()
 
     private var saved: TeamProfileFields { TeamProfileFields(member) }
-    private var dirty: Bool { !draft.same(saved) || photo.data != nil }
+    private var dirty: Bool { !draft.same(saved) || !photo.isEmpty }
 
     var body: some View {
         TeamSaveSection(
@@ -65,7 +66,7 @@ struct TeamMemberProfileCard: View {
             onSave: canEdit ? { save() } : nil,
             onDiscard: { draft = saved; photo = PhotoDraft() }
         ) {
-            PhotoField(label: L("Photo"), hint: photo.data != nil ? L("New photo chosen — save to keep it.") : L("JPG, PNG or WebP, up to 3 MB."), currentURL: member.image, draft: $photo, shape: .circle, allowsRemove: false)
+            PhotoField(label: L("Photo"), hint: photo.data != nil ? L("New photo chosen — save to keep it.") : L("JPG, PNG or WebP, up to 3 MB."), currentURL: member.image, draft: $photo, shape: .circle, allowsRemove: member.hasOwnPhoto == true)
                 .disabled(!canEdit || saving)
             PMTextField(L("Name shown"), text: $draft.displayName, prompt: member.userName.nonEmpty ?? L("Their account name"), hint: LF("Leave empty to use their account name (%@).", member.userName.nonEmpty ?? member.email.nonEmpty ?? "—"), capitalization: .words)
                 .disabled(!canEdit || saving)
@@ -108,6 +109,14 @@ struct TeamMemberProfileCard: View {
                     photo = PhotoDraft()
                 } catch {
                     Toast.error(LF("The details were saved, but the photo didn’t upload: %@", errorText(error)))
+                    return
+                }
+            } else if photo.removed {
+                do {
+                    try await onRemovePhoto()
+                    photo = PhotoDraft()
+                } catch {
+                    Toast.error(L("The details were saved, but the photo could not be removed. Try again."))
                     return
                 }
             }

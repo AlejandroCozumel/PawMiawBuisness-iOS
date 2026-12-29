@@ -55,7 +55,7 @@ private struct TeamAccountProfileCard: View {
 
     private var dirty: Bool {
         guard let profile else { return false }
-        return name.trimmingCharacters(in: .whitespaces) != (profile.name ?? "") || phone.trimmingCharacters(in: .whitespaces) != (profile.phone ?? "") || photo.data != nil
+        return name.trimmingCharacters(in: .whitespaces) != (profile.name ?? "") || phone.trimmingCharacters(in: .whitespaces) != (profile.phone ?? "") || !photo.isEmpty
     }
 
     var body: some View {
@@ -80,7 +80,7 @@ private struct TeamAccountProfileCard: View {
             } else {
                 FormScroll(form: form) {
                     VStack(alignment: .leading, spacing: 16) {
-                        PhotoField(label: L("Photo"), hint: L("JPG, PNG or WebP, up to 3 MB."), currentURL: profile?.image, draft: $photo, shape: .circle, allowsRemove: false)
+                        PhotoField(label: L("Photo"), hint: L("JPG, PNG or WebP, up to 3 MB."), currentURL: profile?.image, draft: $photo, shape: .circle)
                         PMTextField(L("Name"), text: $name, key: "name", form: form, prompt: L("Your name"), capitalization: .words, required: true)
                         PhoneField(L("Phone"), phone: $phone, key: "phone", form: form, optional: true)
                         FormField(label: L("Email"), hint: L("The address you sign in with.")) {
@@ -128,6 +128,9 @@ private struct TeamAccountProfileCard: View {
                 }
                 if let photo = photo.data {
                     let _: EmptyResponse = try await ImageUpload.upload(photo, to: "/users/me/photo")
+                    profile = try? await API.get("/users/me")
+                } else if photo.removed, profile?.image != nil {
+                    try await API.send("DELETE", "/users/me/photo")
                     profile = try? await API.get("/users/me")
                 }
                 fill()

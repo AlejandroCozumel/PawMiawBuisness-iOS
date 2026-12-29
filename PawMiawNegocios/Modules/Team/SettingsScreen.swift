@@ -557,7 +557,7 @@ private struct TeamProfileSection: View {
                 VStack(alignment: .leading, spacing: 16) {
                     PhotoField(label: L("Logo"), hint: canEdit ? L("JPG, PNG or WebP, up to 3 MB. A square one looks best.") : nil, currentURL: current?.logoUrl, draft: $logo,
                                shape: .rounded, allowsRemove: canEdit, addTitle: L("Add a logo"), changeTitle: L("Change logo"), removeTitle: L("Remove the logo"),
-                               removedNote: L("The logo is removed when you save."))
+                               removedNote: L("The logo is removed when you save."), cut: .logo)
                         .disabled(!canEdit || saving)
                     PMTextField(L("Business name"), text: $name, key: "name", form: form, prompt: L("e.g. Veterinaria Luna"), hint: L("As families know you, not the registered legal name."), capitalization: .words, required: true)
                         .disabled(!canEdit || saving)

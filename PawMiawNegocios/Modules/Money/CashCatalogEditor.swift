@@ -261,7 +261,7 @@ struct CashCatalogEditorSheet: View {
 
     @ViewBuilder private var detailsSection: some View {
         FormBlock(question: .what, title: L("What it is"), systemImage: "tag") {
-            PhotoField(label: L("Photo"), hint: L("JPG, PNG or WebP, up to 3 MB."), currentURL: item?.photoUrl, draft: $photo, removeTitle: L("Remove the new photo"), removeSavedTitle: L("Remove photo"), removedNote: L("The photo is removed when you save."))
+            PhotoField(label: L("Photo"), hint: L("JPG, PNG or WebP, up to 3 MB."), currentURL: item?.photoUrl, draft: $photo, removeTitle: L("Remove the new photo"), removeSavedTitle: L("Remove photo"), removedNote: L("The photo is removed when you save."), cut: .square)
             PMTextField(L("Name"), text: $name, key: "name", form: form, prompt: isProduct ? L("e.g. Hypoallergenic dog food 2 kg") : L("e.g. Annual wellness exam"), required: true, icon: "tag")
             FormField(label: L("Category"), key: "category", form: form, icon: "tags", picks: true, menu: AnyView(categoryMenu)) {
                 Text(categoryName)

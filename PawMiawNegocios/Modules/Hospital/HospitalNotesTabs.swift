@@ -76,12 +76,11 @@ struct HospUpdatesTab: View {
                         if let condition = update.condition { HospConditionBadge(condition: condition) }
                     }
                     if let text = update.message?.nonEmpty { Text(text).font(Theme.text(14)).foregroundStyle(Theme.inkStrong) }
-                    if let url = APIConfig.assetURL(update.photoUrl) {
-                        AsyncImage(url: url) { phase in
-                            if let image = phase.image { image.resizable().scaledToFit() } else { Color.clear.frame(height: 120) }
+                    if let url = update.photoUrl?.nonEmpty {
+                        PhotoThumb(url: url, among: (detail.updates ?? []).compactMap { $0.photoUrl?.nonEmpty }) {
+                            PhotoPicture(url: url, fills: true).frame(maxWidth: .infinity).frame(height: 220).background(Theme.surfaceMuted)
+                                .clipShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
                         }
-                        .frame(maxHeight: 288)
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
                         .padding(.top, 4)
                     }
                 }

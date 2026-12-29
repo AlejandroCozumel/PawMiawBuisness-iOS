@@ -22,6 +22,8 @@ struct TeamMember: Codable, Identifiable, Hashable {
     let userName: String?
     let email: String?
     let image: String?
+    /// The photo is this business's own, not their account's: it can be removed here.
+    let hasOwnPhoto: Bool?
     let displayName: String?
     let professionalTitle: String?
     let specialty: String?

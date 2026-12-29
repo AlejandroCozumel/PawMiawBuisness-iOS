@@ -622,12 +622,11 @@ struct SchedVisitUpdatesCard: View {
                     ForEach(Array(updates.enumerated()), id: \.element.id) { index, update in
                         if index > 0 { RowDivider() }
                         HStack(alignment: .top, spacing: 10) {
-                            if let photo = APIConfig.assetURL(update.photoUrl) {
-                                AsyncImage(url: photo) { phase in
-                                    if let image = phase.image { image.resizable().scaledToFill() } else { Theme.surfaceMuted }
+                            if let photo = update.photoUrl?.nonEmpty {
+                                PhotoThumb(url: photo, among: updates.compactMap { $0.photoUrl?.nonEmpty }) {
+                                    PhotoPicture(url: photo, fills: true).frame(width: 60, height: 60).background(Theme.surfaceMuted)
+                                        .clipShape(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
                                 }
-                                .frame(width: 60, height: 60)
-                                .clipShape(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
                             }
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(update.message ?? "").font(Theme.text(14)).foregroundStyle(Theme.inkStrong)

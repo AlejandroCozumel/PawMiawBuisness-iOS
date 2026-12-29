@@ -313,7 +313,7 @@ struct OnboardDetailsStep: View {
         OnboardBlock(icon: "image-plus", accent: Theme.lime, title: L("Name and logo")) {
             PhotoField(label: L("Your logo"), hint: L("JPG, PNG or WebP · up to 3 MB"), currentURL: model.state?.business?.logoUrl, draft: $model.logo,
                        shape: .rounded, addTitle: L("Add a logo"), changeTitle: L("Change logo"), removeTitle: L("Remove the logo"),
-                       removedNote: L("The logo is removed when you continue."))
+                       removedNote: L("The logo is removed when you continue."), cut: .logo)
             PMTextField(L("Business name"), text: $model.name, key: "name", form: form, prompt: L("e.g. Veterinaria Sol"), capitalization: .words, required: true)
         }
         OnboardBlock(icon: "mail", accent: Theme.aqua, title: L("How families reach your business")) {

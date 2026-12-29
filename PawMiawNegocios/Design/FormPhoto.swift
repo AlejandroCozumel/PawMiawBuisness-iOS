@@ -6,15 +6,13 @@
 //
 //  - `FormPhoto`: one photo (a client's, a pet's) as their avatar — 72 pt,
 //    round, the camera badge on its edge, initials or a paw until there is
-//    one. A tap chooses one (the library, or the camera where there is one);
-//    it shows at once, and × takes a new one back out before saving. Put it in
-//    its block's title (`FormBlock(action:)`). Two things the web is getting
-//    too: a photo is shrunk to fit (ImageUpload), never refused for its size;
-//    and the SAVED photo can be removed ("Removed when you save. Undo") from
-//    the × on it, its long-press menu, or the menu a tap opens.
-//  - `FormPhotos`: several (references, a report's, evidence): thumbnails that
-//    open full screen, × on each, a spinner while one uploads, then the tile
-//    that adds more ("2 of 6"), several at once up to the limit.
+//    one. A tap opens the photo's drawer (PhotoDrawer.swift): take or choose
+//    one, place it, turn it, delete it. × takes it off at once; a SAVED one
+//    says "Removed when you save. Undo". Put it in its block's title.
+//  - `FormPhotos`: several (references, an incident's, a record's files): big
+//    squares across the whole width. A tap opens them whole (PhotoViewer.swift);
+//    hold one and drag it to change the order; × takes one out; the last
+//    square adds more, several at once up to the limit.
 //  - `Initials(name)`: a form photo's placeholder.
 //
 
@@ -100,16 +98,15 @@ struct FormPhoto: View {
     /// Counts taps on something beside the photo that opens the same choice ("Change photo").
     var openRequest: Int = 0
 
-    @State private var item: PhotosPickerItem?
-    @State private var choosing = false
-    @State private var library = false
-    @State private var camera = false
-    @State private var loading = false
+    /// How much of the photo is kept; a circle for a round one, all of it otherwise.
+    var cut: PhotoCut? = nil
+
+    @State private var open = false
     @Environment(\.formHue) private var blockHue
 
     init(label: String, currentURL: String? = nil, draft: Binding<PhotoDraft>, placeholder: Placeholder = .image, shape: Shape = .circle,
          size: CGFloat = 72, hue: Hue? = nil, allowsRemove: Bool = true, removeSavedTitle: String? = nil,
-         removedNote: String = L("Removed when you save."), disabled: Bool = false, key: String? = nil, form: FormState? = nil, openRequest: Int = 0) {
+         removedNote: String = L("Removed when you save."), disabled: Bool = false, key: String? = nil, form: FormState? = nil, openRequest: Int = 0, cut: PhotoCut? = nil) {
         self.label = label
         self.currentURL = currentURL
         self._draft = draft
@@ -124,6 +121,7 @@ struct FormPhoto: View {
         self.key = key
         self.form = form
         self.openRequest = openRequest
+        self.cut = cut
     }
 
     private var shownHue: Hue { hue ?? blockHue ?? .sky }
@@ -139,9 +137,8 @@ struct FormPhoto: View {
             ZStack(alignment: .topTrailing) {
                 Button(action: tap) { face }
                     .buttonStyle(.plain)
-                    .disabled(disabled || loading)
-                    .accessibilityLabel("\(label): \(hasImage ? L("change photo") : L("add a photo"))")
-                    .contextMenu { if !disabled { menuItems } }
+                    .disabled(disabled)
+                    .accessibilityLabel("\(label): \(hasImage ? L("see or change the photo") : L("add a photo"))")
                 if !disabled, draft.preview != nil || savedRemovable {
                     Button(action: removeShown) {
                         Glyph("x", size: 12)
@@ -172,20 +169,12 @@ struct FormPhoto: View {
             }
         }
         .id(key ?? label)
-        .confirmationDialog(label, isPresented: $choosing, titleVisibility: .hidden) { menuItems }
-        .photosPicker(isPresented: $library, selection: $item, matching: .images)
-        .fullScreenCover(isPresented: $camera) {
-            CameraPicker { image in take(ImageUpload.jpeg(image)) }.ignoresSafeArea()
+        .sheet(isPresented: $open) {
+            PhotoDrawer(title: label, currentURL: currentURL, draft: $draft, cut: cut ?? (shape == .circle ? .circle : .whole),
+                        allowsRemove: allowsRemove, removeSavedTitle: removeSavedTitle)
         }
         .onChange(of: openRequest) { _, _ in if !disabled { tap() } }
-        .onChange(of: item) { _, picked in
-            guard let picked else { return }
-            loading = true
-            Task {
-                defer { loading = false; item = nil }
-                take(await ImageUpload.load(picked))
-            }
-        }
+        .onChange(of: draft.data) { _, data in if data != nil, let key { form?.clear(key) } }
     }
 
     private var face: some View {
@@ -199,7 +188,6 @@ struct FormPhoto: View {
             } else {
                 placeholderView.foregroundStyle(shownHue.ink)
             }
-            if loading { ProgressView().tint(Theme.blue) }
         }
         .frame(width: size, height: size)
         .background(Theme.wash(shownHue.color, 24))
@@ -236,42 +224,10 @@ struct FormPhoto: View {
         }
     }
 
-    @ViewBuilder
-    private var menuItems: some View {
-        Button { library = true } label: { GlyphLabel(L("Choose from library"), icon: "images") }
-        if CameraPicker.available {
-            Button { camera = true } label: { GlyphLabel(L("Take a photo"), icon: "camera") }
-        }
-        if draft.preview != nil {
-            Button(role: .destructive) { clearNew() } label: { GlyphLabel(L("Remove the new photo"), icon: "x") }
-        } else if savedRemovable {
-            Button(role: .destructive) { draft.removed = true } label: { GlyphLabel(removeSavedTitle ?? L("Remove photo"), icon: "trash-2") }
-        }
-    }
-
-    /// The camera or anything to remove: ask; else straight to the library.
-    private func tap() {
-        if CameraPicker.available || draft.preview != nil || savedRemovable { choosing = true } else { library = true }
-    }
+    private func tap() { open = true }
 
     private func removeShown() {
-        if draft.preview != nil { clearNew() } else { draft.removed = true }
-    }
-
-    private func clearNew() {
-        draft.data = nil
-        draft.preview = nil
-    }
-
-    private func take(_ data: Data?) {
-        guard let data else {
-            Toast.error(L("That photo could not be read. Try another one."))
-            return
-        }
-        draft.data = data
-        draft.preview = UIImage(data: data)
-        draft.removed = false
-        if let key { form?.clear(key) }
+        if draft.preview != nil { draft = PhotoDraft() } else { draft.removed = true }
     }
 }
 
@@ -286,31 +242,34 @@ struct FormPhotoItem: Identifiable {
     var dimmed: Bool = false
     /// Under the thumbnail: a file's name, "Removed on save".
     var caption: String? = nil
-    /// Its place in the upload order, on its corner.
-    var place: Int? = nil
+    /// It can change places with the others.
+    var movable: Bool = true
+    /// Reads the picture where an address alone is not enough (a record's file).
+    var load: (() async -> UIImage?)? = nil
     /// The corner control (× unless told: ↶ to keep a removed one).
     var removeIcon: String = "x"
     var removeLabel: String? = nil
 
     init(id: String, image: UIImage? = nil, url: String? = nil, busy: Bool = false, dimmed: Bool = false, caption: String? = nil,
-         place: Int? = nil, removeIcon: String = "x", removeLabel: String? = nil) {
+         movable: Bool = true, load: (() async -> UIImage?)? = nil, removeIcon: String = "x", removeLabel: String? = nil) {
         self.id = id
         self.image = image
         self.url = url
         self.busy = busy
         self.dimmed = dimmed
         self.caption = caption
-        self.place = place
+        self.movable = movable
+        self.load = load
         self.removeIcon = removeIcon
         self.removeLabel = removeLabel
     }
 }
 
-/// Several photos (web `FormPhotos`): 88 pt thumbnails that open full screen with a tap, × on each
-/// (a spinner instead while one uploads), then the tile that adds more — "Add a photo", "2 of 6",
-/// several at once up to `max`, the camera too. Photos come shrunk and as JPEG (`onAdd`), or as the
-/// picker's items (`onPick`) where the form reads them itself. `face` draws a thumbnail that isn't
-/// a picture (a PDF); `onMove` lets a long-press drag change the order.
+/// Several photos (web `FormPhotos`): squares across the whole width, then the one that adds more
+/// ("Add a photo", "2 of 6"). A tap opens them whole; `onMove` lets one be held and dragged to another
+/// place, with its number on its corner; × takes one out (a spinner instead while it uploads). Photos
+/// come shrunk and as JPEG (`onAdd`), or as the picker's items (`onPick`) where the form keeps the file.
+/// `face` draws one that isn't a picture (a PDF).
 struct FormPhotos<Face: View, Extra: View>: View {
     let label: String
     let items: [FormPhotoItem]
@@ -318,31 +277,38 @@ struct FormPhotos<Face: View, Extra: View>: View {
     var adding: Bool = false
     var disabled: Bool = false
     var hue: Hue? = nil
-    /// Shrunk JPEGs, at most the room left.
-    var onAdd: (([Data]) -> Void)? = nil
+    /// Shrunk JPEGs, at most the room left (the camera's always come here).
+    let onAdd: ([Data]) -> Void
     /// The picker's items as they are (a form that keeps the original file).
     var onPick: (([PhotosPickerItem]) -> Void)? = nil
     let onRemove: (String) -> Void
     /// Moves the first item to the place of the second.
     var onMove: ((String, String) -> Void)? = nil
-    /// Opens an item itself (a file) instead of the full-screen photo.
-    var onOpen: ((String) -> Void)? = nil
     @ViewBuilder var face: (FormPhotoItem) -> Face
-    /// More ways to add, after the add tile ("Choose files").
+    /// More ways to add, under the photos ("Choose files").
     @ViewBuilder var extra: () -> Extra
 
     @State private var picked: [PhotosPickerItem] = []
     @State private var library = false
-    @State private var camera = false
     @State private var choosing = false
     @State private var loading = false
-    @State private var opened: FormPhotoItem?
-    @State private var dragging: String?
+    @State private var opened: Opened?
+    @State private var width: CGFloat = 0
+    /// The one held, where the finger is and where it was taken from.
+    @State private var held: String?
+    /// The order while one is held: two quick moves can come before the form's own order is drawn again.
+    @State private var order: [String] = []
+    @State private var finger: CGPoint = .zero
+    @State private var grab: CGSize = .zero
+    @State private var moves = 0
     @Environment(\.formHue) private var blockHue
+    @Namespace private var space
+
+    private struct Opened: Identifiable { let id: String }
 
     init(label: String, items: [FormPhotoItem], max: Int, adding: Bool = false, disabled: Bool = false, hue: Hue? = nil,
-         onAdd: (([Data]) -> Void)? = nil, onPick: (([PhotosPickerItem]) -> Void)? = nil, onRemove: @escaping (String) -> Void,
-         onMove: ((String, String) -> Void)? = nil, onOpen: ((String) -> Void)? = nil,
+         onAdd: @escaping ([Data]) -> Void, onPick: (([PhotosPickerItem]) -> Void)? = nil, onRemove: @escaping (String) -> Void,
+         onMove: ((String, String) -> Void)? = nil,
          @ViewBuilder face: @escaping (FormPhotoItem) -> Face, @ViewBuilder extra: @escaping () -> Extra) {
         self.label = label
         self.items = items
@@ -354,7 +320,6 @@ struct FormPhotos<Face: View, Extra: View>: View {
         self.onPick = onPick
         self.onRemove = onRemove
         self.onMove = onMove
-        self.onOpen = onOpen
         self.face = face
         self.extra = extra
     }
@@ -362,122 +327,212 @@ struct FormPhotos<Face: View, Extra: View>: View {
     private var shownHue: Hue { hue ?? blockHue ?? .sky }
     private var left: Int { Swift.max(0, max - items.count) }
     private var tile: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous) }
+    private var reorders: Bool { onMove != nil && !disabled && items.count(where: \.movable) > 1 }
+
+    // MARK: The squares
+
+    private static var gap: CGFloat { 12 }
+    /// Three across a phone, more where there is room.
+    private var columns: Int { Swift.max(3, Int((width + Self.gap) / (116 + Self.gap))) }
+    private var side: CGFloat { Swift.max(0, (width - Self.gap * CGFloat(columns - 1)) / CGFloat(columns)) }
+    private var count: Int { items.count + (!disabled && left > 0 ? 1 : 0) }
+    private var height: CGFloat {
+        let rows = CGFloat((count + columns - 1) / columns)
+        return rows == 0 ? 0 : rows * side + (rows - 1) * Self.gap
+    }
+    private func origin(_ index: Int) -> CGSize {
+        CGSize(width: CGFloat(index % columns) * (side + Self.gap), height: CGFloat(index / columns) * (side + Self.gap))
+    }
 
     var body: some View {
-        FlowLayout(spacing: 12) {
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                thumbnail(item, index: index)
+        VStack(alignment: .leading, spacing: 12) {
+            ZStack(alignment: .topLeading) {
+                Color.clear.frame(maxWidth: .infinity).frame(height: 0)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+                if side > 0 {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        square(item, index: index)
+                            .offset(held == item.id ? CGSize(width: finger.x - grab.width, height: finger.y - grab.height) : origin(index))
+                            .zIndex(held == item.id ? 1 : 0)
+                            .transition(.scale(scale: 0.7).combined(with: .opacity))
+                    }
+                    if !disabled && left > 0 { addTile.offset(origin(items.count)) }
+                }
             }
-            if !disabled && left > 0 { addTile }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .frame(height: height, alignment: .top)
+            .coordinateSpace(.named("photos"))
+            .animation(.spring(response: 0.32, dampingFraction: 0.82), value: items.map(\.id))
+            .animation(.spring(response: 0.28, dampingFraction: 0.75), value: held)
+            .sensoryFeedback(.selection, trigger: moves)
+            if reorders {
+                Text(L("Hold a photo and drag it to change the order.")).font(Theme.text(13)).foregroundStyle(Theme.inkSoft)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             extra()
         }
-        .animation(.easeInOut(duration: 0.2), value: items.map(\.id))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
-        .confirmationDialog(L("Add a photo"), isPresented: $choosing, titleVisibility: .hidden) {
-            Button { library = true } label: { GlyphLabel(L("Choose from library"), icon: "images") }
-            Button { camera = true } label: { GlyphLabel(L("Take a photo"), icon: "camera") }
+        .sheet(isPresented: $choosing) {
+            AddPhotosDrawer(left: left, onImage: { image in
+                if let data = ImageUpload.jpeg(image) { onAdd([data]) }
+            }, onPicked: { picked = $0 })
         }
-        .photosPicker(isPresented: $library, selection: $picked, maxSelectionCount: Swift.max(1, left), matching: .images)
-        .fullScreenCover(isPresented: $camera) {
-            CameraPicker { image in
-                if let data = ImageUpload.jpeg(image) { onAdd?([data]) }
-            }
-            .ignoresSafeArea()
+        .photosPicker(isPresented: $library, selection: $picked, maxSelectionCount: Swift.max(1, left), selectionBehavior: .ordered, matching: .images)
+        .fullScreenCover(item: $opened) { start in
+            PhotoViewer(photos: pictures, start: start.id, onRemove: disabled ? nil : onRemove,
+                        onFirst: reorders ? { id in if let first = items.first(where: \.movable), first.id != id { putFirst(id) } } : nil)
+                .navigationTransition(.zoom(sourceID: start.id, in: space))
         }
-        .fullScreenCover(item: $opened) { item in FormPhotoViewer(item: item) }
-        .onChange(of: picked) { _, chosen in
-            guard !chosen.isEmpty else { return }
-            let usable = Array(chosen.prefix(left))
-            picked = []
-            if let onPick {
-                onPick(usable)
-                return
-            }
-            loading = true
-            Task {
-                defer { loading = false }
-                var datas: [Data] = []
-                for item in usable { if let data = await ImageUpload.load(item) { datas.append(data) } }
-                if datas.count < usable.count { Toast.error(L("That photo could not be read. Try another one.")) }
-                if !datas.isEmpty { onAdd?(datas) }
-            }
+        .onChange(of: picked) { _, chosen in add(chosen) }
+    }
+
+    private var pictures: [ViewedPhoto] {
+        items.filter { $0.image != nil || $0.url != nil || $0.load != nil }.map {
+            ViewedPhoto(id: $0.id, image: $0.image, url: $0.url, load: $0.load, caption: $0.caption,
+                        removable: !$0.busy && !$0.dimmed, movable: $0.movable)
         }
     }
 
-    private func thumbnail(_ item: FormPhotoItem, index: Int) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button {
-                if let onOpen { onOpen(item.id) } else if item.image != nil || item.url != nil { opened = item }
-            } label: {
-                ZStack {
-                    Theme.surfaceMuted
-                    face(item)
-                }
-                .frame(width: 88, height: 88)
-                .clipShape(tile)
-                .overlay(tile.strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
-                .opacity(item.dimmed ? 0.4 : 1)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(item.caption ?? "\(label) \(index + 1)")
-            .overlay {
-                if item.busy {
-                    ProgressView().tint(Theme.blue)
-                        .frame(width: 88, height: 88)
-                        .background(Theme.surface.opacity(0.55), in: tile)
-                }
-            }
-            .overlay(alignment: .bottomLeading) {
-                if let place = item.place {
-                    Text("\(place)")
-                        .font(.brandText(11, weight: .heavy))
-                        .foregroundStyle(Theme.surface)
-                        .frame(width: 22, height: 22)
-                        .background(Theme.inkStrong, in: Circle())
-                        .padding(5)
-                        .accessibilityHidden(true)
-                }
-            }
-            .overlay(alignment: .topTrailing) {
-                if !item.busy && !disabled {
-                    Button { onRemove(item.id) } label: {
-                        Glyph(item.removeIcon, size: 12)
-                            .foregroundStyle(Theme.surface)
-                            .frame(width: 24, height: 24)
-                            .background(Theme.inkStrong, in: Circle())
-                            .overlay(Circle().strokeBorder(Theme.surface, lineWidth: Theme.borderWidth))
-                            .frame(width: 40, height: 40)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .offset(x: 12, y: -12)
-                    .accessibilityLabel(item.removeLabel ?? LF("Remove photo %d", index + 1))
-                }
-            }
+    /// One place at a time, so every form's `onMove` stays "this one takes that one's place".
+    private func putFirst(_ id: String) {
+        guard let onMove, let first = items.first(where: \.movable) else { return }
+        onMove(id, first.id)
+    }
+
+    private func add(_ chosen: [PhotosPickerItem]) {
+        guard !chosen.isEmpty else { return }
+        let usable = Array(chosen.prefix(left))
+        picked = []
+        if let onPick {
+            onPick(usable)
+            return
+        }
+        loading = true
+        Task {
+            defer { loading = false }
+            var datas: [Data] = []
+            for item in usable { if let data = await ImageUpload.load(item) { datas.append(data) } }
+            if datas.count < usable.count { Toast.error(L("That photo could not be read. Try another one.")) }
+            if !datas.isEmpty { onAdd(datas) }
+        }
+    }
+
+    // MARK: Holding one
+
+    private func hold(_ item: FormPhotoItem, _ phase: HoldAndDrag.Phase, at point: CGPoint) {
+        switch phase {
+        case .began:
+            guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+            let from = origin(index)
+            grab = CGSize(width: point.x - from.width, height: point.y - from.height)
+            finger = point
+            order = items.map(\.id)
+            held = item.id
+            moves += 1
+        case .moved:
+            guard held == item.id else { return }
+            finger = point
+            let centre = CGPoint(x: point.x - grab.width + side / 2, y: point.y - grab.height + side / 2)
+            let column = Swift.min(columns - 1, Swift.max(0, Int(centre.x / (side + Self.gap))))
+            let row = Swift.max(0, Int(centre.y / (side + Self.gap)))
+            let target = Swift.min(order.count - 1, row * columns + column)
+            guard order.indices.contains(target), let from = order.firstIndex(of: item.id), from != target,
+                  items.first(where: { $0.id == order[target] })?.movable == true else { return }
+            let taken = order[target]
+            order.insert(order.remove(at: from), at: target)
+            onMove?(item.id, taken)
+            moves += 1
+        case .ended:
+            held = nil
+        }
+    }
+
+    private func square(_ item: FormPhotoItem, index: Int) -> some View {
+        let opens = item.image != nil || item.url != nil || item.load != nil
+        return ZStack {
+            Theme.surfaceMuted
+            face(item)
+        }
+        .frame(width: side, height: side)
+        .overlay(alignment: .bottom) {
             if let caption = item.caption {
                 Text(caption).font(Theme.text(11, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1).truncationMode(.middle)
-                    .frame(width: 88, alignment: .leading)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .frame(maxWidth: .infinity)
+                    .background(Theme.surface.opacity(0.9))
             }
         }
-        .modifier(PhotoReorder(id: item.id, enabled: onMove != nil && !disabled, dragging: $dragging, onMove: onMove))
+        .clipShape(tile)
+        .overlay(tile.strokeBorder(held == item.id ? Theme.blue : Theme.borderSoft, lineWidth: Theme.borderWidth))
+        .opacity(item.dimmed ? 0.45 : 1)
+        .overlay {
+            if item.busy {
+                ProgressView().tint(Theme.blue).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.surface.opacity(0.55), in: tile)
+            }
+        }
+        .matchedTransitionSource(id: item.id, in: space)
+        .contentShape(tile)
+        .onTapGesture { if held == nil, opens { opened = Opened(id: item.id) } }
+        .gesture(HoldAndDrag(isOn: reorders && item.movable && !item.busy) { phase, point in hold(item, phase, at: point) })
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(item.caption ?? "\(label) \(index + 1)")
+        .accessibilityAddTraits(opens ? [.isButton, .isImage] : .isImage)
+        .accessibilityActions {
+            if reorders && item.movable {
+                if index > 0, items[index - 1].movable { Button(L("Move before")) { onMove?(item.id, items[index - 1].id) } }
+                if index < items.count - 1, items[index + 1].movable { Button(L("Move after")) { onMove?(item.id, items[index + 1].id) } }
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if reorders && item.movable && held != item.id {
+                Text("\(items.prefix(index + 1).count(where: \.movable))")
+                    .font(.brandText(12, weight: .heavy))
+                    .foregroundStyle(Theme.surface)
+                    .contentTransition(.identity)
+                    .frame(width: 24, height: 24)
+                    .background(Theme.inkStrong, in: Circle())
+                    .padding(6)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if !item.busy && !disabled && held != item.id {
+                Button { onRemove(item.id) } label: {
+                    Glyph(item.removeIcon, size: 13)
+                        .foregroundStyle(Theme.surface)
+                        .frame(width: 26, height: 26)
+                        .background(Theme.inkStrong, in: Circle())
+                        .overlay(Circle().strokeBorder(Theme.surface, lineWidth: Theme.borderWidth))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .offset(x: 4, y: -4)
+                .accessibilityLabel(item.removeLabel ?? LF("Remove photo %d", index + 1))
+            }
+        }
+        .scaleEffect(held == item.id ? 1.08 : 1)
+        .shadow(color: .black.opacity(held == item.id ? 0.25 : 0), radius: 14, y: 8)
     }
 
     private var addTile: some View {
         Button {
             if CameraPicker.available { choosing = true } else { library = true }
         } label: {
-            VStack(spacing: 2) {
+            VStack(spacing: 4) {
                 if adding || loading {
                     ProgressView().tint(shownHue.ink)
                 } else {
-                    Glyph("image-plus", size: 20).foregroundStyle(shownHue.ink)
+                    Glyph("image-plus", size: 24).foregroundStyle(shownHue.ink)
                 }
-                Text(L("Add a photo")).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkStrong)
+                Text(L("Add a photo")).font(Theme.text(13, weight: .bold)).foregroundStyle(Theme.inkStrong)
                 Text(LF("%d of %d", items.count, max)).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft).monospacedDigit()
             }
             .multilineTextAlignment(.center)
-            .frame(width: 88, height: 88)
+            .padding(4)
+            .frame(width: side, height: side)
             .background(Theme.wash(shownHue.color, 10), in: tile)
             .overlay(tile.strokeBorder(Theme.mix(shownHue.color, 70, with: Theme.borderSoft), style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5, 4])))
             .contentShape(tile)
@@ -488,85 +543,86 @@ struct FormPhotos<Face: View, Extra: View>: View {
 }
 
 extension FormPhotos where Face == FormPhotoFace, Extra == EmptyView {
-    /// Pictures only: each thumbnail its image or URL.
+    /// Pictures only: each square its image or URL.
     init(label: String, items: [FormPhotoItem], max: Int, adding: Bool = false, disabled: Bool = false, hue: Hue? = nil,
-         onAdd: @escaping ([Data]) -> Void, onRemove: @escaping (String) -> Void) {
-        self.init(label: label, items: items, max: max, adding: adding, disabled: disabled, hue: hue, onAdd: onAdd, onRemove: onRemove,
+         onAdd: @escaping ([Data]) -> Void, onRemove: @escaping (String) -> Void, onMove: ((String, String) -> Void)? = nil) {
+        self.init(label: label, items: items, max: max, adding: adding, disabled: disabled, hue: hue, onAdd: onAdd, onRemove: onRemove, onMove: onMove,
                   face: { FormPhotoFace(item: $0) }, extra: { EmptyView() })
     }
 }
 
-/// A thumbnail's picture: its image, else its URL.
+/// A square's picture: its image, else its URL.
 struct FormPhotoFace: View {
     let item: FormPhotoItem
-    var body: some View {
-        if let image = item.image {
-            Image(uiImage: image).resizable().scaledToFill()
-        } else if let url = APIConfig.assetURL(item.url) {
-            AsyncImage(url: url) { phase in
-                if let image = phase.image { image.resizable().scaledToFill() } else { ProgressView() }
-            }
-        }
-    }
+    var body: some View { PhotoPicture(image: item.image, url: item.url, load: item.load, fills: true) }
 }
 
-/// A photo whole, on black, with Close.
-private struct FormPhotoViewer: View {
-    let item: FormPhotoItem
+/// Take one, or choose several: the first square's drawer.
+private struct AddPhotosDrawer: View {
+    let left: Int
+    let onImage: (UIImage) -> Void
+    let onPicked: ([PhotosPickerItem]) -> Void
+
     @Environment(\.dismiss) private var dismiss
+    @State private var picked: [PhotosPickerItem] = []
+    @State private var library = false
+    @State private var camera = false
+    @State private var bodySize = CGSize(width: 0, height: 200)
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            Color.black.ignoresSafeArea()
-            Group {
-                if let image = item.image {
-                    Image(uiImage: image).resizable().scaledToFit()
-                } else if let url = APIConfig.assetURL(item.url) {
-                    AsyncImage(url: url) { phase in
-                        if let image = phase.image { image.resizable().scaledToFit() } else { ProgressView().tint(.white) }
-                    }
-                }
+        ProviderModal(title: L("Add photos"), subtitle: left == 1 ? L("One more fits.") : LF("You can add up to %d.", left)) {
+            PhotoSources(onCamera: { camera = true }, onLibrary: { library = true })
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { bodySize = $0 }
+        }
+        .presentationDetents([.height(bodySize.height + 114 + (bodySize.width >= 460 ? 32 : 0))])
+        .photosPicker(isPresented: $library, selection: $picked, maxSelectionCount: Swift.max(1, left), selectionBehavior: .ordered, matching: .images)
+        .fullScreenCover(isPresented: $camera) {
+            CameraPicker { image in
+                onImage(image)
+                dismiss()
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            IconCircleButton(systemImage: "x", label: L("Close"), tint: .white, size: 44, bordered: false) { dismiss() }
-                .padding(16)
+            .ignoresSafeArea()
+        }
+        .onChange(of: picked) { _, chosen in
+            guard !chosen.isEmpty else { return }
+            onPicked(chosen)
+            dismiss()
         }
     }
 }
 
-/// A long-press drag onto another thumbnail moves it there.
-private struct PhotoReorder: ViewModifier {
-    let id: String
-    let enabled: Bool
-    @Binding var dragging: String?
-    let onMove: ((String, String) -> Void)?
+/// Hold, then drag: UIKit's long press, so a quick swipe over a photo still scrolls the page.
+struct HoldAndDrag: UIGestureRecognizerRepresentable {
+    enum Phase { case began, moved, ended }
+    let isOn: Bool
+    let onPhase: (Phase, CGPoint) -> Void
 
-    func body(content: Content) -> some View {
-        if enabled, let onMove {
-            content
-                .onDrag {
-                    dragging = id
-                    return NSItemProvider(object: id as NSString)
-                }
-                .onDrop(of: [.text], delegate: Drop(target: id, dragging: $dragging, onMove: onMove))
-        } else {
-            content
-        }
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let press = UILongPressGestureRecognizer()
+        press.minimumPressDuration = 0.25
+        press.isEnabled = isOn
+        return press
     }
 
-    private struct Drop: DropDelegate {
-        let target: String
-        @Binding var dragging: String?
-        let onMove: (String, String) -> Void
+    func updateUIGestureRecognizer(_ press: UILongPressGestureRecognizer, context: Context) {
+        press.isEnabled = isOn
+    }
 
-        func dropEntered(info: DropInfo) {
-            guard let dragging, dragging != target else { return }
-            onMove(dragging, target)
+    func handleUIGestureRecognizerAction(_ press: UILongPressGestureRecognizer, context: Context) {
+        let point = context.converter.location(in: .named("photos"))
+        switch press.state {
+        case .began: onPhase(.began, point)
+        case .changed: onPhase(.moved, point)
+        case .ended, .cancelled, .failed: onPhase(.ended, point)
+        default: break
         }
-        func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
-        func performDrop(info: DropInfo) -> Bool {
-            dragging = nil
-            return true
-        }
+    }
+}
+
+/// Moves one entry to the place of another.
+extension Array where Element: Identifiable {
+    mutating func move(_ from: Element.ID, to: Element.ID) {
+        guard let source = firstIndex(where: { $0.id == from }), let target = firstIndex(where: { $0.id == to }), source != target else { return }
+        insert(remove(at: source), at: target)
     }
 }

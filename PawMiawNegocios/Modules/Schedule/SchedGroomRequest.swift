@@ -157,7 +157,11 @@ struct SchedGroomRequestFields: View {
                 FormPhotos(label: L("Reference photo"), items: value.photoUrls.map { FormPhotoItem(id: $0, url: $0) }, max: SchedGroomWords.photoLimit,
                            adding: uploading, disabled: disabled,
                            onAdd: { datas in Task { await upload(datas) } },
-                           onRemove: { url in value.photoUrls.removeAll { $0 == url } })
+                           onRemove: { url in value.photoUrls.removeAll { $0 == url } },
+                           onMove: { from, to in
+                               guard let source = value.photoUrls.firstIndex(of: from), let target = value.photoUrls.firstIndex(of: to) else { return }
+                               value.photoUrls.insert(value.photoUrls.remove(at: source), at: target)
+                           })
             }
             PMTextField(L("Note"), text: $value.note, prompt: L("Anything else the groomer should know"), optional: true, multiline: true, icon: "notebook-pen").disabled(disabled)
             extrasFields
@@ -227,12 +231,10 @@ struct SchedGroomSummary: View {
             if !photoUrls.isEmpty {
                 FlowLayout(spacing: 8) {
                     ForEach(photoUrls, id: \.self) { url in
-                        AsyncImage(url: APIConfig.assetURL(url)) { phase in
-                            if let image = phase.image { image.resizable().scaledToFill() } else { Theme.surfaceMuted }
+                        PhotoThumb(url: url, among: photoUrls, name: L("Reference photo")) {
+                            PhotoPicture(url: url, fills: true).frame(width: 84, height: 84).background(Theme.surfaceMuted)
+                                .clipShape(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
                         }
-                        .frame(width: 64, height: 64)
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
-                        .accessibilityLabel(L("Reference photo"))
                     }
                 }
             }

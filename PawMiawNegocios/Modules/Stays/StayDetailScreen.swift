@@ -492,13 +492,10 @@ struct StaysReportCardView: View {
         let incident = update.kind == "incident"
         let pet = pets.first { $0.id == update.stayPetId }
         VStack(alignment: .leading, spacing: 0) {
-            if let url = APIConfig.assetURL(update.photoUrl) {
-                AsyncImage(url: url) { phase in
-                    if let image = phase.image { image.resizable().scaledToFill() } else { Theme.surfaceMuted }
+            if let url = update.photoUrl?.nonEmpty {
+                PhotoThumb(url: url) {
+                    PhotoPicture(url: url, fills: true).frame(maxWidth: .infinity).frame(height: 220).background(Theme.surfaceMuted).clipped()
                 }
-                .frame(maxWidth: .infinity)
-                .frame(height: 220)
-                .clipped()
             }
             VStack(alignment: .leading, spacing: 8) {
                 FlowLayout(spacing: 6) {

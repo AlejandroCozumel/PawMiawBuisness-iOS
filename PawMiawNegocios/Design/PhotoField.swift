@@ -34,6 +34,8 @@ struct PhotoField: View {
     var form: FormState? = nil
     /// What shows until there is a photo (a person's initials, a pet's species).
     var placeholder: FormPhoto.Placeholder = .image
+    /// How much of the photo is kept: a circle for a face, all of it unless told.
+    var cut: PhotoCut? = nil
 
     @State private var open = 0
 
@@ -45,7 +47,7 @@ struct PhotoField: View {
                 FormPhoto(label: label, currentURL: currentURL, draft: $draft, placeholder: placeholder,
                           shape: shape == .circle ? .circle : .rounded, size: shape == .circle ? 72 : 88,
                           allowsRemove: allowsRemove, removeSavedTitle: removeSavedTitle,
-                          removedNote: removedNote, openRequest: open)
+                          removedNote: removedNote, openRequest: open, cut: cut)
                     .padding(.top, 6)
                 Button { open += 1 } label: {
                     Text(hasImage ? changeTitle : addTitle).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blueText)
