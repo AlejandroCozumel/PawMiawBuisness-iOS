@@ -85,11 +85,18 @@ struct ModalAction: Identifiable {
 struct ModalSteps: View {
     let steps: [String]
     let current: Int
+    /// A step in two screens (the kind of service, then the service): the second slides in as a step
+    /// does, under the same bar.
+    let part: Int
 
-    init(_ steps: [String], current: Int) {
+    init(_ steps: [String], current: Int, part: Int = 0) {
         self.steps = steps
         self.current = current
+        self.part = part
     }
+
+    /// What the drawer slides by: the step and its part.
+    var stage: Int { current * 10 + part }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -261,7 +268,7 @@ struct ProviderModal<Content: View>: View {
         .presentationDragIndicator(.hidden)
         .presentationCornerRadius(Theme.cardRadius)
         .presentationBackground(Theme.surface)
-        .onChange(of: steps?.current) { old, new in
+        .onChange(of: steps?.stage) { old, new in
             stepDirection = (new ?? 0) >= (old ?? 0) ? 1 : -1
         }
         // "Discard the changes?": a card in the middle over the dimmed screen, as on the web and Android.
@@ -283,7 +290,7 @@ struct ProviderModal<Content: View>: View {
                             .environment(\.modalAsPage, false)
                             .onPreferenceChange(ModalChoiceKey.self) { choice = $0 }
                             .onPreferenceChange(UnreadableAmounts.self) { unreadableAmount = $0 }
-                            .id(steps?.current ?? 0)
+                            .id(steps?.stage ?? 0)
                             .transition(.asymmetric(
                                 insertion: .offset(x: 20 * stepDirection).combined(with: .opacity),
                                 removal: .offset(x: -12 * stepDirection).combined(with: .opacity)
@@ -295,11 +302,11 @@ struct ProviderModal<Content: View>: View {
                     }
                 }
             }
-            .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.22), value: steps?.current)
+            .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.22), value: steps?.stage)
             .scrollDismissesKeyboard(.interactively)
             .onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y + $0.contentInsets.top > 6 }) { _, now in scrolled = now }
             .background { Rectangle().fill(Theme.surface) }
-            .onChange(of: steps?.current) { _, _ in scroll.scrollTo(ScrollAnchor.top, anchor: .top) }
+            .onChange(of: steps?.stage) { _, _ in scroll.scrollTo(ScrollAnchor.top, anchor: .top) }
         }
     }
 

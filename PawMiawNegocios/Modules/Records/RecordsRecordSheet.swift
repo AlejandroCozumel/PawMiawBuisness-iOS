@@ -303,12 +303,13 @@ struct RecordsRecordSheet: View {
                 // The web's option cards: each kind with its icon.
                 OptionCards(options: RecordsKind.allCases.map {
                     OptionCard($0, title: $0.formLabel, description: $0.summaryText, icon: $0.systemImage, hue: FormQuestion.what.hue)
-                }, selection: Binding(get: { kind }, set: { choose($0) }))
+                }, selection: Binding(get: { kind }, set: { choose($0) }), confirms: true)
             }
         }
     }
 
     private func choose(_ next: RecordsKind) {
+        guard step == .type else { return }
         if next != kind {
             kind = next
             var fresh: [String: String] = [:]
@@ -316,8 +317,7 @@ struct RecordsRecordSheet: View {
             if let nameKey = next.titleNamesField, let typed = title.nonEmpty { fresh[nameKey] = typed }
             values = fresh
         }
-        // A short beat on the chosen card before the record slides in, as the web's confirm blink.
-        Task { try? await Task.sleep(for: .milliseconds(220)); step = .details }
+        step = .details
     }
 
     // MARK: The record

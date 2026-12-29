@@ -54,17 +54,20 @@ struct OptionCards<Value: Hashable>: View {
     @Binding var selection: Value?
     /// The field is invalid: the cards take the coral edge.
     var invalid: Bool = false
+    /// Picking moves the drawer on by itself (`FormChoices.confirms`).
+    var confirms: Bool = false
 
     var body: some View {
-        FormChoices(options: options, selection: $selection, invalid: invalid)
+        FormChoices(options: options, selection: $selection, invalid: invalid, confirms: confirms)
     }
 }
 
 extension OptionCards {
     /// A non-optional selection (a choice that always has a value).
-    init(options: [OptionCard<Value>], selection: Binding<Value>, invalid: Bool = false) {
+    init(options: [OptionCard<Value>], selection: Binding<Value>, invalid: Bool = false, confirms: Bool = false) {
         self.options = options
         self._selection = Binding<Value?>(get: { selection.wrappedValue }, set: { if let value = $0 { selection.wrappedValue = value } })
         self.invalid = invalid
+        self.confirms = confirms
     }
 }

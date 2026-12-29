@@ -141,8 +141,9 @@ struct SchedBookingSheet: View {
             form: form,
             primaryTitle: primaryTitle,
             isWorking: working,
-            steps: ModalSteps([L("Client and pet"), L("Service"), walkIn ? L("Walk-in") : L("Time")], current: step),
-            onBack: step > 0 ? { step -= 1 } : nil,
+            steps: ModalSteps([L("Client and pet"), L("Service"), walkIn ? L("Walk-in") : L("Time")], current: step, part: step == 1 && !choosingCategory ? 1 : 0),
+            // From the services, the arrow goes to the kinds they came from.
+            onBack: step > 0 ? { if step == 1, !choosingCategory, categories.count > 1 { pickCategory("") } else { step -= 1 } } : nil,
             primaryHint: step == 1 && serviceId.isEmpty && !serviceOptional ? L("Choose a service to continue") : nil,
             onPrimary: { primary() }
         ) {
@@ -223,7 +224,7 @@ struct SchedBookingSheet: View {
                     FormField(label: "", key: "category", form: form, required: true) {
                         FormChoices(options: categories.map {
                             OptionCard($0.id, title: $0.label, description: $0.description, icon: Hue.categoryIcon($0.id), hue: Hue.category($0.id))
-                        }, selection: Binding(get: { category.nonEmpty }, set: { if let value = $0 { pickCategory(value) } }), invalid: form.error("category") != nil)
+                        }, selection: Binding(get: { category.nonEmpty }, set: { if let value = $0, step == 1 { pickCategory(value) } }), invalid: form.error("category") != nil, confirms: true)
                     }
                 } else {
                     let options = services.filter { $0.category == category }
@@ -234,12 +235,11 @@ struct SchedBookingSheet: View {
                             FormChoices(options: options.map {
                                 OptionCard($0.id, title: $0.label, description: $0.description, icon: Hue.categoryIcon(category), hue: Hue.category(category))
                             }, selection: Binding(get: { serviceId.nonEmpty }, set: { value in
-                                guard let value else { return }
+                                guard let value, step == 1 else { return }
                                 serviceId = value
                                 form.clear("service")
-                                // A short beat on the chosen card before the next step slides in, as the web's confirm blink.
-                                Task { try? await Task.sleep(for: .milliseconds(220)); step = 2 }
-                            }), invalid: form.error("service") != nil)
+                                step = 2
+                            }), invalid: form.error("service") != nil, confirms: true)
                         }
                     }
                 }
@@ -499,6 +499,8 @@ struct SchedBookingSheet: View {
     }
 
     @ViewBuilder private var timeSection: some View {
+        // Worked out once for the whole list: asked again for every time in it, the step froze as it opened.
+        let openStarts = self.openStarts, busy = busyStarts, off = offStarts
         FormBlock(question: .when, title: L("When"), hint: L("The day, how long and the time.") + " · " + SchedDay.zone.identifier) {
             FormGrid {
                 DateTimeField(label: L("Date"), date: Binding(get: { date }, set: { changeDate($0) }), zone: SchedDay.zone,
@@ -524,10 +526,10 @@ struct SchedBookingSheet: View {
             if loadingDay && load == nil {
                 ProgressView().frame(maxWidth: .infinity)
             } else if afterHours {
-                MenuField(label: L("Start time"), options: afterHoursStarts.map { ($0, slotLabel($0, inHours: SchedHours.fits($0, $0 + duration, openRanges))) }, selection: startBinding, key: "startTime", form: form, icon: "clock-3")
+                MenuField(label: L("Start time"), options: afterHoursStarts.map { ($0, slotLabel($0, inHours: SchedHours.fits($0, $0 + duration, openRanges), busy: busy, off: off)) }, selection: startBinding, key: "startTime", form: form, icon: "clock-3")
             } else if !openStarts.isEmpty {
-                MenuField(label: L("Available start time"), options: openStarts.map { ($0, slotLabel($0, inHours: true)) }, selection: startBinding, key: "startTime", form: form, icon: "clock-3")
-                Text(summaryText).font(Theme.captionFont).foregroundStyle(busyStarts.count == openStarts.count ? Theme.coralText : Theme.inkSoft)
+                MenuField(label: L("Available start time"), options: openStarts.map { ($0, slotLabel($0, inHours: true, busy: busy, off: off)) }, selection: startBinding, key: "startTime", form: form, icon: "clock-3")
+                Text(summaryText(busy: busy.count, all: openStarts.count)).font(Theme.captionFont).foregroundStyle(busy.count == openStarts.count ? Theme.coralText : Theme.inkSoft)
             }
             if let startMinute {
                 Text(LF("Ends at %@", SchedDay.timeLabel(min(startMinute + duration, 1439)))).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
@@ -544,15 +546,14 @@ struct SchedBookingSheet: View {
         })
     }
 
-    private func slotLabel(_ minute: Int, inHours: Bool) -> String {
+    private func slotLabel(_ minute: Int, inHours: Bool, busy: Set<Int>, off: Set<Int>) -> String {
         var text = LF("%@ · ends %@", SchedDay.timeLabel(minute), SchedDay.timeLabel(min(minute + duration, 1439)))
         if afterHours && !inHours { text += " · " + L("Outside opening hours").lowercased() }
-        if busyStarts.contains(minute) { text += " · " + L("taken") } else if offStarts.contains(minute) { text += " · " + L("not working") }
+        if busy.contains(minute) { text += " · " + L("taken") } else if off.contains(minute) { text += " · " + L("not working") }
         return text
     }
 
-    private var summaryText: String {
-        let busy = busyStarts.count, all = openStarts.count
+    private func summaryText(busy: Int, all: Int) -> String {
         var text = busy == all && all > 0 ? L("Every start time this day is taken — choose one to double book, or another day.")
             : busy > 0 ? LF("%@ free · %@ taken (marked)", String(all - busy), String(busy))
             : LF("%@ free start times", String(all))
@@ -699,6 +700,7 @@ struct SchedBookingSheet: View {
         guard let load else { return }
         suggestAssignee()
         if !walkIn && !afterHours && !slotTouched {
+            let openStarts = self.openStarts, busyStarts = self.busyStarts, offStarts = self.offStarts
             let free = openStarts.first { !busyStarts.contains($0) && !offStarts.contains($0) } ?? openStarts.first
             if startMinute == nil || busyStarts.contains(startMinute!) || offStarts.contains(startMinute!) || !openStarts.contains(startMinute!) {
                 startMinute = free

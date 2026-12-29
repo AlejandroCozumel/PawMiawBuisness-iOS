@@ -452,13 +452,20 @@ struct FormChoices<Value: Hashable>: View {
     var minimum: CGFloat = 208
     /// One under another even where two would fit (a list of rooms with long lines).
     var stacked: Bool = false
+    /// Picking moves the drawer on by itself: the chosen card shows it was chosen first, and the
+    /// selection is only set after that beat (web `useSelectionConfirm`).
+    var confirms: Bool = false
+    @State private var confirming: Value?
+    @State private var beat: Task<Void, Never>?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(options: [OptionCard<Value>], selection: Binding<Value?>, allowsClear: Bool = false, invalid: Bool = false, minimum: CGFloat = 208, stacked: Bool = false) {
+    init(options: [OptionCard<Value>], selection: Binding<Value?>, allowsClear: Bool = false, invalid: Bool = false, minimum: CGFloat = 208, stacked: Bool = false, confirms: Bool = false) {
         self.options = options
         self.mode = .one(selection, clears: allowsClear)
         self.invalid = invalid
         self.minimum = minimum
         self.stacked = stacked
+        self.confirms = confirms
     }
 
     init(options: [OptionCard<Value>], selection: Binding<Value>, invalid: Bool = false, minimum: CGFloat = 208, stacked: Bool = false) {
@@ -480,13 +487,29 @@ struct FormChoices<Value: Hashable>: View {
     private var clears: Bool { if case .one(_, true) = mode { true } else { false } }
 
     private func isOn(_ value: Value) -> Bool {
-        switch mode {
+        if let confirming { return confirming == value }
+        return switch mode {
         case .one(let binding, _): binding.wrappedValue == value
         case .several(let binding): binding.wrappedValue.contains(value)
         }
     }
 
     private func pick(_ value: Value) {
+        guard confirms else { return set(value) }
+        // The first tap counts: another card can't be picked while this one is being shown.
+        guard confirming == nil else { return }
+        confirming = value
+        beat = Task {
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled else { return }
+            set(value)
+            // Kept until the cards have slid away, so the pick never flickers off on the way out.
+            try? await Task.sleep(for: .milliseconds(1200))
+            confirming = nil
+        }
+    }
+
+    private func set(_ value: Value) {
         switch mode {
         case .one(let binding, let clears): binding.wrappedValue = clears && binding.wrappedValue == value ? nil : value
         case .several(let binding):
@@ -520,9 +543,47 @@ struct FormChoices<Value: Hashable>: View {
                     }
                 }
                 .accessibilityHint(reason ?? (on && clears ? L("Tap again to clear") : ""))
+                .modifier(PickedPulse(picked: confirming == option.value, passedOver: confirming != nil && confirming != option.value, still: reduceMotion))
             }
         }
+        .sensoryFeedback(.selection, trigger: confirming) { _, now in now != nil }
+        .onDisappear { beat?.cancel() }
     }
+}
+
+/// The card just picked: it gives under the finger, comes back with a soft blue ring, and the others step
+/// back (web `.selection-confirm-blink`). With Reduce Motion only the fading is left.
+private struct PickedPulse: ViewModifier {
+    let picked: Bool
+    let passedOver: Bool
+    let still: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .keyframeAnimator(initialValue: Pulse(), trigger: picked) { card, pulse in
+                card
+                    .overlay {
+                        RoundedRectangle(cornerRadius: Theme.boxRadius + 3, style: .continuous)
+                            .strokeBorder(Theme.blue.opacity(picked ? pulse.ring * 0.35 : 0), lineWidth: 5)
+                            .padding(-5)
+                            .allowsHitTesting(false)
+                    }
+                    .scaleEffect(still || !picked ? 1 : pulse.scale)
+            } keyframes: { _ in
+                KeyframeTrack(\.scale) {
+                    CubicKeyframe(0.965, duration: 0.09)
+                    SpringKeyframe(1, duration: 0.34, spring: .bouncy)
+                }
+                KeyframeTrack(\.ring) {
+                    CubicKeyframe(1, duration: 0.14)
+                    CubicKeyframe(0, duration: 0.32)
+                }
+            }
+            .opacity(passedOver ? 0.4 : 1)
+            .animation(.easeOut(duration: 0.18), value: passedOver)
+    }
+
+    private struct Pulse { var scale: CGFloat = 1; var ring: CGFloat = 0 }
 }
 
 // MARK: - On or off
