@@ -286,7 +286,7 @@ struct WorkspaceReadOnlyStrip: View {
                     }
                     .fixedSize()
                     .sheet(isPresented: $choosingPlan) {
-                        OnboardPlansScreen(workspace: current) { choosingPlan = false }
+                        OnboardPlansScreen(workspace: current) { choosingPlan = false }.presentationSizing(.page)
                     }
                 }
             }

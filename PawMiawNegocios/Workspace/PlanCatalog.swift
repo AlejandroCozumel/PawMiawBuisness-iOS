@@ -8,7 +8,7 @@
 //  provider-plans-copy.ts; PawMiawIos docs/plans.md). Every plan has the
 //  whole workspace: the paid plans differ in locations and users, and the
 //  Free plan (`free`: 1 user, 1 location, 1 GB of files, no Olfato AI, no
-//  card and no end date) is not sold here (`freePlan`). The server enforces
+//  card and no end date) is `freePlan`. The server enforces
 //  every limit.
 //
 //  PLACEHOLDER PRICES. The amounts below are the web catalog's list prices in
@@ -96,8 +96,8 @@ enum PlanCatalog {
     static let featuredKey = "business"
 
     /// The Free plan (`free`): no price, no card, no end date. Chosen with
-    /// `POST /provider-subscriptions/free` (the paused screen's "Continue on Free"); the
-    /// web's plans page shows it as a card, the app's plans screen not yet (PlansScreen).
+    /// `POST /provider-subscriptions/free`: a tile of the plans (PlansScreen), and the paused
+    /// screen's "Continue on Free".
     static let freePlan = (plan: "free", seats: 1, locations: 1, storageGB: 1, summary: "1 user · 1 location · 1 GB")
 
     /// Enterprise is a quote, never a purchase.

@@ -2,10 +2,12 @@
 //  SetupView.swift
 //  PawMiawNegocios
 //
-//  The setup's page: "Paso 2 de 5", the step's title and words, its parts, and
-//  Back / Next pinned at the bottom (web setup/setup-step-frame.tsx). Shown by
-//  the gate in place of the workspace until the server says setup is done.
-//  Someone who can't edit the workspace reads "Tu espacio está casi listo".
+//  The setup's page: the same short header and one big button as every drawer
+//  (`ProviderModal` as a page), its bars Plan · Money · Business · Services ·
+//  Location · Spaces, and what is still missing said where the button will be.
+//  Shown by the gate in place of the workspace until the server says setup is
+//  done; then the ready page (SetupReady.swift). Someone who can't edit the
+//  workspace reads "Your workspace is almost ready".
 //
 
 import SwiftUI
@@ -17,27 +19,26 @@ struct OnboardSetupView: View {
     @StateObject private var model = OnboardSetupModel()
     @StateObject private var form = FormState()
     @State private var pickingZone = false
-    @State private var unreadableAmount = false
+    @State private var leaving = false
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if !store.can(.workspaceEdit) {
-                    almostReady
-                } else if let state = model.state {
-                    page(state)
-                } else if let error = model.loadError {
-                    PageScroll {
-                        ErrorState(message: error) { await model.load() }
-                        accountButtons
-                    }
-                } else {
-                    LoadingState().frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.canvas.ignoresSafeArea())
+        Group {
+            if !store.can(.workspaceEdit) {
+                almostReady
+            } else if model.ready {
+                OnboardReadyPage(name: model.state?.business?.name ?? workspace.name, unpriced: model.hasUnpriced, staysOnly: model.staysOnly)
+            } else if model.state != nil {
+                page
+            } else if let error = model.loadError {
+                PageScroll {
+                    ErrorState(message: error) { await load() }
+                    accountButtons
                 }
+            } else {
+                LoadingState().frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.surface.ignoresSafeArea())
             }
-            .toolbar(.hidden, for: .navigationBar)
         }
-        .task(id: store.can(.workspaceEdit)) { if model.state == nil, store.can(.workspaceEdit) { await model.load() } }
+        .task(id: store.can(.workspaceEdit)) { if model.state == nil, store.can(.workspaceEdit) { await load() } }
         // Presented from the setup's root, so the drafts never reset when it opens.
         .sheet(isPresented: $pickingZone) {
             let device = TimeZone.current.identifier
@@ -47,7 +48,10 @@ struct OnboardSetupView: View {
                 form.clear("timezone")
             }
         }
+        .onboardLeave($leaving)
     }
+
+    private func load() async { await model.load(user: session.user?.id, clinicId: workspace.clinicId) }
 
     private func zoneNotes(device: String) -> [String: String] {
         var notes: [String: String] = [device: L("This device’s time zone")]
@@ -63,119 +67,41 @@ struct OnboardSetupView: View {
 
     // MARK: The page
 
-    private func page(_ state: OnboardSetupState) -> some View {
-        PageScroll(refresh: nil) {
-            FormScroll(form: form) {
-                VStack(alignment: .leading, spacing: 20) {
-                    header
-                    switch model.step {
-                    case .region: OnboardRegionStep(model: model, form: form)
-                    case .business:
-                        if model.pane == .details { OnboardDetailsStep(model: model, form: form) } else { OnboardServicesStep(model: model, form: form) }
-                    case .location: OnboardLocationStep(model: model, form: form) { pickingZone = true }
-                    case .work: OnboardWorkStep(model: model, form: form)
-                    }
-                    accountButtons.padding(.top, 12)
+    private var page: some View {
+        ProviderModal(title: title, form: form, primaryTitle: model.page == .spaces ? L("Open my business") : L("Continue"), isWorking: model.saving,
+                      cancelTitle: L("Leave"), steps: ModalSteps(OnboardPage.names, current: model.page.bar),
+                      onBack: model.page == .money ? nil : { go { await model.back() } },
+                      primaryHint: model.saving ? nil : model.missing?.text, onHint: { form.scrollTarget = model.missing?.field }, onCancel: { leaving = true },
+                      onPrimary: { go { await model.next(form: form) } }) {
+            Group {
+                switch model.page {
+                case .money: OnboardMoneyPage(model: model, form: form)
+                case .business: OnboardBusinessPage(model: model, form: form)
+                case .services: OnboardServicesPage(model: model, form: form)
+                case .location: OnboardLocationPage(model: model, form: form) { pickingZone = true }
+                case .spaces: OnboardSpacesPage(model: model, form: form)
                 }
             }
+            .disabled(model.saving)
         }
-        // Each step and section opens at its top: a page of its own, not the last one scrolled.
-        .id("\(model.step.number)-\(model.pane == .services)")
-        .onPreferenceChange(UnreadableAmounts.self) { unreadableAmount = $0 }
-        // What scrolls never shows under the clock.
-        .safeAreaInset(edge: .top, spacing: 0) { Theme.canvas.frame(height: 0).background(Theme.canvas.ignoresSafeArea(edges: .top)) }
-        .safeAreaInset(edge: .bottom) { footer(state) }
-        .animation(.easeOut(duration: 0.2), value: model.step)
-        .onChange(of: model.step) { _, _ in form.errors = [:] }
-        .onChange(of: model.pane) { _, _ in form.errors = [:] }
+        .environment(\.modalAsPage, true)
+        .onChange(of: model.page) { _, _ in form.errors = [:] }
     }
 
-    private var titles: (title: String, text: String) {
-        switch model.step {
-        case .region:
-            return (L("Country and money"), L("The currency you charge in, your sales tax, and the language your clients get emails in. We suggest them from your country; you confirm."))
-        case .business:
-            return model.pane == .details
-                ? (L("Your business"), L("Give your business a name, add its contact details, and choose the kinds of care you offer."))
-                : (L("Your services"), L("Choose your services and their duration. You can add prices now or later."))
-        case .location:
-            return (L("Your main location"), L("Add your address, choose your time zone and set the hours families can visit."))
-        case .work:
-            let areas = model.placeAreas
-            if !areas.isEmpty { return (OnboardSetupModel.spaceWords(areas).title, L("Where you see pets, and how many fit at once.")) }
-            return model.hasVisits
-                ? (L("How you work"), L("So you are never booked with more pets than you can take at once."))
-                : (L("Your stays"), L("Check-in times and the rooms pets stay in."))
+    private var title: String {
+        switch model.page {
+        case .money: L("Country and money")
+        case .business: L("Your business")
+        case .services: L("Your services")
+        case .location: L("Where and when")
+        case .spaces:
+            !model.placeAreas.isEmpty ? OnboardSetupModel.spaceWords(model.placeAreas).title : model.hasVisits ? L("How you work") : L("Your stays")
         }
     }
 
-    private var header: some View {
-        let number = model.step.number
-        let words = titles
-        return VStack(alignment: .leading, spacing: 10) {
-            Image("Wordmark").resizable().scaledToFit().frame(height: 24)
-                .padding(.bottom, 4)
-            HStack(spacing: 8) {
-                // The step's two sections are named by the switch under the title.
-                Eyebrow(LF("Step %@ of %d", "\(number)", OnboardStep.total), color: Theme.blue)
-                Spacer(minLength: 8)
-                Text(workspace.name).font(Theme.text(13, weight: .semibold)).foregroundStyle(Theme.inkSoft).lineLimit(1)
-            }
-            ProgressBar(value: Double(number - 1) / Double(OnboardStep.total), label: L("Workspace setup progress"))
-            Text(words.title).font(.brandHeading(30, relativeTo: .largeTitle)).foregroundStyle(Theme.inkStrong)
-            Text(words.text).font(Theme.text(16)).foregroundStyle(Theme.inkSoft).fixedSize(horizontal: false, vertical: true)
-            if model.step == .business {
-                Segmented(options: [
-                    .init(value: OnboardSetupModel.Pane.details, title: L("Details"), icon: model.pane == .services ? "check" : nil),
-                    .init(value: OnboardSetupModel.Pane.services, title: L("Services")),
-                ], selection: Binding(get: { model.pane }, set: { pane in
-                    // Services open through Next, so the details are saved first.
-                    if pane == .details { model.pane = .details } else if model.pane == .details { advance() }
-                }), look: .raised, label: L("Business setup sections"), fill: true)
-                .disabled(model.saving)
-            }
-        }
-    }
-
-    private func footer(_ state: OnboardSetupState) -> some View {
-        let first = model.step == .region
-        let nextTitle: String = switch model.step {
-        case .region: L("Confirm and continue")
-        case .business: model.pane == .details ? L("Continue to services") : L("Save and continue")
-        case .location: L("Save and continue")
-        case .work: L("Finish and open my workspace")
-        }
-        let blocked = model.step == .region && state.canEditRegion == false
-        return VStack(spacing: 8) {
-            if blocked {
-                Text(L("Only the owner or someone who manages billing can set the money. Ask them to finish this step."))
-                    .font(Theme.text(13, weight: .semibold)).foregroundStyle(Theme.inkSoft)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            HStack(spacing: 12) {
-                if !first {
-                    PMButton(L("Back"), systemImage: "arrow-left", variant: .outline, fullWidth: true) {
-                        Task { await model.back() }
-                    }
-                    .disabled(model.saving)
-                }
-                PMButton(model.saving ? L("Saving…") : nextTitle, trailingIcon: model.step == .work ? nil : "arrow-right",
-                         variant: .primary, fullWidth: true, isWorking: model.saving) { advance() }
-                    .disabled(blocked || (model.step == .business && model.catalog == nil && model.pane == .services))
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 12)
-        .padding(.bottom, 8)
-        .frame(maxWidth: .infinity)
-        .background { Rectangle().fill(Theme.surface).ignoresSafeArea(edges: .bottom) }
-        .overlay(alignment: .top) { Rectangle().fill(Theme.borderSoft).frame(height: 1) }
-    }
-
-    private func advance() {
-        guard !model.saving else { return }
-        if unreadableAmount { Toast.error(Money.unreadableMessage); return }
-        Task { _ = await model.next(form: form) }
+    private func go(_ action: @escaping () async -> Void) {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        Task { await action() }
     }
 
     @ViewBuilder private var accountButtons: some View {
@@ -207,254 +133,324 @@ struct OnboardSetupView: View {
     }
 }
 
-// MARK: - A part of a step (web setup-parts.tsx `SetupBlock`)
+// MARK: - Leaving
 
-struct OnboardBlock<Content: View>: View {
-    let icon: String
-    var accent: Color = Theme.lime
+/// "Finish later?": what is saved stays; the ways out are signing out or another business.
+private struct OnboardLeave: ViewModifier {
+    @Binding var asking: Bool
+    @EnvironmentObject private var store: Workspace
+    @EnvironmentObject private var session: SessionStore
+
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: $asking) {
+            ProviderModal(title: L("Finish later?"), subtitle: L("What you saved stays. You'll come back to this step."), systemImage: "clock", accent: .aqua,
+                          cancelTitle: L("Keep going"), secondaryActions: actions, showsBody: false) { EmptyView() }
+        }
+    }
+
+    private var actions: [ModalAction] {
+        var all = [ModalAction(L("Sign out"), icon: "log-out") { asking = false; Task { await session.signOut() } }]
+        if store.workspaces.count > 1 {
+            all.insert(ModalAction(L("Choose another business"), icon: "arrow-left-right") { asking = false; store.leaveToChooser() }, at: 0)
+        }
+        return all
+    }
+}
+
+extension View {
+    /// Asks "Finish later?" over setup or the plans.
+    func onboardLeave(_ asking: Binding<Bool>) -> some View { modifier(OnboardLeave(asking: asking)) }
+}
+
+// MARK: - The page's layout
+
+/// The page's one short line, at its top.
+struct OnboardLine: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text).font(Theme.text(15)).foregroundStyle(Theme.inkSoft)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A page's questions: one column on a phone, two where there is room (an iPad, an open folding
+/// phone). One layout for both, so unfolding never loses what is being typed.
+struct OnboardColumns<Leading: View, Trailing: View>: View {
+    @ViewBuilder let leading: () -> Leading
+    @ViewBuilder let trailing: () -> Trailing
+    @State private var wide = false
+
+    var body: some View {
+        let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 40)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 24))
+        layout {
+            FormFlow { leading() }
+            if Trailing.self != EmptyView.self {
+                if !wide { StitchedDivider() }
+                FormFlow { trailing() }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 660 } action: { wide = $0 }
+    }
+}
+
+/// A quiet link at the end of a question's title ("Change", "Edit hours").
+struct OnboardLink: View {
     let title: String
-    var required: Bool = false
-    var hint: String? = nil
-    @ViewBuilder let content: () -> Content
+    let action: () -> Void
 
     var body: some View {
-        Card(padding: 20, spacing: 16) {
-            HStack(alignment: .top, spacing: 12) {
-                IconBadge(icon: icon, accent: accent, size: 40, iconSize: 18, ink: .strong, washPercent: 45)
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 4) {
-                        Text(title).font(.brandHeading(20, relativeTo: .title3)).foregroundStyle(Theme.inkStrong)
-                        if required { Text("*").font(.brandText(16, weight: .bold)).foregroundStyle(Theme.destructive) }
-                    }
-                    if let hint { Text(hint).font(Theme.text(14)).foregroundStyle(Theme.inkSoft).fixedSize(horizontal: false, vertical: true) }
-                }
-                Spacer(minLength: 0)
-            }
-            content()
-        }
-    }
-}
-
-/// How many: − n + (web setup-parts.tsx `CountStepper`).
-struct OnboardCountStepper: View {
-    @Binding var value: Int
-    var range: ClosedRange<Int> = 1...10
-    let label: String
-
-    var body: some View {
-        HStack(spacing: 12) {
-            IconCircleButton(systemImage: "minus", label: LF("%@: one less", label), tint: Theme.inkStrong) { value = max(range.lowerBound, value - 1) }
-                .disabled(value <= range.lowerBound)
-            Text("\(value)").font(.brandHeading(22, relativeTo: .title2)).foregroundStyle(Theme.inkStrong).monospacedDigit()
-                .frame(minWidth: 28)
-                .accessibilityLabel(LF("%1$@: %2$d", label, value))
-            IconCircleButton(systemImage: "plus", label: LF("%@: one more", label), tint: Theme.inkStrong) { value = min(range.upperBound, value + 1) }
-                .disabled(value >= range.upperBound)
-        }
-    }
-}
-
-// MARK: - Step 2: country and money (web setup/region-step.tsx)
-
-struct OnboardRegionStep: View {
-    @ObservedObject var model: OnboardSetupModel
-    @ObservedObject var form: FormState
-
-    var body: some View {
-        let preset = model.countries.first { $0.country == model.country }
-        OnboardBlock(icon: "wallet-cards", accent: Theme.lime, title: L("Where you work and how you charge")) {
-            CountryField(code: model.country, key: "country",
-                         hint: model.country.isEmpty || preset != nil ? L("We fill in its usual currency, tax and language. Check each one.") : L("No preset for this country yet. Choose your currency, tax and client language below."),
-                         form: form) { model.pick(country: $0) }
-            if model.currencyLocked {
-                FormField(label: L("Currency")) {
-                    HStack(spacing: 8) { Glyph("lock", size: 16); Text(model.currency) }
-                        .font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong).frame(maxWidth: .infinity, alignment: .leading).fieldChrome()
-                }
-                Text(LF("Everything the business charges is in %@. Now that money has been recorded in it, it no longer changes.", model.currency))
-                    .font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
-            } else {
-                MenuField(label: L("Currency"), options: Array(Set(TeamRegion.currencies + model.countries.compactMap(\.currency) + [model.currency])).sorted().map { ($0, $0) },
-                          selection: $model.currency, key: "currency", form: form, required: true)
-                Text(L("Everything is charged in it. It is fixed once you record your first bill.")).font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
-            }
-            PMTextField(L("Sales tax"), text: $model.tax, key: "tax", form: form, hint: L("The standard rate (IVA, VAT). 0 if you don't charge it."), keyboard: .decimalPad, required: true, suffix: "%")
-            ToggleRow(title: L("My prices already include tax"),
-                      subtitle: model.included ? L("A price of 100 is what the client pays; the tax is inside it.") : L("The tax is added on top of each price."),
-                      isOn: $model.included)
-            FormField(label: L("Language of emails to your clients"), hint: L("Used when a client hasn't chosen one."), required: true) {
-                ChoiceCards(options: [("es", "Español", nil), ("en", "English", nil)], selection: $model.language)
-            }
-            MoneyField(label: L("Warn me when the cash count is off by more than"), cents: $model.cashAlert, key: "cash", form: form,
-                       hint: L("When a register closes off by more, it asks for a note and tells the owners. Leave empty for no warning."), optional: true, currency: model.currency)
-        }
-        .disabled(model.saving || model.state?.canEditRegion == false)
-        .onChange(of: model.currency) { _, _ in model.suggestAlert() }
-    }
-}
-
-// MARK: - Step 3: the business, its details (web setup/business-step.tsx)
-
-struct OnboardDetailsStep: View {
-    @ObservedObject var model: OnboardSetupModel
-    @ObservedObject var form: FormState
-
-    var body: some View {
-        if let person = model.person {
-            OnboardBlock(icon: "user-round", accent: Hue.sky.color, title: L("Your details"),
-                         hint: L("You, the person using PawMiaw: how your team and families see you on each visit. What comes after is your business.")) {
-                PMTextField(L("Your name"), text: $model.personName, key: "personName", form: form, capitalization: .words, required: true)
-                PhoneField(L("Your phone"), phone: $model.personPhone, key: "personPhone", form: form, optional: true)
-                FormField(label: L("Your email"), hint: L("The one you sign in with. It identifies your account and is not changed here.")) {
-                    Text(person.email ?? "").foregroundStyle(Theme.inkSoft).frame(maxWidth: .infinity, alignment: .leading).fieldChrome()
-                }
-            }
-        }
-        OnboardBlock(icon: "image-plus", accent: Theme.lime, title: L("Name and logo")) {
-            PhotoField(label: L("Your logo"), hint: L("JPG, PNG or WebP · up to 3 MB"), currentURL: model.state?.business?.logoUrl, draft: $model.logo,
-                       shape: .rounded, addTitle: L("Add a logo"), changeTitle: L("Change logo"), removeTitle: L("Remove the logo"),
-                       removedNote: L("The logo is removed when you continue."), cut: .logo)
-            PMTextField(L("Business name"), text: $model.name, key: "name", form: form, prompt: L("e.g. Veterinaria Sol"), capitalization: .words, required: true)
-        }
-        OnboardBlock(icon: "mail", accent: Theme.aqua, title: L("How families reach your business")) {
-            PMTextField(L("Email"), text: $model.email, key: "email", form: form, keyboard: .emailAddress, capitalization: .never, required: true)
-            PhoneField(L("Phone"), phone: $model.phone, key: "phone", form: form, optional: true)
-        }
-        OnboardBlock(icon: "paw-print", accent: Theme.mango, title: L("What do you offer?"), required: true) {
-            let cards = model.catalog?.categories ?? []
-            if cards.isEmpty {
-                LoadingState()
-            } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12, alignment: .top)], spacing: 12) {
-                    ForEach(cards, id: \.id) { card in categoryCard(card) }
-                }
-                .id("categories")
-                if let error = form.error("categories") {
-                    FieldError(error)
-                }
-            }
-        }
-        .disabled(model.saving)
-    }
-
-    private func categoryCard(_ card: TeamServiceCatalog.Category) -> some View {
-        let on = model.categories.contains(card.id)
-        let hue = Hue.category(card.id).color
-        let invalid = form.error("categories") != nil
-        return Button {
-            model.toggle(category: card.id)
-            form.clear("categories")
-        } label: {
-            HStack(alignment: .top, spacing: 12) {
-                Glyph(TeamServicesSection.icon(card.id), size: 20).foregroundStyle(Theme.inkStrong)
-                    .frame(width: 40, height: 40).background(Theme.wash(hue, 45), in: Circle())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(card.label ?? card.id).font(Theme.text(16, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                    if let description = card.description { Text(description).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).multilineTextAlignment(.leading) }
-                }
-                Spacer(minLength: 0)
-                Tick(on: on, style: .choice)
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, minHeight: 80, alignment: .topLeading)
-            .background(on ? AnyShapeStyle(Theme.wash(hue, 18)) : AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(on ? Theme.blue : (invalid ? Theme.destructive : Theme.borderSoft), lineWidth: Theme.borderWidth))
+        Button(action: action) {
+            Text(title).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blueText)
+                .frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
-// MARK: - Step 3.1: the business, its services
+// MARK: - Money: the country, and what comes with it
 
-struct OnboardServicesStep: View {
+private struct OnboardMoneyPage: View {
     @ObservedObject var model: OnboardSetupModel
     @ObservedObject var form: FormState
 
     var body: some View {
-        let cards = (model.catalog?.categories ?? []).filter { model.categories.contains($0.id) }
-        let selected = cards.reduce(0) { sum, card in sum + model.catalogServices(card.id).filter { model.services[$0.id]?.offered ?? false }.count }
-        let missing = Set(model.categoriesWithoutServices)
-        if model.catalog == nil {
-            LoadingState()
+        OnboardColumns {
+            FormBlock(hue: .mint, title: L("Where is your business?"), systemImage: "earth") {
+                CountryField(code: model.country, key: "country", form: form) { model.pick(country: $0) }
+            }
+        } trailing: {
+            if !model.country.isEmpty {
+                if model.editingMoney { fields } else { summary }
+            }
+        }
+        .disabled(model.state?.canEditRegion == false)
+        .onChange(of: model.currency) { _, _ in model.suggestAlert() }
+    }
+
+    private var summary: some View {
+        FormBlock(question: .price, title: L("We’ll use")) {
+            OnboardLink(title: L("Change")) { withAnimation(.easeOut(duration: 0.2)) { model.editingMoney = true } }
+        } content: {
+            FormFacts([
+                FormFact(L("Currency"), value: model.currency, icon: "coins"),
+                FormFact(L("Sales tax"), value: taxText, icon: "percent"),
+                FormFact(L("Emails to clients"), value: model.language == "es" ? "Español" : "English", icon: "mail"),
+            ])
+            fixedNote
+        }
+    }
+
+    private var taxText: String {
+        guard (model.taxBps ?? 0) > 0 else { return "0%" }
+        return LF(model.included ? "%@, included in your prices" : "%@, added to your prices", model.tax + "%")
+    }
+
+    private var fixedNote: some View {
+        Text(model.currencyLocked ? LF("Your bills are in %@, so it no longer changes.", model.currency) : L("The currency is fixed after your first bill."))
+            .font(Theme.text(13)).foregroundStyle(Theme.inkSoft).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var fields: some View {
+        FormBlock(question: .price, title: L("We’ll use")) {
+            if model.currencyLocked {
+                FormFacts([FormFact(L("Currency"), value: model.currency, icon: "lock")])
+            } else {
+                MenuField(label: L("Currency"), options: Array(Set(TeamRegion.currencies + model.countries.compactMap(\.currency) + [model.currency])).sorted().map { ($0, $0) },
+                          selection: $model.currency, key: "currency", form: form, icon: "coins")
+            }
+            fixedNote
+            PMTextField(L("Sales tax"), text: $model.tax, key: "tax", form: form, hint: L("The usual rate. 0 if you don’t charge it."), keyboard: .decimalPad, suffix: "%")
+            ToggleRow(title: L("My prices already include tax"),
+                      subtitle: model.included ? L("A price of 100 is what the client pays.") : L("The tax is added on top of each price."),
+                      isOn: $model.included)
+            FormField(label: L("Emails to clients")) {
+                ChoiceCards(options: [("es", "Español", nil), ("en", "English", nil)], selection: $model.language)
+            }
+        }
+    }
+}
+
+// MARK: - Business: its name, what it offers, how to reach it, and you
+
+private struct OnboardBusinessPage: View {
+    @ObservedObject var model: OnboardSetupModel
+    @ObservedObject var form: FormState
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    var body: some View {
+        OnboardColumns {
+            FormBlock(hue: .butter, title: L("Name and logo"), systemImage: "store") {
+                PMTextField(L("Business name"), text: $model.name, key: "name", form: form, prompt: L("e.g. Veterinaria Sol"), capitalization: .words)
+                PhotoField(label: L("Your logo"), currentURL: model.state?.business?.logoUrl, draft: $model.logo,
+                           shape: .rounded, addTitle: L("Add a logo"), changeTitle: L("Change logo"), removeTitle: L("Remove the logo"),
+                           removedNote: L("The logo is removed when you continue."), cut: .logo)
+            }
+            FormBlock(hue: .lavender, title: L("What do you offer?"), systemImage: "paw-print") { offers }
+        } trailing: {
+            FormBlock(question: .contact, title: L("How families reach you")) {
+                PMTextField(L("Email"), text: $model.email, key: "email", form: form, keyboard: .emailAddress, capitalization: .never)
+                PhoneField(L("Phone"), phone: $model.phone, key: "phone", form: form, optional: true)
+            }
+            if model.person != nil {
+                FormBlock(question: .who, title: L("You")) {
+                    PMTextField(L("Your name"), text: $model.personName, key: "personName", form: form, capitalization: .words)
+                    PhoneField(L("Your phone"), phone: $model.personPhone, key: "personPhone", form: form, optional: true)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var offers: some View {
+        let cards = model.catalog?.categories ?? []
+        if cards.isEmpty {
+            ErrorState(message: L("We couldn’t load the services.")) { await model.loadCatalog() }
         } else {
-            HStack {
-                Text(LP(selected, "%d service selected", "%d services selected")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                Spacer()
-                Text(LF("Prices in %@", model.state?.region?.currency ?? model.currency)).font(Theme.text(13, weight: .semibold)).foregroundStyle(Theme.inkSoft)
+            // Large text: one a row, so no word is cut in two.
+            FilledGrid(minimum: typeSize.isAccessibilitySize ? 260 : sizeClass == .compact ? 140 : 200, fills: true) {
+                ForEach(cards, id: \.id) { card in
+                    FormChoice(title: card.label ?? card.id, detail: sizeClass == .compact ? nil : card.description, icon: TeamServicesSection.icon(card.id), hue: Hue.category(card.id),
+                               selected: model.categories.contains(card.id), multiple: true, invalid: form.error("categories") != nil) {
+                        model.toggle(category: card.id)
+                        form.clear("categories")
+                    }
+                    .over()
+                }
             }
-            .id("services")
-            if let error = form.error("services") {
-                NoticeCard(tone: .problem, title: error)
-            }
-            ForEach(cards, id: \.id) { card in
-                categoryServices(card, none: missing.contains(card.id))
+            .id("categories")
+            if let error = form.error("categories") { FieldError(error) }
+        }
+    }
+}
+
+// MARK: - Services: what is ticked, how long it takes and what it costs
+
+private struct OnboardServicesPage: View {
+    @ObservedObject var model: OnboardSetupModel
+    @ObservedObject var form: FormState
+    @State private var wide = false
+
+    var body: some View {
+        let kinds = model.offeredCategories
+        if model.catalog == nil {
+            ErrorState(message: L("We couldn’t load the services.")) { await model.loadCatalog() }
+        } else {
+            // Stays have no usual ones to tick.
+            OnboardLine(kinds.allSatisfy(OnboardSetupModel.stayOnly.contains) ? L("Prices can wait.") : L("We ticked the usual ones. Prices can wait."))
+            let halves = Self.halves(kinds) { model.catalogServices($0).count }
+            if halves.1.isEmpty {
+                FormFlow { ForEach(halves.0, id: \.self) { kind($0) } }
+            } else {
+                OnboardColumns {
+                    ForEach(halves.0, id: \.self) { kind($0) }
+                } trailing: {
+                    ForEach(halves.1, id: \.self) { kind($0) }
+                }
             }
         }
     }
 
-    private func categoryServices(_ card: TeamServiceCatalog.Category, none: Bool) -> some View {
-        let own = model.catalogServices(card.id)
-        let count = own.filter { model.services[$0.id]?.offered ?? false }.count
-        let hue = Hue.category(card.id).color
-        let label = card.label ?? card.id
-        return Card(padding: 16, tint: none && form.error("services") != nil ? Theme.destructive : nil) {
-            HStack(spacing: 8) {
-                Glyph(TeamServicesSection.icon(card.id), size: 16).foregroundStyle(Theme.inkStrong)
-                    .frame(width: 32, height: 32).background(Theme.wash(hue, 45), in: Circle())
-                Text(label).font(.brandHeading(18, relativeTo: .headline)).foregroundStyle(Theme.inkStrong)
-                Spacer(minLength: 8)
-                Text(LF("%1$d of %2$d selected", count, own.count))
-                    .font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft)
-                    .padding(.horizontal, 12).padding(.vertical, 4)
-                    .background(Theme.surfaceMuted, in: Capsule())
-            }
-            if OnboardSetupModel.stayOnly.contains(card.id) {
-                Text(L("Nights and days are charged at each space's rate, in Stays. Tick a service only if you also book it as an appointment, like an assessment."))
-                    .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-            }
-            if none {
-                FieldError(LF("Tick at least one %1$@ service, or switch %2$@ off. It can’t be saved with none.", label, label))
-            }
-            VStack(spacing: 8) {
-                ForEach(own, id: \.id) { service in serviceRow(service) }
-            }
-        }
+    /// The kinds in order, cut where the two columns come out closest in length.
+    static func halves(_ kinds: [String], size: (String) -> Int) -> ([String], [String]) {
+        guard kinds.count > 1 else { return (kinds, []) }
+        let sizes = kinds.map { size($0) + 2 }, all = sizes.reduce(0, +)
+        let cut = (1..<kinds.count).min { a, b in
+            abs(all - 2 * sizes[..<a].reduce(0, +)) < abs(all - 2 * sizes[..<b].reduce(0, +))
+        } ?? 1
+        return (Array(kinds[..<cut]), Array(kinds[cut...]))
     }
 
-    private func serviceRow(_ service: TeamServiceCatalog.Service) -> some View {
+    private func kind(_ id: String) -> some View {
+        let own = model.catalogServices(id)
+        let error = form.error("services-\(id)")
+        let shape = RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous)
+        return FormBlock(hue: Hue.category(id), title: model.categoryName(id),
+                         hint: OnboardSetupModel.stayOnly.contains(id) ? L("Nights and days are set in Stays. Tick only what you also book as a visit.") : nil,
+                         systemImage: TeamServicesSection.icon(id)) {
+            VStack(spacing: 0) {
+                ForEach(Array(own.enumerated()), id: \.element.id) { index, service in
+                    if index > 0 { Rectangle().fill(Theme.borderSoft).frame(height: 1) }
+                    OnboardServiceRow(model: model, service: service) { form.clear("services-\(id)") }
+                }
+            }
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(error == nil ? Theme.borderSoft : Theme.destructive, lineWidth: Theme.borderWidth))
+            .id("services-\(id)")
+            if let error { FieldError(error) }
+        }
+    }
+}
+
+/// One service in one line: its tick, its name, and for a ticked one "1 h · Add price", which opens
+/// its length and price under it (one open at a time).
+private struct OnboardServiceRow: View {
+    @ObservedObject var model: OnboardSetupModel
+    let service: TeamServiceCatalog.Service
+    let touched: () -> Void
+
+    var body: some View {
         let draft = model.services[service.id]
         let ticked = draft?.offered ?? false
         let minutes = draft?.minutes ?? service.defaultMinutes
-        return VStack(alignment: .leading, spacing: 10) {
-            Button {
-                model.setService(service, offered: !ticked)
-                form.clear("services")
-            } label: {
-                HStack(alignment: .center, spacing: 10) {
-                    Tick(on: ticked, style: .checkbox)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(service.label).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong).multilineTextAlignment(.leading)
-                        if let description = service.description.nonEmpty { Text(description).font(Theme.text(12)).foregroundStyle(Theme.inkSoft).multilineTextAlignment(.leading) }
+        let open = ticked && model.openService == service.id
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Button {
+                    model.setService(service, offered: !ticked)
+                    if ticked, open { model.openService = nil }
+                    touched()
+                } label: {
+                    HStack(spacing: 12) {
+                        Tick(on: ticked, style: .checkbox)
+                        Text(service.label).font(Theme.text(15, weight: .semibold)).foregroundStyle(Theme.inkStrong)
+                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
                     }
-                    Spacer(minLength: 0)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(ticked ? .isSelected : [])
+                if ticked {
+                    Button {
+                        withAnimation(.easeOut(duration: 0.2)) { model.openService = open ? nil : service.id }
+                    } label: {
+                        HStack(spacing: 4) {
+                            VStack(alignment: .trailing, spacing: 0) {
+                                Text(SchedDay.duration(minutes)).font(Theme.text(13, weight: .semibold)).foregroundStyle(Theme.inkSoft)
+                                Text(price(draft?.price)).font(Theme.text(13, weight: .bold)).foregroundStyle((draft?.price ?? 0) > 0 ? Theme.inkStrong : Theme.blueText)
+                            }
+                            .lineLimit(1).fixedSize()
+                            Glyph("chevron-down", size: 16).foregroundStyle(Theme.inkSoft).rotationEffect(.degrees(open ? 180 : 0))
+                        }
+                        .frame(minWidth: 44, minHeight: 52)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(LF("Length and price of %@", service.label))
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(ticked ? .isSelected : [])
-            if ticked {
+            if open {
                 HStack(alignment: .top, spacing: 12) {
-                    MenuField(label: L("Duration"), options: TeamHours.withSaved(TeamHours.durationOptions, minutes).map { ($0, TeamServicesSection.minutesLabel($0)) },
+                    MenuField(label: L("Duration"), options: TeamHours.withSaved(TeamHours.durationOptions, minutes).map { ($0, SchedDay.duration($0)) },
                               selection: Binding(get: { minutes }, set: { model.setService(service, minutes: $0) }))
-                    MoneyField(label: L("Price"), cents: Binding(get: { model.services[service.id]?.price }, set: { model.setService(service, price: .some($0)) }), optional: true)
+                    MoneyField(label: L("Price"), cents: Binding(get: { model.services[service.id]?.price }, set: { model.setService(service, price: .some($0)) }),
+                               optional: true, currency: model.state?.region?.currency)
                 }
+                .padding(.bottom, 12)
             }
         }
-        .padding(10)
-        .background(ticked ? AnyShapeStyle(Theme.wash(Hue.sky.color, 18)) : AnyShapeStyle(Theme.surface), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(ticked ? Theme.blue.opacity(0.3) : Theme.borderSoft, lineWidth: Theme.borderWidth))
-        .disabled(model.saving)
+        .padding(.horizontal, 12)
+        .background(ticked ? AnyShapeStyle(Theme.wash(Hue.sky.color, 14)) : AnyShapeStyle(Theme.surface))
+    }
+
+    private func price(_ cents: Int?) -> String {
+        guard let cents, cents > 0 else { return L("Add price") }
+        return Money.short(cents, currency: model.state?.region?.currency)
     }
 }

@@ -1002,14 +1002,11 @@ struct ConsentSignSheet: View {
             form: form,
             primaryTitle: consent == nil ? nil : (step == 0 ? L("Continue") : L("Sign")),
             isWorking: saving,
+            steps: consent == nil ? nil : ModalSteps([L("Signing terms"), L("Read and sign")], current: step),
+            onBack: step == 0 ? nil : { step = 0 },
             onPrimary: step == 0 ? continueToSign : sign
         ) {
             if let consent {
-                Picker(L("Step"), selection: Binding(get: { step }, set: { if $0 == 0 { step = 0 } else { continueToSign() } })) {
-                    Text("1 · " + L("Signing terms")).tag(0)
-                    Text("2 · " + L("Read and sign")).tag(1)
-                }
-                .pickerStyle(.segmented)
                 NoticeCard(tone: .info, title: L("Hand the device to the client: they read it, tick that they agree, type their full name and sign. Your name is kept as the witness."))
                 if step == 0 {
                     termsStep
@@ -1055,15 +1052,12 @@ struct ConsentSignSheet: View {
         PMTextField(L("Full name of who signs"), text: $signer, key: "signer", form: form, prompt: L("First and last name"), capitalization: .words, required: true)
         FormField(label: L("Signature"), key: "signature", form: form) {
             VStack(alignment: .leading, spacing: 10) {
-                Picker(L("Signature"), selection: Binding(get: { mode }, set: { value in
+                Segmented(options: [.init("draw", L("Draw")), .init("type", L("Type"))], selection: Binding(get: { mode }, set: { value in
                     mode = value
                     form.clear("signature")
                     if value == "type" && typed.isEmpty, let name = normalizedName(signer) { typed = name }
-                })) {
-                    Text(L("Draw")).tag("draw")
-                    Text(L("Type")).tag("type")
                 }
-                .pickerStyle(.segmented)
+                ), label: L("Signature"), fill: true)
                 if mode == "draw" {
                     SignaturePad(strokes: $strokes)
                         .onChange(of: strokes.count) { _, _ in form.clear("signature") }

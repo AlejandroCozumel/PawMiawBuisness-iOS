@@ -27,7 +27,6 @@ struct AuthScaffold<Content: View>: View {
                             if let back { AuthBackButton(tint: Theme.inkStrong, action: back) }
                             form
                         }
-                        .frame(maxWidth: 440)
                         .padding(32)
                         .frame(maxWidth: .infinity)
                         .frame(minHeight: proxy.size.height)
@@ -68,7 +67,6 @@ struct AuthScaffold<Content: View>: View {
                     .padding(.horizontal, 24)
                     .padding(.top, 28)
                     .padding(.bottom, 24)
-                    .frame(maxWidth: 520)
                     .frame(maxWidth: .infinity)
                     // The sheet always reaches the bottom of the screen.
                     .frame(minHeight: max(0, proxy.size.height - AuthHero.height), alignment: .top)
@@ -428,8 +426,7 @@ struct AuthCodeField: View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         return Text(index < digits.count ? String(digits[index]) : "")
             .font(.brandHeading(26, relativeTo: .title)).foregroundStyle(Theme.inkStrong)
-            .frame(maxWidth: 60, minHeight: 60)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, minHeight: 60)
             .background(Theme.inputFill, in: shape)
             .overlay(shape.strokeBorder(invalid ? Theme.destructive : current ? Theme.blue : Theme.borderSoft, lineWidth: Theme.borderWidth))
             .animation(.easeOut(duration: 0.15), value: current)

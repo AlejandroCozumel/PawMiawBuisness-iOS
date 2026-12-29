@@ -55,7 +55,7 @@ enum Theme {
     static let inputBorder = Color.scheme(light: (220, 228, 237), dark: (58, 58, 64))      // = --border-soft (inputs are grey)
     static let inputFill = Color.scheme(light: (255, 255, 255), dark: (34, 34, 37))        // --input over the surface in dark
     static let switchOn = Color.scheme(light: (5, 150, 105), dark: (16, 185, 129))         // emerald-600 / 500
-    static let switchOff = Color.scheme(light: (254, 202, 202), dark: (124, 66, 66))        // red-200 / red-400 40%
+    static let switchOff = Color.scheme(light: (203, 213, 225), dark: (71, 85, 105))         // slate-300 / slate-600: red is for what is missing
     static let petFace = Color(red: 241 / 255, green: 228 / 255, blue: 208 / 255)         // --pet-face
     static let petFaceInk = Color(red: 61 / 255, green: 31 / 255, blue: 20 / 255)          // --pet-face-ink (cocoa)
     /// The one red (28 Dec 2026): something missing, an error, late or refused, and nothing else. Edges, icons,

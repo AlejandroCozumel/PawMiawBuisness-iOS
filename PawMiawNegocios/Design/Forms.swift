@@ -495,7 +495,7 @@ struct MoneyField: View {
                 Text(Money.symbol(for: currency)).foregroundStyle(Theme.inkSoft)
                 TextField("0.00", text: $text).keyboardType(.decimalPad).focused($typing).accessibilityLabel(label)
                 if typing {
-                    PMButton(L("Done"), variant: .outline, size: .small) { typing = false }
+                    PMButton(L("Done"), variant: .outline, size: .small) { typing = false }.fixedSize()
                 }
             }
             .fieldChrome(invalid: unreadable || key.flatMap { form?.error($0) } != nil)
@@ -690,8 +690,8 @@ struct FormMenuArea: View {
     }
 }
 
-/// The web's switch (ui/switch.tsx): a 32 × 18 track, emerald when on, pale
-/// red when off, a white 16 thumb.
+/// The web's switch (ui/switch.tsx): a 32 × 18 track, emerald when on, grey
+/// when off, a white 16 thumb.
 struct PMSwitchStyle: ToggleStyle {
     @Environment(\.isEnabled) private var isEnabled
 

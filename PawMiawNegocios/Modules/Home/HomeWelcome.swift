@@ -7,8 +7,9 @@
 //  business and who invited them, their steps by role — you (name as it
 //  prints, photo, phone), language and alerts, where and how you work, the
 //  signature adopted once, the credentials — and a done page that says what
-//  was left for later. Never a wall: "Más tarde" closes it and Home offers it
-//  back as reminders. Server: `/provider-member-onboarding`.
+//  was left for later. Its pages are the drawers' (`ProviderModal` as a page): the
+//  steps as thin bars and one big button. Never a wall: "Más tarde" closes it and
+//  Home offers it back as reminders. Server: `/provider-member-onboarding`.
 //
 
 import SwiftUI
@@ -264,46 +265,15 @@ struct HomeWelcomeScreen: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            topBar
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
-                        Color.clear.frame(height: 0).id("top")
-                        switch stage {
-                        case .hello: hello
-                        case .done: done
-                        case .steps: stepView
-                        }
-                    }
-                    .padding(20)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .scrollDismissesKeyboard(.interactively)
-                // Every step starts at the top, not where the last one ended.
-                .onChange(of: step) { _, _ in withAnimation { proxy.scrollTo("top", anchor: .top) } }
-                .onChange(of: stage) { _, _ in withAnimation { proxy.scrollTo("top", anchor: .top) } }
+        Group {
+            switch stage {
+            case .hello: hello
+            case .steps: stepView
+            case .done: done
             }
         }
-        .background(Theme.canvas.ignoresSafeArea())
-    }
-
-    /// The business it is for, and "Más tarde" (web: an inline line on the page, a ghost button).
-    private var topBar: some View {
-        HStack(spacing: 10) {
-            HomeBusinessMark(name: state.businessName, logoURL: state.welcome?.logoUrl, size: 32)
-            Text(state.businessName).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-            Spacer()
-            if stage != .done {
-                if leaving {
-                    ProgressView().controlSize(.small).padding(.horizontal, 12)
-                } else {
-                    PMButton(L("Later"), variant: .link, size: .slim, tint: Theme.inkStrong) { later() }
-                }
-            }
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
+        .environment(\.modalAsPage, true)
+        .environment(\.welcomeLater, WelcomeLater(leaving: leaving) { later() })
     }
 
     // MARK: Hello
@@ -314,41 +284,32 @@ struct HomeWelcomeScreen: View {
         // Mid-sentence in Spanish the role reads in lower case ("como veterinario").
         let role = LocalizationManager.shared.currentLanguage == .spanish ? label.prefix(1).lowercased() + label.dropFirst() : label
         let minutes = state.stepIds.contains("signature") || state.stepIds.contains("credentials") ? 3 : 1
-        return VStack(alignment: .leading, spacing: 18) {
-            HomeBusinessMark(name: state.businessName, logoURL: state.welcome?.logoUrl, size: 96)
-            Text((state.joinedBefore == true ? L("New in your workspace") : L("Welcome to the team")).uppercased())
-                .font(.brandText(12, weight: .bold)).tracking(1.68).foregroundStyle(Theme.blue)
-            Text(state.firstName.isEmpty ? L("Hi!") : LF("Hi, %@!", state.firstName))
-                .font(.brandHeading(38, relativeTo: .largeTitle)).foregroundStyle(Theme.inkStrong)
-            Text(state.joinedBefore == true
-                 ? LF("%@ now has a short welcome for its team. Finish your profile once and everything you sign carries it.", state.businessName)
-                 : state.welcome?.invitedByName.map { LF("%@ invited you to %@ as %@.", $0, state.businessName, String(role)) } ?? LF("You joined %@ as %@.", state.businessName, String(role)))
-                .font(Theme.text(18)).foregroundStyle(Theme.inkSoft)
-            HStack(spacing: 12) {
-                PMButton(state.status == "new" ? L("Let’s start") : L("Pick up where I left off"), systemImage: "arrow.right") {
-                    step = state.currentStep ?? state.stepIds.first ?? "profile"
-                    stage = .steps
-                }
-                GlyphLabel(minutes <= 1 ? L("Under a minute") : LF("About %d minutes", minutes), icon: "clock")
-                    .font(Theme.smallFont).foregroundStyle(Theme.inkSoft)
-            }
-            Card {
-                ForEach(Array((state.steps ?? []).enumerated()), id: \.element.id) { index, entry in
-                    if index > 0 { StitchedDivider() }
-                    HStack(alignment: .top, spacing: 12) {
-                        if entry.done == true {
-                            HomeDisc(icon: "check", size: 40, iconSize: 20, fill: Theme.blueFixed, ink: .white)
+        return ProviderModal(title: state.businessName, primaryTitle: state.status == "new" ? L("Let’s start") : L("Pick up where I left off"), isWorking: leaving,
+                             cancelTitle: L("Later"), onCancel: later, onPrimary: {
+                                 step = state.currentStep ?? state.stepIds.first ?? "profile"
+                                 stage = .steps
+                             }) {
+            VStack(alignment: .leading, spacing: 20) {
+                HomeBusinessMark(name: state.businessName, logoURL: state.welcome?.logoUrl, size: 96)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(state.firstName.isEmpty ? L("Hi!") : LF("Hi, %@!", state.firstName))
+                        .font(.brandHeading(32, relativeTo: .largeTitle)).foregroundStyle(Theme.inkStrong)
+                    Group {
+                        if state.joinedBefore != true, let inviter = state.welcome?.invitedByName {
+                            Text(minutes == 1 ? LF("%1$@ invited you as %2$@. It takes about a minute.", inviter, String(role)) : LF("%1$@ invited you as %2$@. It takes about %3$d minutes.", inviter, String(role), minutes))
                         } else {
-                            IconBadge(icon: HomeWelcomeText.stepIcon(entry.id), accent: Theme.blue, size: 40, iconSize: 20, ink: .accent, washPercent: 10)
+                            Text(minutes == 1 ? LF("You work here as %@. It takes about a minute.", String(role)) : LF("You work here as %1$@. It takes about %2$d minutes.", String(role), minutes))
                         }
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(index + 1). \(HomeWelcomeText.stepPromise(entry.id))").font(Theme.text(15, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                            if entry.id == "signature" { Text(L("Because your role signs records and prescriptions.")).font(Theme.captionFont).foregroundStyle(Theme.inkSoft) }
-                            if entry.id == "credentials" { Text(L("All optional, except what the law asks to prescribe.")).font(Theme.captionFont).foregroundStyle(Theme.inkSoft) }
-                        }
+                    }
+                    .font(Theme.text(17)).foregroundStyle(Theme.inkSoft).fixedSize(horizontal: false, vertical: true)
+                }
+                FilledGrid(minimum: 320, fills: true) {
+                    ForEach(state.steps ?? [], id: \.id) { entry in
+                        HomeWelcomeLine(icon: HomeWelcomeText.stepIcon(entry.id), text: HomeWelcomeText.stepPromise(entry.id), done: entry.done == true)
                     }
                 }
             }
+            .padding(.top, 8)
         }
     }
 
@@ -365,47 +326,28 @@ struct HomeWelcomeScreen: View {
     }
 
     private var done: some View {
-        let waiting = (state.reminders ?? []).filter { $0.id != "finish" }
-        return VStack(spacing: 16) {
-            IconBadge(icon: "party-popper", accent: Theme.lime, size: 80, iconSize: 36, ink: .strong, washPercent: 45)
-            Text(state.firstName.isEmpty ? L("All set!") : LF("All set, %@!", state.firstName))
-                .font(.brandHeading(34, relativeTo: .largeTitle)).foregroundStyle(Theme.inkStrong).multilineTextAlignment(.center)
-            Text(LF("Your profile at %@ is ready.", state.businessName)).font(Theme.text(17)).foregroundStyle(Theme.inkSoft).multilineTextAlignment(.center)
-            VStack(spacing: 8) {
-                ForEach(state.steps ?? [], id: \.id) { entry in
-                    HStack(spacing: 10) {
-                        if entry.done == true {
-                            HomeDisc(icon: "check", size: 28, iconSize: 16, fill: Theme.blueFixed, ink: .white)
-                        } else {
-                            Glyph("clock", size: 14).foregroundStyle(Theme.inkSoft)
-                                .frame(width: 28, height: 28)
-                                .overlay(Circle().strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [4, 3])))
-                        }
-                        Text(entry.id == "profile" && entry.done == true ? savedProfile : HomeWelcomeText.stepPromise(entry.id)).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                        Spacer(minLength: 0)
-                        if entry.done != true { Text(L("Later")).font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft) }
+        let waiting = (state.reminders ?? []).contains { $0.id != "finish" }
+        return ProviderModal(title: state.firstName.isEmpty ? L("All set!") : LF("All set, %@!", state.firstName), primaryTitle: L("Go to Home"),
+                             showsCancel: false, onPrimary: onClose) {
+            VStack(alignment: .leading, spacing: 16) {
+                IconBadge(icon: "party-popper", accent: Theme.lime, size: 72, iconSize: 32, ink: .strong, washPercent: 45)
+                Text(waiting ? L("The rest waits on your Home.") : LF("Your profile at %@ is ready.", state.businessName))
+                    .font(Theme.text(17)).foregroundStyle(Theme.inkSoft).fixedSize(horizontal: false, vertical: true)
+                FilledGrid(minimum: 320, fills: true) {
+                    ForEach(state.steps ?? [], id: \.id) { entry in
+                        HomeWelcomeLine(icon: HomeWelcomeText.stepIcon(entry.id), text: entry.id == "profile" && entry.done == true ? savedProfile : HomeWelcomeText.stepPromise(entry.id),
+                                        done: entry.done == true, later: entry.done != true)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
                 }
             }
-            .frame(maxWidth: 460)
-            if !waiting.isEmpty {
-                Text(L("What you left for later waits on your Home. Nothing is blocked: only signing asks for it, right there."))
-                    .font(Theme.smallFont).foregroundStyle(Theme.inkSoft).multilineTextAlignment(.center).frame(maxWidth: 460)
-            }
-            PMButton(L("Go to my Home"), systemImage: "arrow.right") { onClose() }
+            .padding(.top, 8)
         }
-        .frame(maxWidth: .infinity)
     }
 
     // MARK: The steps
 
     @ViewBuilder
     private var stepView: some View {
-        HomeWelcomeProgress(state: state, step: step)
         switch step {
         case "profile":
             HomeWelcomeProfileStep(state: state, onSaved: { state = $0 }, onDone: { advance("profile", "done") }, onSkip: { advance("profile", "skip") })
@@ -498,107 +440,85 @@ struct HomeBusinessMark: View {
     }
 }
 
-/// One pip per step the person gets, done ones ticked (web `MemberProgress`).
-private struct HomeWelcomeProgress: View {
-    let state: HomeWelcomeState
-    let step: String
+/// One step in a list: its icon (a check once done), what it is, and "Later" when it waits.
+private struct HomeWelcomeLine: View {
+    let icon: String
+    let text: String
+    let done: Bool
+    var later = false
 
     var body: some View {
-        let steps = state.steps ?? []
-        let active = steps.firstIndex { $0.id == step } ?? 0
-        HStack(alignment: .top, spacing: 6) {
-            ForEach(Array(steps.enumerated()), id: \.element.id) { index, entry in
-                let current = index == active
-                let done = entry.done == true && !current
-                VStack(spacing: 6) {
-                    ZStack {
-                        Circle().fill(current || done ? Theme.blueFixed : (entry.skipped == true ? Color.clear : Theme.surfaceMuted))
-                        if entry.skipped == true && !done && !current {
-                            Circle().strokeBorder(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [4, 3]))
-                        }
-                        if done {
-                            Glyph("check", size: 16).foregroundStyle(.white)
-                        } else {
-                            Text("\(index + 1)").font(Theme.text(12, weight: .bold)).foregroundStyle(current ? .white : Theme.inkSoft)
-                        }
-                    }
-                    .frame(width: 28, height: 28)
-                    Text(HomeWelcomeText.stepLabel(entry.id)).font(Theme.text(11.2, weight: .bold)).foregroundStyle(current ? Theme.inkStrong : Theme.inkSoft).lineLimit(1).minimumScaleFactor(0.8)
-                    Rectangle().fill(index <= active || entry.done == true ? Theme.blue : Theme.borderSoft).frame(height: 2).padding(.top, 6)
-                }
-                .frame(maxWidth: .infinity)
-            }
+        HStack(spacing: 12) {
+            if done { HomeDisc(icon: "check", size: 36, iconSize: 18, fill: Theme.blueFixed, ink: .white) } else { FormMark(icon, hue: later ? .butter : .sky, size: 36) }
+            Text(text).font(Theme.text(15, weight: .semibold)).foregroundStyle(Theme.inkStrong)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if later { Text(L("Later")).font(Theme.text(13, weight: .bold)).foregroundStyle(Theme.inkSoft) }
         }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: 60, maxHeight: .infinity, alignment: .leading)
+        .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(LF("Step %d of %d", active + 1, steps.count))
     }
 }
 
-/// A step's frame: "Paso N de M", its title and why, the questions, and Back / For later / Next.
-struct HomeWelcomeStepFrame<Content: View, Aside: View>: View {
+/// "Later", in every step's header: closes the welcome and Home keeps the reminders.
+struct WelcomeLater {
+    var leaving = false
+    var action: () -> Void = {}
+}
+
+extension EnvironmentValues {
+    @Entry var welcomeLater = WelcomeLater()
+}
+
+/// A step's page: the drawers' header with the steps as bars, its questions, and one button.
+/// "Skip this step" sits quiet under it where the step can wait.
+struct HomeWelcomeStepFrame<Content: View>: View {
     let state: HomeWelcomeState
     let step: String
     let title: String
-    let description: String
+    /// One short line, when the title doesn't say it all.
+    var line: String? = nil
     let nextLabel: String
+    var form: FormState? = nil
     var busy: Bool = false
     var nextDisabled: Bool = false
+    /// Said instead of the button while something is missing.
+    var hint: String? = nil
+    var onHint: (() -> Void)? = nil
     var note: String? = nil
     let onNext: () -> Void
     var onBack: (() -> Void)? = nil
     var onSkip: (() -> Void)? = nil
     @ViewBuilder let content: () -> Content
-    @ViewBuilder let aside: () -> Aside
+    @Environment(\.welcomeLater) private var later
 
     var body: some View {
         let ids = state.stepIds
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(LF("Step %d of %d", (ids.firstIndex(of: step) ?? 0) + 1, ids.count).uppercased())
-                    .font(.brandText(12, weight: .bold)).tracking(1.68).foregroundStyle(Theme.blue)
-                Text(title).font(.brandHeading(30, relativeTo: .largeTitle)).foregroundStyle(Theme.inkStrong)
-                Text(description).font(Theme.text(16)).foregroundStyle(Theme.inkSoft)
+        ProviderModal(title: title, form: form, primaryTitle: nextLabel, isWorking: busy || later.leaving, cancelTitle: L("Later"),
+                      steps: ModalSteps(ids.map(HomeWelcomeText.stepLabel), current: ids.firstIndex(of: step) ?? 0), onBack: onBack,
+                      secondaryActions: onSkip.map { [ModalAction(L("Skip this step"), variant: .ghost, tint: Theme.blue, action: $0)] } ?? [],
+                      primaryDisabled: nextDisabled, primaryHint: hint, onHint: onHint, primaryNote: note, onCancel: later.action, onPrimary: onNext) {
+            VStack(alignment: .leading, spacing: 20) {
+                if let line { OnboardLine(line) }
+                content()
             }
-            content()
-            aside()
-            HStack(spacing: 8) {
-                if let onBack {
-                    PMButton(L("Back"), systemImage: "arrow.left", variant: .outline, size: .compact, action: onBack).disabled(busy)
-                }
-                Spacer(minLength: 0)
-                if let onSkip {
-                    PMButton(L("For later"), variant: .link, size: .slim, tint: Theme.inkStrong, action: onSkip).disabled(busy)
-                }
-                PMButton(busy ? L("Saving…") : nextLabel, systemImage: busy ? nil : "arrow.right", size: .compact, isWorking: busy, action: onNext)
-                    .disabled(nextDisabled)
-            }
-            if let note { Text(note).font(Theme.smallFont).foregroundStyle(Theme.inkSoft) }
         }
     }
 }
 
-extension HomeWelcomeStepFrame where Aside == EmptyView {
-    init(state: HomeWelcomeState, step: String, title: String, description: String, nextLabel: String, busy: Bool = false, nextDisabled: Bool = false, note: String? = nil, onNext: @escaping () -> Void, onBack: (() -> Void)? = nil, onSkip: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) {
-        self.init(state: state, step: step, title: title, description: description, nextLabel: nextLabel, busy: busy, nextDisabled: nextDisabled, note: note, onNext: onNext, onBack: onBack, onSkip: onSkip, content: content, aside: { EmptyView() })
-    }
-}
-
-/// A titled block inside a step (the web's SetupBlock).
+/// A titled part of a step.
 struct HomeWelcomeBlock<Content: View>: View {
     let systemImage: String
+    var hue: Hue = .sky
     let title: String
     var hint: String? = nil
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        Card {
-            HStack(spacing: 10) {
-                IconBadge(icon: systemImage, accent: Theme.blue, size: 32, iconSize: 16, ink: .accent, washPercent: 10)
-                Text(title).font(Theme.sectionFont).foregroundStyle(Theme.inkStrong)
-            }
-            if let hint { Text(hint).font(Theme.smallFont).foregroundStyle(Theme.inkSoft) }
-            content()
-        }
+        FormBlock(hue: hue, title: title, hint: hint, systemImage: systemImage) { content() }
     }
 }
 
@@ -626,33 +546,31 @@ private struct HomeWelcomeProfileStep: View {
         let categories = state.welcome?.categories ?? []
         let role = HomeWelcomeText.roleLabel(state.welcome?.role, categories)
         let shown = HomeWelcomeState.printedName(name, state.profile?.accountName)
-        HomeWelcomeStepFrame(state: state, step: "profile", title: L("You, on the team"),
-                             description: L("How your name prints on prescriptions, receipts and reports, and a photo so the team and families recognise you."),
-                             nextLabel: L("Save and continue"), busy: saving, onNext: save, onSkip: onSkip) {
-            FormScroll(form: form) {
-                VStack(alignment: .leading, spacing: 16) {
-                    HomeWelcomeBlock(systemImage: "person.fill", title: L("Photo and name")) {
-                        // The photo goes up as soon as it is chosen (the welcome saves it on its own).
-                        PhotoField(label: L("Photo"), hint: L("Optional. JPG, PNG or WebP up to 3 MB."), currentURL: photoURL ?? state.profile?.photoUrl, draft: $photo, shape: .circle, allowsRemove: false)
-                            .disabled(uploading)
-                        PMTextField(L("Name as it prints on documents"), text: $name, key: "name", form: form, hint: L("With your title if you use one, the way you sign."), capitalization: .words, required: true)
-                        PMTextField(L("Title"), text: $title, prompt: HomeWelcomeText.titlePrompt(state.welcome?.role, categories, state.welcome?.country), hint: L("Optional. Printed under your name."), optional: true)
-                    }
-                    HomeWelcomeBlock(systemImage: "phone.fill", title: L("Phone"), hint: L("So the team can reach you. It is your account’s number.")) {
-                        PhoneField(L("Mobile phone"), phone: $phone, key: "phone", form: form, optional: true)
-                    }
+        HomeWelcomeStepFrame(state: state, step: "profile", title: L("You, on the team"), line: L("This name is on what you sign."),
+                             nextLabel: L("Save and continue"), form: form, busy: saving, onNext: save, onSkip: onSkip) {
+            OnboardColumns {
+                FormBlock(question: .who, title: L("Photo and name")) {
+                    // The photo goes up as soon as it is chosen (the welcome saves it on its own).
+                    PhotoField(label: L("Photo"), currentURL: photoURL ?? state.profile?.photoUrl, draft: $photo, shape: .circle, allowsRemove: false)
+                        .disabled(uploading)
+                    PMTextField(L("Name as it prints on documents"), text: $name, key: "name", form: form, capitalization: .words)
+                    PMTextField(L("Title"), text: $title, prompt: HomeWelcomeText.titlePrompt(state.welcome?.role, categories, state.welcome?.country), optional: true)
                     // How it prints: the line under a signature.
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(L("How it prints").uppercased()).font(.brandText(10, weight: .heavy)).tracking(1.4).foregroundStyle(Theme.inkSoft)
-                        Rectangle().fill(Theme.borderSoft).frame(height: 1).padding(.top, 22)
-                        Text(shown.isEmpty ? "—" : shown).font(.brandHeading(18, relativeTo: .headline)).foregroundStyle(Theme.inkStrong).lineLimit(1)
-                        Text(title.nonEmpty ?? role).font(Theme.smallFont).foregroundStyle(Theme.inkSoft).lineLimit(1)
-                        Text(state.businessName).font(Theme.captionFont).foregroundStyle(Theme.inkSoft).lineLimit(1)
+                        Text(L("How it prints")).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft)
+                        Rectangle().fill(Theme.borderStrong).frame(height: 1).padding(.top, 18)
+                        Text(shown.isEmpty ? "—" : shown).font(.brandHeading(18, relativeTo: .headline)).foregroundStyle(Theme.inkStrong)
+                        Text(title.nonEmpty ?? role).font(Theme.smallFont).foregroundStyle(Theme.inkSoft)
+                        Text(state.businessName).font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
                     }
-                    .padding(16)
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).stroke(Theme.borderSoft, lineWidth: Theme.borderWidth))
-                    .accessibilityLabel(L("How your name prints"))
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+                    .accessibilityElement(children: .combine)
+                }
+            } trailing: {
+                FormBlock(question: .contact, title: L("Phone"), hint: L("So the team can reach you.")) {
+                    PhoneField(L("Mobile phone"), phone: $phone, key: "phone", form: form, optional: true)
                 }
             }
         }
@@ -723,46 +641,23 @@ private struct HomeWelcomePreferencesStep: View {
     private var categories: [String] { HomeWelcomeText.alertCategories(state.work?.permissions ?? []) }
 
     var body: some View {
-        HomeWelcomeStepFrame(state: state, step: "preferences", title: L("Language and alerts"),
-                             description: L("Choose the language you work in and which alerts from this workspace reach you. You can change both any time in Settings."),
+        HomeWelcomeStepFrame(state: state, step: "preferences", title: L("Language and alerts"), line: L("You can change both any time in Settings."),
                              nextLabel: L("Save and continue"), busy: busy, onNext: save, onBack: onBack, onSkip: onSkip) {
-            HomeWelcomeBlock(systemImage: "character.bubble.fill", title: L("Your language"), hint: L("For the app and the emails PawMiaw sends you. Families keep their own.")) {
-                ChoiceCards(options: [("es", "Español", L("México y Latinoamérica")), ("en", "English", L("United States"))], selection: $language)
-            }
-            HomeWelcomeBlock(systemImage: "bell.fill", title: L("Alerts from this workspace"), hint: L("Only what your role handles. Security alerts always reach you.")) {
-                if !loaded {
-                    ProgressView().frame(maxWidth: .infinity)
-                } else if categories.isEmpty {
-                    Text(L("Your role gets no workspace alerts yet. Security alerts always reach you.")).font(Theme.smallFont).foregroundStyle(Theme.inkSoft)
-                } else {
-                    ForEach(categories, id: \.self) { category in
-                        let copy = HomeWelcomeText.alertCopy(category)
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(copy.title).font(Theme.text(15, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                            Text(copy.body).font(Theme.text(13)).foregroundStyle(Theme.inkSoft)
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8)], spacing: 8) {
-                                ToggleRow(title: L("In app"), isOn: binding(category, email: false))
-                                ToggleRow(title: L("Email"), isOn: binding(category, email: true))
-                            }
-                        }
-                        if category != categories.last { StitchedDivider() }
+            OnboardColumns {
+                HomeWelcomeBlock(systemImage: "languages", hue: .lavender, title: L("Your language")) {
+                    ChoiceCards(options: [("es", "Español", nil), ("en", "English", nil)], selection: $language)
+                }
+            } trailing: {
+                HomeWelcomeBlock(systemImage: "bell-ring", hue: .butter, title: L("Alerts from this workspace"), hint: L("Security alerts always reach you.")) {
+                    if !loaded {
+                        ProgressView().frame(maxWidth: .infinity)
+                    } else if categories.isEmpty {
+                        Text(L("Your role gets no workspace alerts yet. Security alerts always reach you.")).font(Theme.smallFont).foregroundStyle(Theme.inkSoft)
+                    } else {
+                        alerts
                     }
                 }
             }
-            // This device's push: shown, marked, not built yet (as on the web).
-            HStack(alignment: .top, spacing: 12) {
-                HomeDisc(icon: "smartphone", size: 40, iconSize: 20, fill: Theme.surface, ink: Theme.inkSoft)
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Text(L("This device")).font(Theme.sectionFont).foregroundStyle(Theme.inkStrong)
-                        HueChip(text: L("Coming soon"), hue: .grey, systemImage: "bell")
-                    }
-                    Text(L("Push notifications on this computer or phone. For now alerts arrive in the app and by email.")).font(Theme.smallFont).foregroundStyle(Theme.inkSoft)
-                }
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).stroke(Theme.borderSoft, style: StrokeStyle(lineWidth: Theme.borderWidth, dash: [5])))
         }
         .task {
             guard !started else { return }
@@ -770,6 +665,41 @@ private struct HomeWelcomePreferencesStep: View {
             language = state.preferences?.language ?? LocalizationManager.shared.currentLanguage.rawValue
             await load()
         }
+    }
+
+    /// One row a kind of alert, with its two switches at the end: "App" and "Email".
+    private var alerts: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Spacer()
+                Text(L("In app")).frame(width: 64)
+                Text(L("Email")).frame(width: 64)
+            }
+            .font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft)
+            .accessibilityHidden(true)
+            ForEach(categories, id: \.self) { category in
+                let copy = HomeWelcomeText.alertCopy(category)
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(copy.title).font(Theme.text(15, weight: .bold)).foregroundStyle(Theme.inkStrong)
+                        Text(copy.body).font(Theme.text(13)).foregroundStyle(Theme.inkSoft)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    channelSwitch(category, email: false, label: "\(copy.title), \(L("In app"))")
+                    channelSwitch(category, email: true, label: "\(copy.title), \(L("Email"))")
+                }
+                .padding(.vertical, 10)
+                .overlay(alignment: .bottom) { if category != categories.last { Rectangle().fill(Theme.borderSoft).frame(height: 1) } }
+            }
+        }
+    }
+
+    /// Only the switch: a hidden label would still take its height in so narrow a column.
+    private func channelSwitch(_ category: String, email: Bool, label: String) -> some View {
+        Toggle(isOn: binding(category, email: email)) { EmptyView() }
+            .toggleStyle(PMSwitchStyle()).frame(width: 32).frame(width: 64)
+            .accessibilityLabel(label)
     }
 
     private func binding(_ category: String, email: Bool) -> Binding<Bool> {
@@ -844,57 +774,45 @@ private struct HomeWelcomeWorkStep: View {
         let role = HomeWelcomeText.roleLabel(state.work?.role ?? state.welcome?.role, state.welcome?.categories ?? [])
         let places = state.work?.locations ?? []
         let count = state.work?.locationCount ?? places.count
-        HomeWelcomeStepFrame(state: state, step: "work", title: L("Where and how you work"),
-                             description: LF("What your role at %@ lets you do. Nothing to fill in: just check it looks right.", state.businessName),
+        HomeWelcomeStepFrame(state: state, step: "work", title: L("Where and how you work"), line: L("Nothing to fill in: just check it looks right."),
                              nextLabel: L("Looks right"), busy: busy,
-                             note: state.welcome?.invitedByName.map { LF("Something off? Ask %@ to change it on the Staff page.", $0) } ?? L("Something off? Ask the owner to change it on the Staff page."),
+                             note: state.welcome?.invitedByName.map { LF("Something off? Ask %@ to change it.", $0) } ?? L("Something off? Ask the owner to change it."),
                              onNext: { busy = true; Task { await onDone(); busy = false } }, onBack: onBack) {
-            HStack(spacing: 14) {
-                Glyph("user-cog", size: 24).foregroundStyle(.white)
-                    .frame(width: 56, height: 56).background(Theme.blueFixed, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L("Your role").uppercased()).font(.brandText(11, weight: .heavy)).tracking(1.2).foregroundStyle(Theme.inkSoft)
-                    Text(role).font(.brandHeading(24, relativeTo: .title2)).foregroundStyle(Theme.inkStrong)
-                }
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(ProviderState.done.wash, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-            HomeWelcomeBlock(systemImage: "checkmark.seal.fill", title: L("What you can do")) {
-                if can.isEmpty {
-                    Text(L("Your role can’t do anything yet. Ask the owner to give it permissions.")).font(Theme.smallFont).foregroundStyle(Theme.inkSoft)
-                } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 8)], spacing: 8) {
-                        ForEach(can, id: \.text) { line in
-                            HStack(alignment: .top, spacing: 10) {
-                                HomeDisc(icon: line.icon, size: 28, iconSize: 14, fill: Theme.surface, ink: Theme.blue)
-                                Text(line.text).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                                Spacer(minLength: 0)
+            OnboardColumns {
+                HomeWelcomeBlock(systemImage: "user-cog", title: role) {
+                    if can.isEmpty {
+                        Text(L("Your role can’t do anything yet. Ask the owner to give it permissions.")).font(Theme.smallFont).foregroundStyle(Theme.inkSoft)
+                    } else {
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(can, id: \.text) { line in
+                                HStack(alignment: .center, spacing: 12) {
+                                    FormMark(line.icon, hue: .sky, size: 32)
+                                    Text(line.text).font(Theme.text(15, weight: .semibold)).foregroundStyle(Theme.inkStrong).fixedSize(horizontal: false, vertical: true)
+                                }
                             }
-                            .padding(10)
-                            .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
                         }
                     }
-                }
-                if !others.isEmpty {
-                    Text(L("Someone else handles").uppercased()).font(.brandText(11, weight: .heavy)).tracking(1.2).foregroundStyle(Theme.inkSoft).padding(.top, 6)
-                    Text(others.joined(separator: " · ")).font(Theme.smallFont).foregroundStyle(Theme.inkSoft)
-                }
-            }
-            HomeWelcomeBlock(systemImage: "mappin.and.ellipse", title: L("Where you work")) {
-                if state.work?.everyLocation == true {
-                    GlyphLabel(count > 1 ? LF("Every location (%d)", count) : LF("At %@", places.first?.name ?? state.businessName), icon: "check")
-                        .font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                }
-                if state.work?.everyLocation != true || count > 1 {
-                    FlowLayout(spacing: 8) {
-                        ForEach(places) { place in
-                            HueChip(text: (place.name ?? "—") + (place.isPrimary == true ? " · " + L("main") : ""), hue: .grey, systemImage: "mappin")
+                    if !others.isEmpty {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L("Someone else handles")).font(Theme.text(13, weight: .bold)).foregroundStyle(Theme.inkSoft)
+                            Text(others.joined(separator: " · ")).font(Theme.smallFont).foregroundStyle(Theme.inkSoft).fixedSize(horizontal: false, vertical: true)
                         }
+                        .padding(.top, 6)
                     }
                 }
-                if state.work?.everyLocation != true {
-                    Text(L("You see the visits, bills and stays of these locations.")).font(Theme.smallFont).foregroundStyle(Theme.inkSoft)
+            } trailing: {
+                HomeWelcomeBlock(systemImage: "map-pin", hue: .mint, title: L("Where you work"), hint: state.work?.everyLocation == true ? nil : L("You see the visits, bills and stays of these locations.")) {
+                    if state.work?.everyLocation == true {
+                        GlyphLabel(count > 1 ? LF("Every location (%d)", count) : LF("At %@", places.first?.name ?? state.businessName), icon: "check")
+                            .font(Theme.text(15, weight: .semibold)).foregroundStyle(Theme.inkStrong)
+                    }
+                    if state.work?.everyLocation != true || count > 1 {
+                        FlowLayout(spacing: 8) {
+                            ForEach(places) { place in
+                                HueChip(text: (place.name ?? "—") + (place.isPrimary == true ? " · " + L("main") : ""), hue: .grey, systemImage: "mappin")
+                            }
+                        }
+                    }
                 }
             }
         }

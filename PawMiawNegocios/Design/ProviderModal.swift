@@ -167,12 +167,17 @@ struct ProviderModal<Content: View>: View {
     var primaryDisabled: Bool = false
     /// What is still missing, said where the primary action will be. Nil once it can go on.
     var primaryHint: String? = nil
+    /// Pressing the hint: to the field it is about.
+    var onHint: (() -> Void)? = nil
     /// A line over the footer's buttons (a total, the vaccines' state), as the web's footer carries it.
     var footerSummary: AnyView? = nil
     /// One line under the primary action saying what it does ("Your signature goes on the new version…").
     var primaryNote: String? = nil
     /// False where the web's footer has no Cancel (a sheet whose work is done: "Done", "Invite someone else").
     var showsCancel: Bool = true
+    /// What the words at the end of the header do on a page that isn't a drawer (setup's "Leave", the
+    /// team welcome's "Later"); a drawer closes itself.
+    var onCancel: (() -> Void)? = nil
     /// A photo before the title (a pet's drawer).
     var pebbleImageURL: String? = nil
     /// False for a question with nothing between its header and its answer: the sheet fits them.
@@ -195,7 +200,7 @@ struct ProviderModal<Content: View>: View {
     @State private var typing = false
     @StateObject private var fallbackForm = FormState()
 
-    init(title: String, subtitle: String? = nil, systemImage: String = "square.and.pencil", accent: ModalAccent = .aqua, isDirty: Bool = false, form: FormState? = nil, primaryTitle: String? = nil, primaryVariant: ButtonVariant = .primary, isWorking: Bool = false, cancelTitle: String = L("Cancel"), steps: ModalSteps? = nil, onBack: (() -> Void)? = nil, secondaryActions: [ModalAction] = [], primaryIcon: String? = nil, primaryDisabled: Bool = false, primaryHint: String? = nil, footerSummary: AnyView? = nil, primaryNote: String? = nil, showsCancel: Bool = true, pebbleImageURL: String? = nil, showsBody: Bool = true, onPrimary: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) {
+    init(title: String, subtitle: String? = nil, systemImage: String = "square.and.pencil", accent: ModalAccent = .aqua, isDirty: Bool = false, form: FormState? = nil, primaryTitle: String? = nil, primaryVariant: ButtonVariant = .primary, isWorking: Bool = false, cancelTitle: String = L("Cancel"), steps: ModalSteps? = nil, onBack: (() -> Void)? = nil, secondaryActions: [ModalAction] = [], primaryIcon: String? = nil, primaryDisabled: Bool = false, primaryHint: String? = nil, onHint: (() -> Void)? = nil, footerSummary: AnyView? = nil, primaryNote: String? = nil, showsCancel: Bool = true, onCancel: (() -> Void)? = nil, pebbleImageURL: String? = nil, showsBody: Bool = true, onPrimary: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) {
         self.title = title
         self.subtitle = subtitle
         self.systemImage = systemImage
@@ -212,9 +217,11 @@ struct ProviderModal<Content: View>: View {
         self.primaryIcon = primaryIcon
         self.primaryDisabled = primaryDisabled
         self.primaryHint = primaryHint
+        self.onHint = onHint
         self.footerSummary = footerSummary
         self.primaryNote = primaryNote
         self.showsCancel = showsCancel
+        self.onCancel = onCancel
         self.pebbleImageURL = pebbleImageURL
         self.showsBody = showsBody
         self.onPrimary = onPrimary
@@ -272,6 +279,8 @@ struct ProviderModal<Content: View>: View {
                         VStack(alignment: .leading, spacing: 16) { content() }
                             .environment(\.modalSide, Self.side)
                             .environment(\.drawerHeadings, headings)
+                            // A drawer opened from this page is a drawer again.
+                            .environment(\.modalAsPage, false)
                             .onPreferenceChange(ModalChoiceKey.self) { choice = $0 }
                             .onPreferenceChange(UnreadableAmounts.self) { unreadableAmount = $0 }
                             .id(steps?.current ?? 0)
@@ -302,7 +311,7 @@ struct ProviderModal<Content: View>: View {
     }
 
     /// "Keep it", "Not now": an answer to the question, said beside the "yes" and not as a Cancel.
-    private var answersNo: Bool { showsCancel && (!hasBody || ![L("Cancel"), L("Close"), L("Back"), L("Done")].contains(cancelTitle)) }
+    private var answersNo: Bool { showsCancel && onCancel == nil && (!hasBody || ![L("Cancel"), L("Close"), L("Back"), L("Done")].contains(cancelTitle)) }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -387,6 +396,9 @@ struct ProviderModal<Content: View>: View {
                         Text(hint).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkSoft)
                             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                            .onTapGesture { onHint?() }
+                            .accessibilityAddTraits(onHint == nil ? [] : .isButton)
                     } else {
                         primary
                         if let primaryNote, primaryTitle != nil, onPrimary != nil {
@@ -420,7 +432,7 @@ struct ProviderModal<Content: View>: View {
     }
 
     private func cancel() {
-        if isDirty { confirmDiscard = true } else { dismiss() }
+        if let onCancel { onCancel() } else if isDirty { confirmDiscard = true } else { dismiss() }
     }
 
     private func run(_ action: () -> Void) {

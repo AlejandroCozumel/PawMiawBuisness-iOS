@@ -20,7 +20,7 @@ import UIKit.UIGestureRecognizerSubclass
 struct AppShell: View {
     @EnvironmentObject private var workspace: Workspace
     @StateObject private var badges = Badges()
-    @State private var section: ProviderSection = .launchSection
+    @State private var section: ProviderSection = SetupArrival.section ?? .launchSection
     @State private var unsaved = TeamUnsavedEdits()
     @State private var pendingLeave: PendingTeamLeave?
 

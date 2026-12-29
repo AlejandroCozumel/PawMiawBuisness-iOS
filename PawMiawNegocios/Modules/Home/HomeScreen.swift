@@ -232,6 +232,11 @@ private struct HomeContent: View {
             }
         }
         .modifier(HomeActionsHost(actions: actions))
+        // From setup's last page: "Set your prices", "Book a visit".
+        .onAppear {
+            if SetupArrival.take(.prices) { actions.sheet = .setup(.prices) }
+            if SetupArrival.take(.visit) { actions.route = .bookVisit(BookingPrefill()) }
+        }
         .onChange(of: model.simpleStages) { _, simple in actions.simpleStages = simple }
         // An invited member's welcome opens over Home on their first entry (and stays until they leave it).
         .onChange(of: model.welcome?.show) { _, show in

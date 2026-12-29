@@ -9,32 +9,36 @@
 import SwiftUI
 
 extension OnboardSetupModel {
-    /// Next on the current step. Returns true when setup is finished.
-    func next(form: FormState) async -> Bool {
-        switch step {
-        case .region: await saveRegion(form: form)
-        case .business: pane == .details ? await saveDetails(form: form) : await saveServices(form: form)
+    /// The button of the current screen.
+    func next(form: FormState) async {
+        guard !saving else { return }
+        switch page {
+        case .money: await saveRegion(form: form)
+        case .business: await saveDetails(form: form)
+        case .services: await saveServices(form: form)
         case .location: await saveLocation(form: form)
-        case .work: return await saveWork(form: form)
+        case .spaces: await saveWork(form: form)
         }
-        return false
     }
 
-    /// Back: the business step's services go back to its details; otherwise the step before,
-    /// landing on its end (the services, for the business).
+    /// The screen before, as it was left; what is written here stays too.
     func back() async {
-        if step == .business, pane == .services { pane = .details; return }
-        guard let index = OnboardStep.allCases.firstIndex(of: step), index > 0 else { return }
-        let previous = OnboardStep.allCases[index - 1]
-        await enter(previous, servicesPane: previous == .business)
+        guard let index = OnboardPage.allCases.firstIndex(of: page), index > 0 else { return }
+        keepDrafts()
+        await enter(OnboardPage.allCases[index - 1])
     }
 
-    private func saved(_ fresh: OnboardSetupState) { state = fresh }
+    /// Saved: the state the server answers, and this screen's draft is no longer needed.
+    private func saved(_ page: OnboardPage, _ fresh: OnboardSetupState) {
+        state = fresh
+        forgetDraft(page)
+    }
 
     // MARK: Country and money → PUT /provider-setup/region
 
     private func saveRegion(form: FormState) async {
         guard state?.canEditRegion != false else { return }
+        if taxBps == nil { editingMoney = true }
         guard form.check([
             ("country", country.isEmpty ? L("Choose a country from the list.") : nil),
             ("tax", taxBps == nil ? L("Enter the tax rate as a percentage, like 16.") : nil),
@@ -46,11 +50,13 @@ extension OnboardSetupModel {
                 "country": country, "currency": currency, "defaultTaxRateBps": bps, "pricesIncludeTax": included,
                 "clientLanguage": language, "cashDifferenceAlertAmount": cashAlert,
             ])
-            saved(fresh)
+            saved(.money, fresh)
             await Workspace.shared.refresh()
             await enter(.business)
         } catch {
-            form.apply(error, known: ["country": "country", "currency": "currency", "defaultTaxRateBps": "tax", "cashDifferenceAlertAmount": "cash"])
+            // A refusal is said at its field, so the fields open.
+            if let api = error as? APIError, api.fields.keys.contains(where: { $0 != "country" }) { editingMoney = true }
+            form.apply(error, known: ["country": "country", "currency": "currency", "defaultTaxRateBps": "tax"])
         }
     }
 
@@ -71,12 +77,12 @@ extension OnboardSetupModel {
         let cleanPhone = phone.trimmingCharacters(in: .whitespaces)
         let emailOk = cleanEmail.range(of: #"^[^\s@]+@[^\s@]+\.[^\s@]+$"#, options: .regularExpression) != nil
         guard form.check([
-            ("personName", person != nil && personName.trimmingCharacters(in: .whitespaces).isEmpty ? L("Add your name.") : nil),
-            ("personPhone", person != nil ? Self.phoneProblem(personPhone, international: false) : nil),
             ("name", cleanName.isEmpty ? L("Your business needs a name.") : nil),
+            ("categories", categories.isEmpty ? L("Choose at least one thing you offer.") : nil),
             ("email", cleanEmail.isEmpty ? L("Email is required.") : (emailOk ? nil : L("Check the email address."))),
             ("phone", Self.phoneProblem(cleanPhone, international: true)),
-            ("categories", categories.isEmpty ? L("Choose at least one thing you offer.") : nil),
+            ("personName", person != nil && personName.trimmingCharacters(in: .whitespaces).isEmpty ? L("Add your name.") : nil),
+            ("personPhone", person != nil ? Self.phoneProblem(personPhone, international: false) : nil),
         ]) else { return }
         saving = true
         defer { saving = false }
@@ -102,9 +108,9 @@ extension OnboardSetupModel {
             let fresh: OnboardSetupState = try await API.put("/provider-setup/business/details", body: [
                 "name": cleanName, "email": cleanEmail, "phone": cleanPhone.nonEmpty, "enabledCategories": categories,
             ])
-            saved(fresh)
+            saved(.business, fresh)
             await Workspace.shared.refresh()
-            pane = .services
+            await enter(.services)
         } catch {
             form.apply(error, known: ["name": "name", "email": "email", "phone": "phone", "enabledCategories": "categories"])
         }
@@ -113,27 +119,21 @@ extension OnboardSetupModel {
     // MARK: The services → PUT /provider-setup/business
 
     private func saveServices(form: FormState) async {
-        let chosen = chosenServices
-        let stayOnlySelected = !categories.isEmpty && categories.allSatisfy { OnboardSetupModel.stayOnly.contains($0) }
-        let problem: String? = (chosen.isEmpty && !stayOnlySelected)
-            ? L("Tick at least one service you offer.")
-            : (categoriesWithoutServices.isEmpty ? nil : L("Each kind of care needs at least one service. Tick one, or go back and switch that kind of care off."))
-        guard form.check([("services", problem)]) else { return }
+        // A business that only boards or does daycare may have none: its nights and days live in Stays.
+        guard form.check(categoriesWithoutServices.map { ("services-\($0)", LF("Tick at least one service of %@", categoryName($0))) }), let business = state?.business else { return }
         saving = true
         defer { saving = false }
         do {
             let fresh: OnboardSetupState = try await API.put("/provider-setup/business", body: [
-                "name": name.trimmingCharacters(in: .whitespacesAndNewlines),
-                "email": email.trimmingCharacters(in: .whitespacesAndNewlines),
-                "phone": phone.trimmingCharacters(in: .whitespaces).nonEmpty,
-                "enabledCategories": categories,
-                "services": chosen,
+                "name": business.name, "email": business.email, "phone": business.phone?.nonEmpty,
+                "enabledCategories": offeredCategories,
+                "services": chosenServices,
             ])
-            saved(fresh)
+            saved(.services, fresh)
             await Workspace.shared.refresh()
             await enter(.location)
         } catch {
-            form.apply(error, known: ["services": "services"])
+            form.apply(error, known: ["services": "services-\(offeredCategories.first ?? "")"])
         }
     }
 
@@ -150,6 +150,8 @@ extension OnboardSetupModel {
         let availability = state?.location?.availability
         // Not asked: each service has its own length. Once saved it is changed in Availability.
         let length = (state?.done(.location) == true ? nil : usualVisitLength) ?? availability?.defaultAppointmentDurationMinutes ?? 30
+        // Not asked either: it stays as it is.
+        let buffer = availability?.defaultBufferMinutes ?? 0
         saving = true
         defer { saving = false }
         do {
@@ -160,16 +162,14 @@ extension OnboardSetupModel {
                 "defaultAppointmentDurationMinutes": TeamHours.durationOptions.contains(length) ? length : 30,
                 "defaultBufferMinutes": TeamHours.bufferOptions.contains(buffer) ? buffer : 0,
             ])
-            saved(fresh)
+            saved(.location, fresh)
             await Workspace.shared.refresh()
-            await enter(.work)
+            await enter(.spaces)
         } catch {
             if let api = error as? APIError, api.code == "invalid_timezone" {
-                form.errors = ["timezone": api.message]
-                Toast.error(api.message)
+                form.point("timezone", api.message)
             } else if let api = error as? APIError, api.code == "hours_required" {
-                form.errors = ["hours": api.message]
-                Toast.error(api.message)
+                form.point("hours", api.message)
             } else {
                 form.apply(error, known: ["address": "address", "timezone": "timezone", "weeklySchedule": "hours"])
             }
@@ -178,20 +178,40 @@ extension OnboardSetupModel {
 
     // MARK: How you work → rooms, the stay space, PUT /provider-setup/work
 
-    /// Adds a room for an area (POST /provider-rooms), for its offered services only.
-    func addRoom(category: String, name: String, capacity: Int) async -> Bool {
+    /// Adds the room written for an area (POST /provider-rooms), for its offered services only.
+    /// The rooms are read again first, so a press repeated after a lost answer never makes two.
+    func addRoom(_ category: String) async throws {
         let ids = serviceIds(category)
-        guard !ids.isEmpty else { return false }
-        do {
+        guard let new = adding[category], !new.typed.isEmpty, !ids.isEmpty else { return }
+        rooms = try await API.get("/provider-rooms")
+        if !activeRooms.contains(where: { Self.sameName($0.name, new.typed) }) {
             let _: OnboardRoom = try await API.post("/provider-rooms", body: [
-                "name": name, "kind": Self.roomKind(category), "capacity": capacity, "serviceIds": ids,
+                "name": new.typed, "kind": Self.roomKind(category), "capacity": new.capacity, "serviceIds": ids,
             ])
-            await loadRooms()
-            return true
-        } catch {
-            Toast.error(errorText(error, fallback: L("Could not add the room.")))
-            return false
+            rooms = try await API.get("/provider-rooms")
         }
+        adding[category] = nil
+    }
+
+    /// Adds the stay space written (POST /provider-stays/units); its rates come later, in Stays.
+    func addStaySpace() async throws {
+        guard let new = adding[Self.staySpace], !new.typed.isEmpty else { return }
+        units = try await API.get("/provider-stays/units")
+        if !activeUnits.contains(where: { Self.sameName($0.name ?? "", new.typed) }) {
+            let _: OnboardStayUnit = try await API.post("/provider-stays/units", body: stayUnit(new.typed, capacity: new.capacity))
+            units = try await API.get("/provider-stays/units")
+        }
+        adding[Self.staySpace] = nil
+    }
+
+    private static func sameName(_ a: String, _ b: String) -> Bool {
+        a.trimmingCharacters(in: .whitespaces).compare(b, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+    }
+
+    private var stayKind: String { offersBoarding ? "suite" : "playroom" }
+
+    private func stayUnit(_ name: String, capacity: Int) -> [String: Any?] {
+        ["name": name, "kind": stayKind, "species": "any", "capacity": capacity, "nightlyRateCents": 0, "dayRateCents": 0, "notes": nil]
     }
 
     var stayProblems: [(String, String?)] {
@@ -205,76 +225,74 @@ extension OnboardSetupModel {
             let order = Self.validClock(daycareStart) && Self.validClock(daycareEnd) && daycareStart >= daycareEnd
             rules.append(("daycareEnd", !Self.validClock(daycareEnd) ? L("Choose a pickup time.") : (order ? L("Pickup must be after arrival.") : nil)))
         }
-        if (offersBoarding || offersDaycare) && stayPlace == .unanswered {
-            rules.append(("stayPlace", L("Say where the pets stay.")))
-        }
         return rules
     }
 
     /// "One place": the stays' single space, made or resized before the step so the server finds it.
     private func saveOnePlace() async throws {
-        let kind = offersBoarding ? "suite" : "playroom"
-        if let existing = activeUnits.first {
-            let needsKind = offersBoarding && existing.kind == "playroom"
-            guard existing.capacity != stayCapacity || needsKind else { return }
-            var values: [String: Any?] = ["capacity": stayCapacity]
-            if needsKind { values["kind"] = kind }
-            let _: OnboardStayUnit = try await API.patch("/provider-stays/units/\(existing.id)", body: values)
-        } else {
-            let _: OnboardStayUnit = try await API.post("/provider-stays/units", body: [
-                "name": L("Our place"), "kind": kind, "species": "any", "capacity": stayCapacity,
-                "nightlyRateCents": 0, "dayRateCents": 0, "notes": nil,
-            ])
+        units = try await API.get("/provider-stays/units")
+        guard let existing = activeUnits.first else {
+            let made: OnboardStayUnit = try await API.post("/provider-stays/units", body: stayUnit(L("Our place"), capacity: stayCapacity))
+            units.append(made)
+            return
         }
+        // Several were made (here before, or on the web): theirs stay as they are.
+        guard activeUnits.count == 1 else { return }
+        let needsKind = offersBoarding && existing.kind == "playroom"
+        guard existing.capacity != stayCapacity || needsKind else { return }
+        var values: [String: Any?] = ["capacity": stayCapacity]
+        if needsKind { values["kind"] = stayKind }
+        let _: OnboardStayUnit = try await API.patch("/provider-stays/units/\(existing.id)", body: values)
     }
 
-    private func saveWork(form: FormState) async -> Bool {
+    private func saveWork(form: FormState) async {
         let asks = !placeAreas.isEmpty
-        let one = Self.spaceWords(placeAreas).one
-        let roomsProblem: String? = !asks ? nil
-            : usesRooms.isEmpty ? L("Choose one of the two.")
-            : (usesRooms == "yes" && activeRooms.isEmpty ? LF("Add at least one, or choose “%@”.", one) : nil)
-        guard form.check([("rooms", roomsProblem)] + stayProblems) else { return false }
+        let rooming = asks && usesRooms == "yes"
+        guard form.check([("rooms", asks && usesRooms.isEmpty ? L("Choose one of the two") : nil)] + stayProblems) else { return }
         saving = true
         defer { saving = false }
         do {
-            if (offersBoarding || offersDaycare) && stayPlace == .one { try await saveOnePlace() }
+            // A space written and not added yet is added now.
+            if rooming { for area in placeAreas { try await addRoom(area) } }
+            if offersStays {
+                if stayPlace == .one { try await saveOnePlace() } else { try await addStaySpace() }
+            }
+            let availability = state?.location?.availability
             var body: [String: Any?] = [
-                "usesRooms": usesRooms == "yes",
+                "usesRooms": rooming,
                 "allowOnlineBooking": allowOnline,
-                "minBookingNoticeMinutes": notice,
-                "bookingHorizonDays": horizon,
+                // Not asked: how soon and how far ahead stay as they are (Availability has them).
+                "minBookingNoticeMinutes": availability?.minBookingNoticeMinutes ?? 0,
+                "bookingHorizonDays": availability?.bookingHorizonDays,
                 "onlineConfirmMode": confirmMode,
             ]
-            if usesRooms != "yes" { body["maxConcurrentVisits"] = min(10, max(1, capacity)) }
-            if offersBoarding || offersDaycare {
+            if !rooming { body["maxConcurrentVisits"] = min(10, max(1, capacity)) }
+            if offersStays {
                 var times: [String: Any] = [:]
                 if offersBoarding { times["checkInTime"] = checkIn; times["checkOutTime"] = checkOut }
                 if offersDaycare { times["daycareStartTime"] = daycareStart; times["daycareEndTime"] = daycareEnd }
                 body["stayTimes"] = times
             }
             let fresh: OnboardSetupState = try await API.put("/provider-setup/work", body: body)
-            saved(fresh)
+            saved(.spaces, fresh)
             if fresh.setupCompletedAt != nil {
-                Toast.show(LF("%@ is ready.", fresh.business?.name ?? Workspace.shared.current?.name ?? ""))
-                await Workspace.shared.refresh()
-                announceDataChanged()
-                return true
+                // The workspace opens from the ready page: reading it again here would open it at once.
+                drafts = OnboardDrafts()
+                drafts.store(key)
+                key = ""
+                ready = true
+                return
             }
             // Something earlier is still missing (someone else changed it): back there.
-            if let next = fresh.nextStep.flatMap(OnboardStep.init(rawValue:)), next != .work {
-                Toast.error(L("Some answers need a look."))
-                await enter(next)
-            }
-            return false
+            let next = startPage(fresh)
+            if next != .spaces { Toast.error(L("Some answers need a look.")) }
+            await enter(next)
         } catch {
             if let api = error as? APIError, api.code == "rooms_required" {
-                form.errors = ["rooms": api.message]
-                Toast.error(api.message)
+                form.point("rooms", api.message)
             } else {
-                Toast.error(errorText(error, fallback: L("Could not save this step.")))
+                form.apply(error, known: ["maxConcurrentVisits": "rooms", "stayTimes": "checkIn"])
             }
-            return false
         }
     }
 

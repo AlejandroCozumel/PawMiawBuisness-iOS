@@ -66,6 +66,8 @@ struct FilledGrid: Layout {
     /// The narrowest a column gets; `.infinity` for a single one.
     let minimum: CGFloat
     var spacing: CGFloat = 12
+    /// Every one as tall as the tallest of its row (tiles with an edge).
+    var fills = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.replacingUnspecifiedDimensions(by: CGSize(width: 320, height: 0)).width
@@ -79,7 +81,7 @@ struct FilledGrid: Layout {
         for (row, height) in rowHeights(bounds.width, subviews).enumerated() {
             for index in (row * count)..<min((row + 1) * count, subviews.count) {
                 let x = bounds.minX + CGFloat(index - row * count) * (column + spacing)
-                subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: column, height: nil))
+                subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: column, height: fills ? height : nil))
             }
             y += height + spacing
         }
@@ -87,6 +89,8 @@ struct FilledGrid: Layout {
 
     private func columns(_ width: CGFloat, _ items: Int) -> Int {
         guard items > 0, minimum.isFinite else { return 1 }
+        // Asked how wide it could get (a page laid in columns asks): one row of them all.
+        guard width.isFinite else { return items }
         let fit = max(1, Int((width + spacing) / (minimum + spacing)))
         let rows = (items + fit - 1) / fit
         return (items + rows - 1) / rows

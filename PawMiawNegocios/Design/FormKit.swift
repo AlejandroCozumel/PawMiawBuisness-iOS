@@ -495,7 +495,7 @@ struct FormChoices<Value: Hashable>: View {
     }
 
     var body: some View {
-        FilledGrid(minimum: stacked ? .infinity : minimum) {
+        FilledGrid(minimum: stacked ? .infinity : minimum, fills: true) {
             ForEach(options) { option in
                 let on = isOn(option.value)
                 let reason = option.unavailableReason?.nonEmpty

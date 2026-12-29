@@ -2,39 +2,38 @@
 //  PlansScreen.swift
 //  PawMiawNegocios
 //
-//  Pay first: the plans, in the app (web components/app/provider-activation-panel.tsx
-//  with plans/provider-plan-cards.tsx). The Monthly / Annual switch, Starter,
-//  Business and Clínica with what each includes, Enterprise as a quote, and what
-//  every plan has. The trial line is for someone who never had a plan
-//  (`access.hadPlan == false`). Choosing a plan goes through `PlanPurchase.start`,
-//  which for now opens the web's checkout; coming back, "Check again" reads the
-//  workspace again (the app also does on returning from the background).
+//  Choose the plan, setup's first bar (web components/app/provider-activation-panel.tsx):
+//  the same header and one big button as every drawer. Monthly / Annual, the plans as
+//  tiles with one chosen (Business to start with), Enterprise as a quote, and what every
+//  plan has. The free days are for someone who never had a plan (`access.hadPlan == false`).
+//  A paid plan goes through `PlanPurchase.start`, which for now opens the web's checkout;
+//  coming back, "Check again" reads the workspace again (the app also does on returning
+//  from the background). Free starts here (`POST /provider-subscriptions/free`).
 //
 //  Shown in place of the workspace for a business that never paid, and as a sheet
-//  from the paused screen ("Choose a plan") and from "Create my business".
+//  from the paused screen ("Choose a plan") and from "Open my business".
 //
 
 import SwiftUI
 
-// TODO(free-plan): the Free plan's card (no price, no card, "1 user · 1 location · 1 GB", no
-// Olfato AI) beside Starter, Business and Clínica, choosing it with `POST /provider-subscriptions/free`
-// (`newWorkspace` for a first business). The web's plans page has it; this screen doesn't yet
-// (PORTING.md, the plans row). Until then a paused business's owner moves to Free from the
-// paused screen ("Continue on Free", WorkspaceFreePlanSheet).
 struct OnboardPlansScreen: View {
     /// The business, or nil for someone who has none yet (the web's checkout makes it).
     let workspace: ProviderWorkspace?
-    /// Presented as a sheet: the way out, instead of the account buttons.
+    /// Presented as a sheet: the way out, instead of the account's.
     var onClose: (() -> Void)? = nil
 
     @EnvironmentObject private var store: Workspace
     @EnvironmentObject private var session: SessionStore
     @Environment(\.openURL) private var openURL
     @State private var cycle: PlanCycle = .monthly
+    /// A plan's key, or "free".
+    @State private var chosen = PlanCatalog.featuredKey
     @State private var opened: PlanCatalogEntry?
     @State private var checking = false
     @State private var startingFree = false
     @State private var movingToFree = false
+    @State private var leaving = false
+    @State private var wide = false
 
     /// Free days only for someone who never had a plan (the server says so in `access.hadPlan`).
     private var offersTrial: Bool {
@@ -45,56 +44,65 @@ struct OnboardPlansScreen: View {
 
     /// Only the owner or whoever manages billing buys the plan.
     private var canChoose: Bool { workspace.map(WorkspaceAccess.managesPlan) ?? true }
+    private var isFree: Bool { chosen == "free" }
+    private var plan: PlanCatalogEntry? { PlanCatalog.plans.first { $0.key == chosen } }
 
     var body: some View {
-        PageScroll(refresh: { await check() }) {
-            Image("Wordmark").resizable().scaledToFit().frame(height: 28).frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-            intro
-            if let opened { returnNotice(opened) }
-            Segmented(options: [
-                .init(value: PlanCycle.monthly, title: L("Monthly")),
-                .init(value: PlanCycle.annual, title: L("Annual") + " · " + L("2 months free")),
-            ], selection: $cycle, look: .raised, label: L("Billing cycle"), fill: true)
-            if cycle == .annual {
-                Text(L("Annual plans bill 10 months upfront.")).font(Theme.text(13)).foregroundStyle(Theme.inkSoft)
+        ProviderModal(title: offersTrial ? L("Choose your plan") : L("Choose a plan to reopen your workspace"), primaryTitle: buttonTitle, isWorking: startingFree,
+                      cancelTitle: onClose == nil ? L("Leave") : L("Cancel"),
+                      steps: offersTrial ? ModalSteps(OnboardPage.names, current: 0) : nil,
+                      primaryHint: canChoose ? nil : L("Your role can view this workspace, but only a billing manager can activate the subscription."),
+                      onCancel: { if let onClose { onClose() } else { leaving = true } }, onPrimary: start) {
+            VStack(alignment: .leading, spacing: 16) {
+                OnboardLine(offersTrial ? L("14 days free. No card.") : L("Everything you had is saved."))
+                if let opened { returnNotice(opened) }
+                Segmented(options: [
+                    .init(value: PlanCycle.monthly, title: L("Monthly")),
+                    .init(value: PlanCycle.annual, title: L("Annual") + " · " + L("2 months free")),
+                ], selection: $cycle, look: .raised, label: L("Billing cycle"), fill: true)
+                FilledGrid(minimum: 250, fills: true) {
+                    ForEach(PlanCatalog.plans) { tile($0) }
+                    freeTile
+                }
+                enterprise
+                StitchedDivider()
+                included
+                if opened == nil {
+                    Button { Task { await check() } } label: {
+                        HStack(spacing: 8) {
+                            Text(L("Already paid on the web? Check again")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blueText)
+                            if checking { ProgressView().controlSize(.small) }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(checking)
+                }
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 16, alignment: .top)], spacing: 16) {
-                freeCard
-                ForEach(PlanCatalog.plans) { planCard($0) }
-            }
-            if !canChoose {
-                Text(L("Your role can view this workspace, but only a billing manager can activate the subscription."))
-                    .font(Theme.text(14, weight: .medium)).foregroundStyle(Theme.inkSoft)
-            }
-            enterpriseCard
-            includedCard
-            footer
+            .onGeometryChange(for: Bool.self) { $0.size.width >= 512 } action: { wide = $0 }
+        }
+        .environment(\.modalAsPage, onClose == nil)
+        .onboardLeave($leaving)
+        .sheet(isPresented: $movingToFree) {
+            if let workspace { WorkspaceFreePlanSheet(workspace: workspace) { await check() } }
         }
     }
 
-    // MARK: Parts
+    private var buttonTitle: String {
+        if isFree { return workspace == nil ? L("Start on Free") : L("Continue on Free") }
+        return offersTrial ? L("Start 14 days free") : LF("Choose %@", plan?.name ?? "")
+    }
 
-    private var intro: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if offersTrial {
-                (Text(L("Start your")) + Text(" ") + Text(L("14-day free trial")).foregroundColor(Theme.blue))
-                    .font(.brandHeading(30, relativeTo: .largeTitle)).foregroundStyle(Theme.inkStrong)
-                Text(L("Pick a plan: the 14-day trial needs no card. Then set up your business details and hours."))
-                    .font(Theme.text(16)).foregroundStyle(Theme.inkSoft)
-                Text(L("14 days free · no card needed · cancel anytime"))
-                    .font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blue)
-            } else {
-                Text(L("Choose a plan to reopen your workspace"))
-                    .font(.brandHeading(30, relativeTo: .largeTitle)).foregroundStyle(Theme.inkStrong)
-                Text(L("Your workspace and its data are saved. Choose a plan to open it again."))
-                    .font(Theme.text(16)).foregroundStyle(Theme.inkSoft)
-            }
-            if let name = workspace?.name {
-                Text(name).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkSoft)
-            }
+    private func start() {
+        if isFree {
+            if workspace != nil { movingToFree = true } else { Task { await startFree() } }
+        } else if let plan {
+            opened = plan
+            PlanPurchase.start(plan: plan, cycle: cycle, openURL: openURL)
         }
     }
+
+    // MARK: The tiles
 
     private func returnNotice(_ plan: PlanCatalogEntry) -> some View {
         NoticeCard(tone: .info, title: LF("Finish %@ in Safari, then come back here.", plan.name),
@@ -103,108 +111,85 @@ struct OnboardPlansScreen: View {
                    action: { Task { await check() } })
     }
 
-    private func planCard(_ plan: PlanCatalogEntry) -> some View {
-        let featured = plan.key == PlanCatalog.featuredKey
-        return VStack(alignment: .leading, spacing: 12) {
-            Text(L(plan.badge).uppercased())
-                .font(.brandText(11, weight: .heavy)).tracking(11 * 0.12).foregroundStyle(Theme.inkStrong)
-                .padding(.horizontal, 10).padding(.vertical, 4)
-                .background(plan.accent, in: Capsule())
-            VStack(alignment: .leading, spacing: 6) {
-                Text(plan.name).font(.brandHeading(28, relativeTo: .title)).foregroundStyle(Theme.inkStrong)
-                Text(L(plan.summary)).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blue)
-                Text(L(plan.description)).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            price(plan)
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(plan.highlights, id: \.self) { bullet($0) }
-            }
-            PMButton(offersTrial ? L("Start free trial") : LF("Choose %@", plan.name), trailingIcon: "arrow-right",
-                     variant: featured ? .primary : .outline, fullWidth: true) {
-                opened = plan
-                PlanPurchase.start(plan: plan, cycle: cycle, openURL: openURL)
-            }
-            .disabled(!canChoose)
-            .accessibilityLabel(offersTrial ? "\(L("Start free trial")): \(plan.name)" : LF("Choose %@", plan.name))
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.wash(plan.accent, featured ? 30 : 16), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(featured ? Theme.blue : Theme.borderSoft, lineWidth: Theme.borderWidth))
-        .cardShadow()
-        .opacity(canChoose ? 1 : 0.7)
+    /// PLACEHOLDER prices (PlanCatalog): the App Store's replace them.
+    private func tile(_ plan: PlanCatalogEntry) -> some View {
+        planTile(key: plan.key, name: plan.name, summary: L(plan.summary), price: PlanCatalog.usd(plan.price(cycle)),
+                 unit: cycle == .annual ? L("USD / year") : L("USD / month"), highlights: plan.highlights)
     }
 
-    /// PLACEHOLDER prices (PlanCatalog): the App Store's replace them.
-    private func price(_ plan: PlanCatalogEntry) -> some View {
-        let savings = PlanCatalog.usd(plan.annualSavings)
-        return VStack(alignment: .leading, spacing: 6) {
-            if cycle == .annual {
-                Text(LF("%@ USD a year paid monthly", PlanCatalog.usd(plan.monthly * 12)))
-                    .font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.inkSoft).strikethrough(true, color: Theme.pink)
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(PlanCatalog.usd(plan.price(cycle))).font(.brandHeading(36, relativeTo: .largeTitle)).foregroundStyle(Theme.inkStrong)
-                Text(cycle == .annual ? L("USD / year") : L("USD / month")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.inkSoft)
-            }
-            Text(cycle == .annual
-                 ? (offersTrial ? L("14 days free, then billed yearly") : L("Billed yearly · cancel anytime"))
-                 : (offersTrial ? LF("14 days free, then %@ USD each month", PlanCatalog.usd(plan.monthly)) : L("Billed monthly · cancel anytime")))
-                .font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft)
-            Text(cycle == .annual
-                 ? LF("≈ %1$@ USD / month · Save %2$@", PlanCatalog.usd(plan.annualPerMonth), savings)
-                 : LF("Save %@ a year with annual", savings))
-                .font(Theme.text(12, weight: .bold)).foregroundStyle(Theme.blue)
-                .padding(.horizontal, 10).padding(.vertical, 4)
-                .background(Theme.wash(Theme.lime, 30), in: Capsule())
-                .overlay(Capsule().strokeBorder(Theme.lime, lineWidth: Theme.borderWidth))
+    private var freeTile: some View {
+        planTile(key: "free", name: L("Free"), summary: L(PlanCatalog.freePlan.summary), price: PlanCatalog.usd(0), unit: L("No card, no end date"),
+                 highlights: ["The whole workspace for one person", "No Olfato AI", "Move up when your team grows"])
+    }
+
+    private func planTile(key: String, name: String, summary: String, price: String, unit: String, highlights: [String]) -> some View {
+        let on = chosen == key
+        let shape = RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous)
+        let cost = VStack(alignment: wide ? .leading : .trailing, spacing: 0) {
+            Text(price).font(.brandHeading(wide ? 28 : 22, relativeTo: .title2)).foregroundStyle(Theme.inkStrong)
+            Text(unit).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft)
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous).strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
+        return Button {
+            withAnimation(.easeOut(duration: 0.2)) { chosen = key }
+        } label: {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .center, spacing: 12) {
+                    ChoiceTick(on: on)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name).font(.brandHeading(19, relativeTo: .headline)).foregroundStyle(Theme.inkStrong)
+                        Text(summary).font(Theme.text(13, weight: .medium)).foregroundStyle(Theme.inkSoft)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if !wide { cost.multilineTextAlignment(.trailing) }
+                }
+                if wide { cost }
+                if wide || on {
+                    VStack(alignment: .leading, spacing: 6) { ForEach(highlights, id: \.self) { bullet($0) } }
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 68, maxHeight: .infinity, alignment: .topLeading)
+            .background(on ? AnyShapeStyle(Theme.wash(Hue.sky.color, 14)) : AnyShapeStyle(Theme.surface), in: shape)
+            .overlay(shape.strokeBorder(on ? Theme.blue : Theme.borderSoft, lineWidth: Theme.borderWidth))
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .disabled(!canChoose)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func bullet(_ text: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
-            Glyph("check", size: 16).foregroundStyle(Theme.blue).padding(.top, 1)
-            Text(L(text)).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkStrong)
-                .fixedSize(horizontal: false, vertical: true)
+            Glyph("check", size: 15).foregroundStyle(Theme.blue).padding(.top, 1)
+            Text(L(text)).font(Theme.text(14)).foregroundStyle(Theme.inkStrong)
+                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    private var freeCard: some View {
-        Card(padding: 20, tint: Hue.mint.color) {
-            Text(L("NO CARD NEEDED").uppercased())
-                .font(.brandText(11, weight: .heavy)).tracking(11 * 0.12).foregroundStyle(Theme.inkOnBright)
-                .padding(.horizontal, 10).padding(.vertical, 4)
-                .background(Hue.mint.color, in: Capsule())
-            Text(L("Free")).font(.brandHeading(28, relativeTo: .title)).foregroundStyle(Theme.inkStrong)
-            Text(L("1 user · 1 location · 1 GB")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blue)
-            Text(L("Work on your own at one location with the core workspace. Upgrade whenever your team grows."))
-                .font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-            bullet("1 user · 1 location · 1 GB")
-            bullet("No Olfato AI")
-            Text(L("No charges")).font(.brandHeading(24, relativeTo: .title2)).foregroundStyle(Theme.inkStrong)
-            if canChoose {
-                PMButton(workspace == nil ? L("Start on Free") : L("Continue on Free"), systemImage: "leaf", variant: .outline, fullWidth: true, isWorking: startingFree) {
-                    if workspace != nil {
-                        movingToFree = true
-                    } else {
-                        Task { await startFree() }
-                    }
-                }
+    private var enterprise: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L("Enterprise")).font(Theme.text(15, weight: .bold)).foregroundStyle(Theme.inkStrong)
+                Text(L("Groups and chains")).font(Theme.text(13)).foregroundStyle(Theme.inkSoft)
             }
+            Spacer(minLength: 8)
+            OnboardLink(title: L("Talk to sales")) { openURL(PlanPurchase.salesURL) }
         }
-        .sheet(isPresented: $movingToFree) {
-            if let workspace {
-                WorkspaceFreePlanSheet(workspace: workspace) {
-                    await check()
-                }
-            }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
+    }
+
+    private var included: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L("Every plan has the whole workspace")).font(.brandHeading(18, relativeTo: .headline)).foregroundStyle(Theme.inkStrong)
+            FilledGrid(minimum: 230, spacing: 8) { ForEach(PlanCatalog.everyPlanIncludes, id: \.self) { bullet($0) } }
         }
     }
+
+    // MARK: Starting and checking
 
     private func startFree() async {
         startingFree = true
@@ -217,47 +202,6 @@ struct OnboardPlansScreen: View {
             Toast.error(error, fallback: L("Could not start the Free plan."))
         }
     }
-
-    private var enterpriseCard: some View {
-        let enterprise = PlanCatalog.enterprise
-        return Card(padding: 20, tint: Theme.lavender) {
-            Text(L(enterprise.badge).uppercased())
-                .font(.brandText(11, weight: .heavy)).tracking(11 * 0.12).foregroundStyle(Theme.inkStrong)
-                .padding(.horizontal, 10).padding(.vertical, 4)
-                .background(Theme.lavender, in: Capsule())
-            Text(L("Enterprise")).font(.brandHeading(28, relativeTo: .title)).foregroundStyle(Theme.inkStrong)
-            Text(L(enterprise.summary)).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blue)
-            Text(L(enterprise.description)).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-            ForEach(enterprise.highlights, id: \.self) { bullet($0) }
-            Text(L("Quote")).font(.brandHeading(24, relativeTo: .title2)).foregroundStyle(Theme.inkStrong)
-            Text(L("Quote based on locations, users, and migration scope.")).font(Theme.text(12, weight: .semibold)).foregroundStyle(Theme.inkSoft)
-            PMButton(L("Talk to sales"), trailingIcon: "arrow-right", variant: .outline, fullWidth: true) { openURL(PlanPurchase.salesURL) }
-        }
-    }
-
-    private var includedCard: some View {
-        Card(padding: 20) {
-            Text(L("Every plan has the whole workspace")).font(.brandHeading(20, relativeTo: .title3)).foregroundStyle(Theme.inkStrong)
-            Text(L("Plans differ in people, locations, storage and Olfato AI.")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 8, alignment: .leading)], alignment: .leading, spacing: 8) {
-                ForEach(PlanCatalog.everyPlanIncludes, id: \.self) { bullet($0) }
-            }
-        }
-    }
-
-    @ViewBuilder private var footer: some View {
-        PMButton(L("I already did: check again"), variant: .outline, fullWidth: true, isWorking: checking) { Task { await check() } }
-        if let onClose {
-            PMButton(L("Not now"), variant: .ghost, fullWidth: true) { onClose() }
-        } else {
-            if store.workspaces.count > 1 {
-                PMButton(L("Choose another business"), systemImage: "arrow-left-right", variant: .outline, fullWidth: true) { store.leaveToChooser() }
-            }
-            PMButton(L("Sign out"), systemImage: "log-out", variant: .outline, fullWidth: true) { Task { await session.signOut() } }
-        }
-    }
-
-    // MARK: Checking
 
     /// Reads the business again: paid, the gate opens setup (or the workspace) on its own.
     private func check() async {

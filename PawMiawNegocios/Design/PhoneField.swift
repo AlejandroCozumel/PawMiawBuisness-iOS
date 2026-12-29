@@ -201,6 +201,8 @@ struct PhoneField: View {
                     }
                 }
             }
+            // The country's half takes the row's height, never more (beside a taller column).
+            .fixedSize(horizontal: false, vertical: true)
             .background(Theme.inputFill, in: shape)
             .clipShape(shape)
             .overlay(shape.strokeBorder(error != nil ? Theme.destructive : (typing ? Theme.mango : Theme.borderSoft), lineWidth: Theme.borderWidth))

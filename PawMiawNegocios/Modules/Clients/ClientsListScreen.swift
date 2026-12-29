@@ -105,6 +105,8 @@ private struct ClientsDirectory: View {
             }
         }
         .providerPage(L("Clients & patients"), root: true)
+        // From setup's last page: "Add your first client".
+        .onAppear { if canCreate, SetupArrival.take(.client) { creating = true } }
         .sheet(isPresented: $creating) {
             ClientsCreateSheet(onOpenClient: { id in
                 Task { try? await Task.sleep(for: .milliseconds(350)); openClient = id }
@@ -139,7 +141,7 @@ private struct ClientsDirectory: View {
             header
             if noClientsYet {
                 EmptyState(systemImage: "paw-print", title: L("Add your first client and pet"),
-                           message: L("Create the first provider client and pet here. After that, appointments, records, invoices, and care history can start from the same profile."),
+                           message: L("Then you can book visits, keep their records and charge, all from their profile."),
                            actionTitle: canCreate ? L("Add client and pet") : nil, action: { creating = true }, accent: Theme.lime, panel: true)
             } else {
                 directoryCard

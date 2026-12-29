@@ -2,7 +2,7 @@
 //  WorkspaceChooserView.swift
 //  PawMiawNegocios
 //
-//  Choose a business, join a team, or start setting up a new business.
+//  Choose a business; or, with none yet, join a team or open one.
 //
 
 import SwiftUI
@@ -35,38 +35,64 @@ struct WorkspaceChooserView: View {
     }
 }
 
+/// No business yet: the invitations waiting first, then the two ways to start.
 struct NoWorkspaceView: View {
     @EnvironmentObject private var workspace: Workspace
     @EnvironmentObject private var session: SessionStore
     /// The plans, in the app: the web's checkout makes the business (PlanPurchase).
     @State private var choosingPlan = false
     @State private var checking = false
+    /// Bumped by "Check again": the invitations are read again.
+    @State private var checks = 0
 
     private func checkAgain() async {
         checking = true
         defer { checking = false }
-        if let error = await workspace.load(showLoading: false) {
-            if !(error is CancellationError) { Toast.error(error) }
-        } else if workspace.workspaces.isEmpty {
-            Toast.error(L("We didn’t find your business yet. If you just paid, wait a minute and check again. Don’t pay again."))
-        }
+        checks += 1
+        if let error = await workspace.load(showLoading: false), !(error is CancellationError) { Toast.error(error) }
     }
 
     var body: some View {
-        PageScroll(refresh: { await workspace.load() }) {
-            VStack(spacing: 16) {
-                Image("BusinessMark").resizable().scaledToFit().frame(width: 88, height: 88)
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                WorkspaceInvitations(showNewBusiness: true) { choosingPlan = true }
-                PMButton(L("I already did: check again"), variant: .outline, fullWidth: true, isWorking: checking) { Task { await checkAgain() } }
-                PMButton(L("Sign out"), variant: .outline, fullWidth: true) { Task { await session.signOut() } }
+        ProviderModal(title: L("Let's get you set up"), cancelTitle: L("Sign out"), onCancel: { Task { await session.signOut() } }) {
+            VStack(alignment: .leading, spacing: 16) {
+                WorkspaceInvitations(retry: checks)
+                FilledGrid(minimum: 320, fills: true) {
+                    OnboardTile(title: L("Open my business"), detail: L("14 days free, no card."), icon: "store", hue: .sky) { choosingPlan = true }
+                    join
+                }
             }
-            .padding(.top, 40)
-            .frame(maxWidth: .infinity)
+            .padding(.top, 8)
         }
+        .environment(\.modalAsPage, true)
         .sheet(isPresented: $choosingPlan) {
-            OnboardPlansScreen(workspace: nil) { choosingPlan = false }
+            OnboardPlansScreen(workspace: nil) { choosingPlan = false }.presentationSizing(.page)
         }
+    }
+
+    private var join: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous)
+        return HStack(alignment: .top, spacing: 14) {
+            FormMark("users-round", hue: .lavender, size: 48)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L("Join a team")).font(.brandHeading(18, relativeTo: .headline)).foregroundStyle(Theme.inkStrong)
+                Text(LF("Ask them to invite %@. The invitation shows up here.", session.user?.email ?? "")).font(Theme.text(14)).foregroundStyle(Theme.inkSoft)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button { Task { await checkAgain() } } label: {
+                    HStack(spacing: 8) {
+                        Text(L("Check again")).font(Theme.text(14, weight: .bold)).foregroundStyle(Theme.blueText)
+                        if checking { ProgressView().controlSize(.small) }
+                    }
+                    .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(checking)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Theme.surface, in: shape)
+        .overlay(shape.strokeBorder(Theme.borderSoft, lineWidth: Theme.borderWidth))
     }
 }
 
@@ -98,15 +124,15 @@ private struct WorkspaceInvitations: View {
     @State private var joining: String?
     @State private var declining: WorkspaceInvitation?
 
-    var showNewBusiness = false
     var showEmpty = false
     var showsHeading = true
-    var create: (() -> Void)?
+    /// A new number reads them again.
+    var retry = 0
 
     var body: some View {
         Group {
             if let error {
-                ErrorState(message: error) { await load() }
+                ErrorState(message: error, title: L("We couldn’t read your invitations.")) { await load() }
             } else if let invitations, !invitations.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
                     if showsHeading { SectionHeading(title: L("Business invitations")) }
@@ -131,15 +157,6 @@ private struct WorkspaceInvitations: View {
                         }
                     }
                 }
-                if showNewBusiness, let create {
-                    PMButton(L("Create my business"), variant: .outline, fullWidth: true, action: create)
-                }
-            } else if invitations != nil, showNewBusiness, let create {
-                Text(L("You don't work in a business yet"))
-                    .font(Theme.titleFont).foregroundStyle(Theme.inkStrong).multilineTextAlignment(.center)
-                Text(L("Choose a plan to set up your business. If you were invited, sign in with the email the team invited."))
-                    .font(Theme.bodyFont).foregroundStyle(Theme.inkSoft).multilineTextAlignment(.center)
-                PMButton(L("Create my business"), systemImage: "sparkles", fullWidth: true, action: create)
             } else if invitations != nil, showEmpty {
                 EmptyState(systemImage: "mail", title: L("No business invitations"),
                            message: L("Invitations sent to your account will appear here."))
@@ -158,7 +175,7 @@ private struct WorkspaceInvitations: View {
                 }
             }
         }
-        .task { await load() }
+        .task(id: retry) { await load() }
         .refreshable { await load() }
     }
 

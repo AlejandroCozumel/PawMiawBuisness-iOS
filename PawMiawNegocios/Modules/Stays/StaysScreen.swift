@@ -94,6 +94,8 @@ private struct StaysPageView: View {
             }
         }
         .opensRoute($pushed)
+        // Setup's “Set your stay prices”: each room has its own.
+        .onAppear { if canManage, SetupArrival.take(.stayPrices) { tab = .rooms } }
         .reloadsOnScope { await load() }
         .onChange(of: weekOpen) { _, open in if open { shownWeek = nil } }
         .onChange(of: tab) { _, _ in shownWeek = nil }

@@ -27,7 +27,6 @@ struct HomeWelcomeSignatureStep: View {
     @State private var termsFailed = false
     @State private var termsChanged = false
     @State private var accepted = false
-    @State private var termsError: String?
     @State private var replacing = false
     @State private var draft = SignatureDraft()
     @State private var busy = false
@@ -39,13 +38,13 @@ struct HomeWelcomeSignatureStep: View {
 
     var body: some View {
         let name = HomeWelcomeState.printedName(state.profile?.displayName ?? "", state.profile?.accountName)
-        HomeWelcomeStepFrame(state: state, step: "signature", title: L("Your signature, adopted once"),
-                             description: L("Draw it, type it or upload a scan, and accept signing electronically. You do this once."),
-                             nextLabel: adopted && !replacing ? L("Continue") : L("Adopt my signature"), busy: busy,
-                             nextDisabled: !adopted && terms == nil,
-                             note: adopted ? nil : L("Skipping it is fine: you can still sign, but your documents carry no signature image until you adopt one."),
+        HomeWelcomeStepFrame(state: state, step: "signature", title: L("Your signature"),
+                             line: L("After this, signing is one tap."),
+                             nextLabel: adopted && !replacing ? L("Continue") : L("Adopt my signature"), form: form, busy: busy,
+                             nextDisabled: !adopted && terms == nil, hint: waiting?.text, onHint: { form.scrollTarget = waiting?.field },
                              onNext: next, onBack: onBack, onSkip: adopted ? nil : onSkip) {
-            HomeWelcomeBlock(systemImage: "pencil.and.scribble", title: L("Your signature"), hint: L("As you sign on paper. A scan on white paper works too: PawMiaw trims it and clears the background.")) {
+          OnboardColumns {
+            HomeWelcomeBlock(systemImage: "signature", title: L("Draw it, type it or upload a scan.")) {
                 if let saved, !replacing {
                     SignatureMarkView(mark: saved, name: name, height: 110)
                     Text(name).font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
@@ -58,6 +57,7 @@ struct HomeWelcomeSignatureStep: View {
                     }
                 }
             }
+          } trailing: {
             if adopted && !replacing {
                 HStack(alignment: .top, spacing: 10) {
                     Glyph("badge-check", size: 16).foregroundStyle(Theme.blue)
@@ -72,17 +72,14 @@ struct HomeWelcomeSignatureStep: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Theme.blueWash, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
             } else {
-                HomeWelcomeBlock(systemImage: "doc.text.fill", title: L("Signing electronically"), hint: L("Read it once. It is what makes one tap your signature.")) {
-                    EsignTermsPanel(terms: terms, failed: termsFailed, changed: termsChanged, accepted: Binding(get: { accepted }, set: { accepted = $0; termsError = nil }), error: termsError) {
+                HomeWelcomeBlock(systemImage: "file-text", hue: .lavender, title: L("Signing electronically"), hint: L("Read it once. It is what makes one tap your signature.")) {
+                    EsignTermsPanel(terms: terms, failed: termsFailed, changed: termsChanged, accepted: Binding(get: { accepted }, set: { accepted = $0 }), error: nil) {
                         Task { await loadTerms() }
                     }
                 }
+                .id("terms")
             }
-            Card {
-                GlyphLabel(L("Then, one tap"), icon: "zap").font(Theme.sectionFont).foregroundStyle(Theme.inkStrong)
-                Text(L("Prescriptions, signed records and discharges carry this signature when you press Sign. No drawing and no terms each time; each document keeps its own copy and the record of this acceptance."))
-                    .font(Theme.smallFont).foregroundStyle(Theme.inkSoft)
-            }
+          }
         }
         .task {
             guard !started else { return }
@@ -91,6 +88,13 @@ struct HomeWelcomeSignatureStep: View {
             draft.typed = name
             await loadTerms()
         }
+    }
+
+    /// What is still missing, said where the button will be: the signature first, then the terms.
+    private var waiting: (field: String, text: String)? {
+        if adopted && !replacing { return nil }
+        if replacing || saved == nil, let problem = draft.problem() { return ("signature", problem) }
+        return accepted || terms == nil ? nil : ("terms", L("Accept signing electronically to adopt your signature."))
     }
 
     private func loadTerms() async {
@@ -109,12 +113,7 @@ struct HomeWelcomeSignatureStep: View {
             Task { await onDone(); busy = false }
             return
         }
-        guard accepted else {
-            termsError = L("Accept signing electronically to adopt your signature.")
-            Toast.error(L("Accept signing electronically to adopt your signature."))
-            return
-        }
-        guard let terms else { return }
+        guard accepted, let terms else { return }
         var signature: CapturedSignature?
         if replacing || saved == nil {
             guard form.check([("signature", draft.problem())]) else { return }
@@ -172,11 +171,11 @@ struct HomeWelcomeCredentialsStep: View {
         let description = prescriber
             ? (required.map { LF("Add %@ to sign prescriptions here. The rest is optional.", HomeWelcomeText.credentialNoun($0)) } ?? L("Add your professional license to sign prescriptions. The rest is optional."))
             : L("Optional. What you add shows on your profile in this workspace.")
-        HomeWelcomeStepFrame(state: state, step: "credentials", title: title, description: description,
+        HomeWelcomeStepFrame(state: state, step: "credentials", title: title, line: description,
                              nextLabel: last ? L("Finish") : L("Save and continue"), busy: busy,
                              note: prescriber && !canPrescribe ? L("Without it you work as usual; the first prescription you sign asks for it right there.") : nil,
-                             onNext: { busy = true; Task { await onDone(); busy = false } }, onBack: onBack,
-                             onSkip: prescriber && !canPrescribe ? onSkip : nil) {
+                             // Without it the step stays open and Home reminds of it: one button says both.
+                             onNext: prescriber && !canPrescribe ? onSkip : { busy = true; Task { await onDone(); busy = false } }, onBack: onBack) {
             if prescriber, let required {
                 Card(tint: canPrescribe ? Theme.blue : nil) {
                     HStack(alignment: .top, spacing: 12) {
@@ -200,7 +199,7 @@ struct HomeWelcomeCredentialsStep: View {
             if prescriber && required == nil {
                 NoticeCard(tone: .info, title: L("The workspace has no country yet, so any professional license lets you prescribe."))
             }
-            HomeWelcomeBlock(systemImage: "award", title: prescriber ? L("Optional") : L("What you can add"), hint: prescriber ? L("Only if they apply to you.") : nil) {
+            HomeWelcomeBlock(systemImage: "award", hue: .butter, title: prescriber ? L("Optional") : L("What you can add"), hint: prescriber ? L("Only if they apply to you.") : nil) {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 8)], spacing: 8) {
                     ForEach(optional, id: \.self) { type in
                         Button { adding = type } label: {

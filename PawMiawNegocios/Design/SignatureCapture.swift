@@ -245,10 +245,7 @@ struct SignatureCapture: View {
     private var control: some View {
         VStack(alignment: .leading, spacing: 10) {
             if available.count > 1 {
-                Picker(L("How to sign"), selection: Binding(get: { draft.mode }, set: choose)) {
-                    ForEach(available, id: \.self) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
+                Segmented(options: available.map { .init($0, $0.title) }, selection: Binding(get: { draft.mode }, set: choose), label: L("How to sign"), fill: true)
             }
             switch draft.mode {
             case .draw:

@@ -57,7 +57,7 @@ struct RootView: View {
         }
         .task { await session.revalidate() }
         .onChange(of: session.phase) { _, phase in
-            if case .signedOut = phase { workspace.reset() }
+            if case .signedOut = phase { workspace.reset(); OnboardDrafts.clearAll() }
         }
     }
 }
@@ -208,7 +208,7 @@ struct WorkspacePausedView: View {
         }
         .task(id: workspace.clinicId) { await loadOwner() }
         .sheet(isPresented: $choosingPlan) {
-            OnboardPlansScreen(workspace: workspace) { choosingPlan = false }
+            OnboardPlansScreen(workspace: workspace) { choosingPlan = false }.presentationSizing(.page)
         }
         .sheet(isPresented: $choosingFree) {
             WorkspaceFreePlanSheet(workspace: workspace) { await store.load() }

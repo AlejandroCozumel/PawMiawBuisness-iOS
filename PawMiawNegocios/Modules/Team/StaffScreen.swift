@@ -53,6 +53,8 @@ struct StaffScreen: View {
             }
         }
         .providerPage(L("Staff"), root: true)
+        // From setup's last page: "Invite your team".
+        .onAppear { if canInvite, SetupArrival.take(.team) { inviting = true } }
         .reloadsOnScope { await load() }
         .opensRoute($pushed)
         .quickConfirmation($quickAction)
