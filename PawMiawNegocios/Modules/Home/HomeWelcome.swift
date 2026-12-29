@@ -283,7 +283,7 @@ struct HomeWelcomeScreen: View {
         let label = HomeWelcomeText.roleLabel(state.welcome?.role, categories)
         // Mid-sentence in Spanish the role reads in lower case ("como veterinario").
         let role = LocalizationManager.shared.currentLanguage == .spanish ? label.prefix(1).lowercased() + label.dropFirst() : label
-        let minutes = state.stepIds.contains("signature") || state.stepIds.contains("credentials") ? 3 : 1
+        let minutes = state.stepIds.contains("signature") || state.stepIds.contains("credentials") ? 3 : 2
         return ProviderModal(title: state.businessName, primaryTitle: state.status == "new" ? L("Let’s start") : L("Pick up where I left off"), isWorking: leaving,
                              cancelTitle: L("Later"), onCancel: later, onPrimary: {
                                  step = state.currentStep ?? state.stepIds.first ?? "profile"
