@@ -197,11 +197,7 @@ struct StaysHomeVisitSheet: View {
             ModalSection(title: L("Report cards from this visit"), systemImage: "message-square-heart", question: .notes) {
                 ForEach(reports) { report in
                     VStack(alignment: .leading, spacing: 0) {
-                        if let url = report.photoUrl?.nonEmpty {
-                            PhotoThumb(url: url, among: reports.compactMap { $0.photoUrl?.nonEmpty }) {
-                                PhotoPicture(url: url, fills: true).frame(maxWidth: .infinity).frame(height: 180).background(Theme.surfaceMuted).clipped()
-                            }
-                        }
+                        SavedPhotos(urls: report.allPhotos, among: reports.flatMap(\.allPhotos), height: 180)
                         VStack(alignment: .leading, spacing: 4) {
                             if let mood = StaysWords.mood(report.mood) { Text(mood.emoji) }
                             Text(report.message ?? "").font(Theme.text(14)).foregroundStyle(Theme.inkStrong).fixedSize(horizontal: false, vertical: true)

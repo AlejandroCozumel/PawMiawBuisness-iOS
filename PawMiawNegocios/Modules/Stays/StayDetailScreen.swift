@@ -492,11 +492,7 @@ struct StaysReportCardView: View {
         let incident = update.kind == "incident"
         let pet = pets.first { $0.id == update.stayPetId }
         VStack(alignment: .leading, spacing: 0) {
-            if let url = update.photoUrl?.nonEmpty {
-                PhotoThumb(url: url) {
-                    PhotoPicture(url: url, fills: true).frame(maxWidth: .infinity).frame(height: 220).background(Theme.surfaceMuted).clipped()
-                }
-            }
+            SavedPhotos(urls: update.allPhotos)
             VStack(alignment: .leading, spacing: 8) {
                 FlowLayout(spacing: 6) {
                     Text((incident ? L("Incident · team only") : (sentToFamily ? L("Sent to the family") : L("Report card"))).uppercased())

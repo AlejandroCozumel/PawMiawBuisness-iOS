@@ -621,9 +621,14 @@ struct SchedVisitUpdatesCard: View {
                     }
                     ForEach(Array(updates.enumerated()), id: \.element.id) { index, update in
                         if index > 0 { RowDivider() }
-                        HStack(alignment: .top, spacing: 10) {
-                            if let photo = update.photoUrl?.nonEmpty {
-                                PhotoThumb(url: photo, among: updates.compactMap { $0.photoUrl?.nonEmpty }) {
+                        let several = update.allPhotos.count > 1
+                        // One beside the words; several above them.
+                        (several ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(alignment: .top, spacing: 10))) {
+                            if several {
+                                SavedPhotos(urls: update.allPhotos, among: updates.flatMap(\.allPhotos), height: 180)
+                                    .clipShape(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
+                            } else if let photo = update.allPhotos.first {
+                                PhotoThumb(url: photo, among: updates.flatMap(\.allPhotos)) {
                                     PhotoPicture(url: photo, fills: true).frame(width: 60, height: 60).background(Theme.surfaceMuted)
                                         .clipShape(RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
                                 }
@@ -633,7 +638,7 @@ struct SchedVisitUpdatesCard: View {
                                 Text([StaysWords.mood(update.mood).map { "\($0.emoji) \($0.label)" }, update.authorName, DateText.dayTime(update.createdAt)].compactMap { $0?.nonEmpty }.joined(separator: " · "))
                                     .font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
                             }
-                            Spacer(minLength: 0)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
@@ -661,12 +666,12 @@ private struct SchedVisitUpdateSheet: View {
     @StateObject private var form = FormState()
     @State private var mood: String?
     @State private var message = ""
-    @State private var photo = PhotoDraft()
+    @State private var photos: [PhotoSetItem] = []
     @State private var working = false
 
     var body: some View {
         ProviderModal(title: L("Update for the family"), subtitle: L("Goes to the family in their PawMiaw app, with a notification."), systemImage: "send", accent: .aqua,
-                      isDirty: !message.isEmpty || photo.data != nil || mood != nil, form: form, primaryTitle: L("Send to the family"), isWorking: working, primaryIcon: "send") {
+                      isDirty: !message.isEmpty || !photos.isEmpty || mood != nil, form: form, primaryTitle: L("Send to the family"), isWorking: working, primaryIcon: "send") {
             send()
         } content: {
             FormFlow {
@@ -679,8 +684,8 @@ private struct SchedVisitUpdateSheet: View {
                 FormBlock(question: .notes, title: L("A line for the family"), systemImage: "message-circle") {
                     PMTextField(L("A line for the family"), text: $message, key: "message", form: form, prompt: LF("e.g. Bath done, drying now — %@ is being a star", petName), multiline: true, required: true, icon: "message-circle")
                 }
-                FormBlock(question: .notes, title: L("Photo"), systemImage: "camera") {
-                    PhotoField(label: L("Photo"), hint: L("Families love a photo mid-visit."), draft: $photo, allowsRemove: false)
+                FormBlock(question: .notes, title: L("Photos"), hint: L("Families love a photo mid-visit."), systemImage: "camera") {
+                    PhotoSetField(items: $photos, disabled: working)
                 }
             }
         }
@@ -690,7 +695,7 @@ private struct SchedVisitUpdateSheet: View {
         guard form.check([("message", message.nonEmpty == nil ? L("Write a line for the family.") : nil)]) else { return }
         var fields: [(String, String)] = [("message", message.trimmingCharacters(in: .whitespacesAndNewlines))]
         if let mood { fields.append(("mood", mood)) }
-        let files = photo.data.map { [API.UploadFile(field: "photo", fileName: "update.jpg", mimeType: "image/jpeg", data: $0)] } ?? []
+        let files = PhotoSet.files(photos)
         let parts = fields
         working = true
         Task {

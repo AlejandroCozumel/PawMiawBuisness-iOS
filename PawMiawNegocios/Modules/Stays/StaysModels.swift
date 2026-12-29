@@ -34,12 +34,16 @@ struct StaysUnit: Codable, Identifiable, Hashable {
     let dayRateCents: Int?
     let notes: String?
     let photoUrl: String?
+    /// Every photo in order; `photoUrl` is the first. Nil from an older server.
+    var photos: [String]? = nil
     let sortOrder: Int?
     let status: String?
     let locationId: String?
 
     var unitKind: String { kind ?? "kennel" }
     var seats: Int { max(1, capacity ?? 1) }
+
+    var allPhotos: [String] { PhotoSet.of(photos, photoUrl) }
 }
 
 // MARK: - A stay
@@ -96,9 +100,13 @@ struct StaysUpdate: Codable, Identifiable, Hashable {
     let message: String?
     let mood: String?
     let photoUrl: String?
+    /// Every photo in order; `photoUrl` is the first. Nil from an older server.
+    var photos: [String]? = nil
     let authorName: String?
     let visitId: String?
     let createdAt: String?
+
+    var allPhotos: [String] { PhotoSet.of(photos, photoUrl) }
 }
 
 struct StaysContact: Codable, Hashable {
@@ -418,8 +426,12 @@ struct StaysVisitReport: Codable, Identifiable, Hashable {
     let message: String?
     let mood: String?
     let photoUrl: String?
+    /// Every photo in order; `photoUrl` is the first. Nil from an older server.
+    var photos: [String]? = nil
     let stayPetId: String?
     let createdAt: String?
+
+    var allPhotos: [String] { PhotoSet.of(photos, photoUrl) }
 }
 
 /// What a visit's detail adds to the visit (`/provider-homestays/{id}/visits/{visitId}`).

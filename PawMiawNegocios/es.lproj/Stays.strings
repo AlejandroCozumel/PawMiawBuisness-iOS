@@ -484,7 +484,9 @@
 "Leave a rate empty if this room doesn’t offer it: a stay here asks for its price (or a courtesy) when it’s charged." = "Deja vacía la tarifa que esta habitación no ofrece: una estancia aquí pide su precio (o una cortesía) al cobrarse.";
 "e.g. Heated floor, garden view, for dogs under 15 kg" = "p. ej., Piso con calefacción, vista al jardín, para perros de menos de 15 kg";
 "Photo" = "Foto";
-"The room as a family would see it: the bed, the space, the view. Optional." = "La habitación como la vería una familia: la cama, el espacio, la vista. Opcional.";
+"The room as a family would see it: the bed, the space, the view. The first one is the cover. Optional." = "La habitación como la ve una familia: la cama, el espacio, la vista. La primera es la portada. Opcional.";
+"The room’s photos changed meanwhile. Open it again." = "Las fotos de la habitación cambiaron mientras tanto. Ábrela de nuevo.";
+"%d photos" = "%d fotos";
 "Also use it for the other room of this type" = "Usarla también en la otra habitación de este tipo";
 "Also use it for the %d other rooms of this type" = "Usarla también en las otras %d habitaciones de este tipo";
 "Only the ones without a photo: rooms that have their own keep it." = "Solo en las que no tienen foto: las que ya tienen la suya la conservan.";
@@ -496,7 +498,7 @@
 "Give the room a name." = "Ponle un nombre a la habitación.";
 "The photo must be a JPG, PNG or WebP image." = "La foto debe ser una imagen JPG, PNG o WebP.";
 "The photo must be 5 MB or smaller." = "La foto debe pesar 5 MB o menos.";
-"The room was saved, but the photo couldn’t be. Try again." = "La habitación se guardó, pero la foto no. Inténtalo de nuevo.";
+"The room was saved, but the photos couldn’t be. Try again." = "La habitación se guardó, pero las fotos no. Inténtalo de nuevo.";
 "%@ added." = "%@ agregada.";
 "Room saved." = "Habitación guardada.";
 "Ask the workspace owner to give your role access to stays." = "Pide al dueño del espacio que dé acceso a estancias a tu rol.";

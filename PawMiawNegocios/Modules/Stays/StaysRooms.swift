@@ -135,6 +135,17 @@ struct StaysRoomsView: View {
                         if let image = phase.image { image.resizable().scaledToFill() } else { Theme.surfaceMuted }
                     }
                     .frame(maxWidth: .infinity).frame(height: 120).clipped()
+                    .overlay(alignment: .bottomTrailing) {
+                        if unit.allPhotos.count > 1 {
+                            HStack(spacing: 4) { Glyph("images", size: 13); Text("\(unit.allPhotos.count)").monospacedDigit() }
+                                .font(Theme.text(12, weight: .bold)).foregroundStyle(.white)
+                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .background(.black.opacity(0.65), in: Capsule())
+                                .padding(10)
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel(LF("%d photos", unit.allPhotos.count))
+                        }
+                    }
                 }
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .top, spacing: 12) {
@@ -340,12 +351,12 @@ private struct StaysRoomSheet: View {
     @State private var daily: Int?
     @State private var notes = ""
     @State private var active = true
-    @State private var draft = PhotoDraft()
+    @State private var photos: [PhotoSetItem] = []
     @State private var shareWithKind = true
     @State private var working = false
     @State private var started = false
 
-    private var hasPhoto: Bool { draft.data != nil || (unit?.photoUrl != nil && !draft.removed) }
+    private var hasPhoto: Bool { !photos.isEmpty }
     /// Ten identical kennels, one upload: the other rooms of this type still without a photo.
     private var bare: [StaysUnit] {
         rooms.filter { $0.id != unit?.id && $0.unitKind == kind && $0.photoUrl == nil && (unit == nil || $0.locationId == unit?.locationId) }
@@ -353,7 +364,7 @@ private struct StaysRoomSheet: View {
 
     var body: some View {
         ProviderModal(title: unit == nil ? L("Add room") : L("Edit room"), subtitle: L("Rooms appear on the board in the order you add them."),
-                      systemImage: "bed-double", accent: .aqua, isDirty: started && (name != (unit?.name ?? "") || !draft.isEmpty), form: form,
+                      systemImage: "bed-double", accent: .aqua, isDirty: started && (name != (unit?.name ?? "") || photos.map(\.id) != (unit?.allPhotos ?? [])), form: form,
                       primaryTitle: L("Save room"), isWorking: working, primaryIcon: "save", onPrimary: save) {
             FormFlow {
                 FormBlock(question: .where, title: L("Room"), systemImage: "bed-double") {
@@ -381,9 +392,8 @@ private struct StaysRoomSheet: View {
                 FormBlock(question: .notes, title: L("Notes")) {
                     PMTextField(L("Notes"), text: $notes, prompt: L("e.g. Heated floor, garden view, for dogs under 15 kg"), multiline: true, icon: "notebook-pen")
                 }
-                FormBlock(question: .settings, title: L("Photo"), systemImage: "camera") {
-                    PhotoField(label: L("Photo"), hint: L("The room as a family would see it: the bed, the space, the view. Optional."),
-                               currentURL: unit?.photoUrl, draft: $draft, optional: false, removedNote: L("The photo is removed when you save."))
+                FormBlock(question: .settings, title: L("Photos"), hint: L("The room as a family would see it: the bed, the space, the view. The first one is the cover. Optional."), systemImage: "camera") {
+                    PhotoSetField(items: $photos, disabled: working)
                     if hasPhoto && !bare.isEmpty {
                         ToggleRow(title: bare.count == 1 ? L("Also use it for the other room of this type") : LF("Also use it for the %d other rooms of this type", bare.count),
                                   subtitle: L("Only the ones without a photo: rooms that have their own keep it."), isOn: $shareWithKind)
@@ -403,6 +413,7 @@ private struct StaysRoomSheet: View {
             nightly = (unit?.nightlyRateCents ?? 0) > 0 ? unit?.nightlyRateCents : nil
             daily = (unit?.dayRateCents ?? 0) > 0 ? unit?.dayRateCents : nil
             notes = unit?.notes ?? ""
+            photos = (unit?.allPhotos ?? []).map(PhotoSetItem.init(url:))
             active = unit.map { $0.status != "archived" } ?? true
             started = true
         }
@@ -433,12 +444,15 @@ private struct StaysRoomSheet: View {
                     values["locationId"] = workspace.locationId
                     saved = try await API.post("/provider-stays/units", body: values)
                 }
-                // The photo goes up (or comes off) once the room itself is saved; a photo that fails never loses the rest.
+                // The photos go up (or come off) once the room itself is saved; one that fails never loses the rest.
                 do {
-                    if let photo = draft.data {
-                        let _: StaysUnit = try await ImageUpload.upload(photo, to: "/provider-stays/units/\(saved.id)/photo")
-                    } else if unit?.photoUrl != nil && draft.removed {
-                        try await API.send("DELETE", "/provider-stays/units/\(saved.id)/photo")
+                    let path = "/provider-stays/units/\(saved.id)/photos"
+                    try await PhotoSet.save(before: unit?.allPhotos ?? [], items: photos) { files in
+                        let unit: StaysUnit = try await API.multipart(path, files: files)
+                        return unit.allPhotos
+                    } order: { urls in
+                        let unit: StaysUnit = try await API.put(path, body: ["photos": urls])
+                        return unit.allPhotos
                     }
                     if hasPhoto && shareWithKind && !bare.isEmpty {
                         try await API.send("POST", "/provider-stays/units/\(saved.id)/photo/share", body: ["onlyEmpty": true])
@@ -446,7 +460,8 @@ private struct StaysRoomSheet: View {
                 } catch let api as APIError {
                     Toast.error(api.code == "invalid_image" ? L("The photo must be a JPG, PNG or WebP image.")
                                 : api.code == "image_too_large" ? L("The photo must be 5 MB or smaller.")
-                                : L("The room was saved, but the photo couldn’t be. Try again."))
+                                : api.code == "photo_unknown" ? L("The room’s photos changed meanwhile. Open it again.")
+                                : L("The room was saved, but the photos couldn’t be. Try again."))
                 }
                 Toast.show(unit == nil ? LF("%@ added.", saved.name) : L("Room saved."))
                 announceDataChanged()

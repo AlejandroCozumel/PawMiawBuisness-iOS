@@ -111,7 +111,7 @@ struct StaysDatesSheet: View {
 
 // MARK: - Report card
 
-/// The report card: a photo, a mood and a line, straight to the owner's app.
+/// The report card: photos, a mood and a line, straight to the owner's app.
 /// Only a family on PawMiaw receives it; otherwise it stays on the stay.
 struct StaysReportCardSheet: View {
     let stayId: String
@@ -129,7 +129,7 @@ struct StaysReportCardSheet: View {
     @State private var petId: String?
     @State private var mood: String?
     @State private var message = ""
-    @State private var photo = PhotoDraft()
+    @State private var photos: [PhotoSetItem] = []
     @State private var known: StaysStay?
     @State private var working = false
     @State private var recordingIncident = false
@@ -149,7 +149,7 @@ struct StaysReportCardSheet: View {
     var body: some View {
         ProviderModal(title: L("Report card"),
                       subtitle: onApp.map { $0 ? L("Goes to the family in their PawMiaw app, with a notification.") : L("The family isn’t on PawMiaw: the report card stays on the stay.") },
-                      systemImage: "send", accent: .aqua, isDirty: !message.isEmpty || photo.data != nil, form: form,
+                      systemImage: "send", accent: .aqua, isDirty: !message.isEmpty || !photos.isEmpty, form: form,
                       primaryTitle: onApp == false ? L("Save the report card") : L("Send to the family"), isWorking: working, primaryIcon: "send", onPrimary: send) {
             FormFlow {
                 // Something went wrong is an incident, not a report card: its own sheet tells the family and the owners properly.
@@ -188,8 +188,8 @@ struct StaysReportCardSheet: View {
                                 prompt: LF("e.g. %@ played ball all afternoon and ate everything", petName.isEmpty ? L("Luna") : petName),
                                 multiline: true, required: true, icon: "message-square-heart")
                 }
-                FormBlock(question: .notes, title: L("Photo"), systemImage: "camera") {
-                    PhotoField(label: L("Photo"), hint: L("Owners love seeing their pet mid-stay."), draft: $photo, allowsRemove: false)
+                FormBlock(question: .notes, title: L("Photos"), hint: L("Owners love seeing their pet mid-stay."), systemImage: "camera") {
+                    PhotoSetField(items: $photos, disabled: working)
                 }
             }
         }
@@ -220,7 +220,7 @@ struct StaysReportCardSheet: View {
             if let visitId { fields["visitId"] = visitId }
             do {
                 let _: StaysUpdate = try await API.multipart("/provider-stays/\(stayId)/updates", fields: fields.sorted { $0.key < $1.key }.map { ($0.key, $0.value) },
-                                                             files: photo.data.map { [API.UploadFile(field: "photo", fileName: "photo.jpg", mimeType: "image/jpeg", data: $0)] } ?? [])
+                                                             files: PhotoSet.files(photos))
                 switch onApp {
                 case .none: Toast.show(L("Report card saved."))
                 case .some(true): Toast.show(LF("Report card sent to %@’s family.", petName))

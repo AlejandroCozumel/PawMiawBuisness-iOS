@@ -110,8 +110,12 @@ struct SchedVisitUpdate: Codable, Hashable, Identifiable {
     let message: String?
     let mood: String?
     let photoUrl: String?
+    /// Every photo in order; `photoUrl` is the first. Nil from an older server.
+    var photos: [String]? = nil
     let authorName: String?
     let createdAt: String?
+
+    var allPhotos: [String] { PhotoSet.of(photos, photoUrl) }
 }
 
 // MARK: - The owner's grooming request (`/provider-appointments/{id}/groom-request`)
