@@ -283,6 +283,7 @@ struct TeamMemberVisitsCard: View {
     let takesVisits: Bool
     let onSave: (Int) async throws -> Void
     @State private var value = 1
+    @State private var started = false
     @State private var saving = false
     @StateObject private var flash = TeamSavedFlash()
 
@@ -302,7 +303,8 @@ struct TeamMemberVisitsCard: View {
                 TeamCountStepper(value: $value, disabled: !canEdit || saving)
             }
         }
-        .onAppear { value = member.atOnce }
+        // Once: coming back from a page opened from here keeps what isn't saved.
+        .onAppear { if !started { value = member.atOnce; started = true } }
         .onChange(of: member.atOnce) { old, new in if value == old { value = new } }
     }
 
@@ -469,6 +471,7 @@ struct TeamMemberLocationsCard: View {
     let canEdit: Bool
     let onSave: ([String]) async throws -> Void
     @State private var value: [String] = []
+    @State private var started = false
     @State private var saving = false
     @StateObject private var flash = TeamSavedFlash()
 
@@ -490,7 +493,7 @@ struct TeamMemberLocationsCard: View {
         ) {
             TeamLocationChoiceList(locations: locations, value: $value, disabled: !canEdit || saving)
         }
-        .onAppear { value = saved }
+        .onAppear { if !started { value = saved; started = true } }
         .onChange(of: member.locationIds ?? []) { _, _ in value = saved }
     }
 
@@ -500,7 +503,9 @@ struct TeamMemberLocationsCard: View {
             defer { saving = false }
             do {
                 // Every one ticked is the same as none: say "everywhere", so a new location includes them too.
-                try await onSave(value.count == locations.count ? [] : value)
+                let everywhere = value.count == locations.count
+                try await onSave(everywhere ? [] : value)
+                if everywhere { value = [] }
                 flash.mark()
             } catch { Toast.error(error) }
         }
@@ -571,8 +576,9 @@ struct TeamServiceAreaCard: View {
 
     private func load() async {
         do {
+            let editing = dirty
             area = try await API.get("/provider-members/\(memberId)/service-area")
-            fill()
+            if !editing { fill() }
         } catch { failed = true }
     }
 

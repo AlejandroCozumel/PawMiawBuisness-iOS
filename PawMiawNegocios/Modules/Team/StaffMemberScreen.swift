@@ -40,6 +40,8 @@ struct StaffMemberScreen: View {
     @State private var scheduleAfterSheet = false
     @State private var showSchedule = false
     @State private var pushed: ProviderRoute?
+    /// The cards on this page with changes that aren't saved (their titles).
+    @State private var unsaved: [String] = []
 
     private var clinicId: String? { workspace.current?.clinicId }
     private var canEdit: Bool { workspace.can(.staffEditRoles) }
@@ -65,6 +67,8 @@ struct StaffMemberScreen: View {
             }
         }
         .providerPage(member?.shownName ?? L("Team member"))
+        .onPreferenceChange(TeamUnsavedKey.self) { unsaved = $0 }
+        .modifier(TeamLeaveGuard(dirty: !unsaved.isEmpty, message: LF("Your changes to %@ are not saved yet.", unsaved.joined(separator: ", "))))
         .reloadsOnScope { await load() }
         .opensRoute($pushed)
     }

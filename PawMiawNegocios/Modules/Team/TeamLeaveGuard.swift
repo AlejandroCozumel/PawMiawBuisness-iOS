@@ -137,7 +137,6 @@ struct TeamLeaveGuard: ViewModifier {
     @State private var asking = false
     @State private var leaving = false
 
-    @Environment(\.menuStripEdge) private var stripEdge
     private var guarding: Bool { dirty && isPresented }
     private var unsaved: TeamUnsavedChange? {
         dirty ? TeamUnsavedChange(message: message, icon: systemImage ?? "triangle-alert") : nil
@@ -150,12 +149,9 @@ struct TeamLeaveGuard: ViewModifier {
             .toolbar {
                 if guarding {
                     ToolbarItem(placement: .topBarLeading) {
+                        // The same round arrow as iOS's own, so nothing in the bar moves while editing.
                         Button { asking = true } label: {
-                            HStack(spacing: 4) {
-                                Glyph("chevron-left", size: 20)
-                                // Upright in a closed folding phone's strip: only the arrow fits.
-                                if stripEdge == nil { Text(L("Back")) }
-                            }
+                            Image(systemName: "chevron.backward").fontWeight(.medium).foregroundStyle(Theme.inkStrong)
                         }
                         .accessibilityLabel(L("Back"))
                     }
