@@ -392,6 +392,7 @@ final class OnboardSetupModel: ObservableObject {
     /// Boarding and daycare start with none: their nights and days live in Stays.
     private func tickUsual() {
         guard catalog != nil else { return }
+        let untouched = written.services == base.services
         let suggested = Dictionary((state?.business?.services ?? []).map { ($0.serviceId, $0.suggested) }, uniquingKeysWith: { a, _ in a })
         for category in offeredCategories where !ticked.contains(category) && !Self.stayOnly.contains(category) {
             let own = catalogServices(category)
@@ -403,6 +404,8 @@ final class OnboardSetupModel: ObservableObject {
             for service in usual { setService(service, offered: true) }
         }
         ticked = Set(offeredCategories)
+        // Ticked here, not by the person: nothing of theirs to keep yet.
+        if untouched { base.services = written.services }
     }
 
     func setService(_ service: TeamServiceCatalog.Service, offered: Bool? = nil, minutes: Int? = nil, price: Int?? = nil) {
