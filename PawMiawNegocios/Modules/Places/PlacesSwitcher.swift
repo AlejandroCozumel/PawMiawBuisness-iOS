@@ -241,24 +241,22 @@ struct PlacesSwitcherMenu: View {
         let plan = workspace.locationsResponse?.plan
         let canAdd = active.isEmpty || (plan.map { $0.canAdd ?? $0.allowsMultiple ?? false } ?? false)
         if canAdd { return .add }
-        if plan?.addonAvailable == true { return .buyAddon }
-        if plan?.talkToSales == true { return .talkToSales }
-        return .upgrade
+        return PlacesLocationRules.bigger(plan?.plan ?? workspace.current?.plan, limit: plan?.limit)
     }
 
     private func addPathTitle(_ path: PlacesAddPath) -> String {
         switch path {
-        case .buyAddon: L("Add a location to your plan")
-        case .talkToSales: L("More locations: talk to us")
-        default: L("Available on the Business plan")
+        case .full: L("Your plan is at its locations")
+        default: LF("Available on the %@ plan", PlanCatalog.bigger(than: workspace.current?.plan, locations: true, over: workspace.locationsResponse?.plan?.limit).first?.name ?? L("Business@plan"))
         }
     }
 
     private func addPathHint(_ path: PlacesAddPath) -> String {
         switch path {
-        case .buyAddon: L("An extra location, from Subscription")
-        case .talkToSales: L("Enterprise is a quote from our team")
-        default: workspace.current?.plan == "free" ? L("The Free plan has one location.") : L("Starter is for up to 3 people at one place.")
+        case .full: LP(workspace.locationsResponse?.plan?.limit ?? workspace.activeLocations.count, "Your plan has %d location.", "Your plan has %d locations.")
+        default: workspace.current?.plan == "free" ? L("The Free plan has one location.")
+            : workspace.current?.plan == "basic" ? L("Starter is for up to 3 people at one place.")
+            : LP(workspace.locationsResponse?.plan?.limit ?? workspace.activeLocations.count, "Your plan has %d location.", "Your plan has %d locations.")
         }
     }
 

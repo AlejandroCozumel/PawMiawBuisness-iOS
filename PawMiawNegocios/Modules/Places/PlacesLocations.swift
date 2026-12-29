@@ -74,11 +74,11 @@ private struct PlacesLocationsPage: View {
 
     @EnvironmentObject private var workspace: Workspace
     @State private var addHandled = false
-    @Environment(\.openURL) private var openURL
     @Environment(\.leaveTeamEditor) private var leaveTeamEditor
     @State private var answer: PlacesLocationsAnswer?
     @State private var loadError: String?
     @State private var planNotice = false
+    @State private var choosingPlan = false
     @State private var showArchived = false
     @State private var sheet: PlacesLocationSheetKind?
     @State private var goTo: ProviderRoute?
@@ -112,6 +112,9 @@ private struct PlacesLocationsPage: View {
             }
         }
         .reloadsOnScope { await load() }
+        .sheet(isPresented: $choosingPlan, onDismiss: { Task { await load() } }) {
+            OnboardPlansScreen(workspace: workspace.current, picks: PlanCatalog.bigger(than: plan?.plan ?? workspace.current?.plan, locations: true, over: limit).first?.key) { _ in choosingPlan = false }.presentationSizing(.page)
+        }
         .sheet(item: $sheet, onDismiss: {
             guard let next = afterSheet else { return }
             afterSheet = nil
@@ -139,8 +142,7 @@ private struct PlacesLocationsPage: View {
             withAnimation { planNotice = true }
             // The plan holds no more: the same sheet a refusal opens (PlanLimitSheet).
             PlanLimit.show(PlanLimitRefusal(code: plan?.reason ?? (path == .upgrade ? "location_plan_required" : "location_limit_reached"),
-                                            plan: plan?.plan, limit: limit.map(Double.init), requiredPlan: plan?.requiredPlan,
-                                            talkToSales: plan?.talkToSales ?? false))
+                                            plan: plan?.plan, limit: limit.map(Double.init)))
         }
     }
 
@@ -287,20 +289,21 @@ private struct PlacesLocationsPage: View {
     private var planNoticeCard: some View {
         let title: String
         let body: String
+        let planCode = plan?.plan ?? workspace.current?.plan
         switch path {
-        case .buyAddon:
-            title = L("Add a location to your plan")
-            body = LF("Your plan holds %d active locations. An extra location adds one more, with its own users, from Subscription.", limit ?? 1)
-        case .talkToSales:
+        case .full:
             title = L("Your plan is at its locations")
-            body = LF("Your plan holds %d active locations, the most you can add here. For more, Enterprise is a quote from our team.", limit ?? 1)
+            body = PlanLimitRefusal.locationWords(code: "location_limit_reached", plan: planCode, limit: limit)
+        case .upgrade where planCode != "free" && planCode != "basic":
+            title = L("Your plan is at its locations")
+            body = PlanLimitRefusal.locationWords(code: "location_limit_reached", plan: planCode, limit: limit)
         default:
             title = L("Another location needs the Business plan")
-            body = (plan?.plan ?? workspace.current?.plan) == "free"
+            body = planCode == "free"
                 ? L("The Free plan has one location. Move to Business to add another.")
                 : L("Starter is for one place. On Business each location keeps its own hours, rooms, registers and schedule, and every location shares the same clients.")
         }
-        let ask = canManagePlan || path == .talkToSales ? "" : " " + L("Ask the workspace owner to change the plan.")
+        let ask = canManagePlan || path == .full ? "" : " " + L("Ask the workspace owner to change the plan.")
         return Card(tint: Theme.pink) {
             HStack(alignment: .top, spacing: 12) {
                 Glyph("sparkles", size: 20).foregroundStyle(Theme.blue)
@@ -313,16 +316,8 @@ private struct PlacesLocationsPage: View {
             }
             HStack(spacing: 8) {
                 PMButton(L("Not now"), variant: .outline, size: .compact) { withAnimation { planNotice = false } }
-                if path == .talkToSales {
-                    PMButton(L("Talk to us"), systemImage: "mail", size: .compact) {
-                        let subject = L("PawMiaw Enterprise").addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-                        if let url = URL(string: "mailto:\(PlacesLocationRules.supportEmail)?subject=\(subject)") { openURL(url) }
-                    }
-                } else if canManagePlan {
-                    // Plans are bought on the web: the app opens the business's Subscription page there.
-                    PMButton(path == .buyAddon ? L("Go to Subscription") : L("See plans"), systemImage: "sparkles", size: .compact) {
-                        openURL(APIConfig.webOrigin.appendingPathComponent("provider/billing"))
-                    }
+                if path == .upgrade, canManagePlan {
+                    PMButton(L("See plans"), systemImage: "sparkles", size: .compact) { choosingPlan = true }
                 }
             }
         }
@@ -360,7 +355,7 @@ private struct PlacesLocationsPage: View {
                 PlanLimit.show(error)
                 return
             }
-            Toast.error(PlacesLocationRules.errorText(error, name: location.name, limit: limit, talkToSales: plan?.talkToSales ?? false, requiredPlan: plan?.requiredPlan))
+            Toast.error(PlacesLocationRules.errorText(error, name: location.name, limit: limit))
         }
     }
 

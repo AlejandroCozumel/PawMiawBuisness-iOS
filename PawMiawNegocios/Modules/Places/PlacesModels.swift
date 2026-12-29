@@ -394,15 +394,12 @@ struct PlacesLocation: Codable, Identifiable, Hashable {
 
 struct PlacesLocationPlan: Decodable, Hashable {
     let allowsMultiple: Bool?
-    let requiredPlan: String?
     let plan: String?
     let limit: Int?
     let used: Int?
     let paused: Int?
     let canAdd: Bool?
     let reason: String?
-    let addonAvailable: Bool?
-    let talkToSales: Bool?
 }
 
 /// What a location has and still holds (`withStats=true`).
@@ -426,7 +423,8 @@ struct PlacesLocationsAnswer: Decodable {
     let plan: PlacesLocationPlan?
 }
 
-enum PlacesAddPath { case add, buyAddon, upgrade, talkToSales }
+/// `full`: no plan in the app has room for more locations than the business has.
+enum PlacesAddPath { case add, upgrade, full }
 
 /// What still holds a location open, in the order it is said.
 enum PlacesLocationBlocker: String, CaseIterable, Identifiable {
@@ -480,9 +478,11 @@ enum PlacesLocationRules {
 
     static func addPath(_ locations: [PlacesLocation], plan: PlacesLocationPlan?) -> PlacesAddPath {
         if canAdd(locations, plan: plan) { return .add }
-        if plan?.addonAvailable == true { return .buyAddon }
-        if plan?.talkToSales == true { return .talkToSales }
-        return .upgrade
+        return bigger(plan?.plan, limit: plan?.limit)
+    }
+
+    static func bigger(_ plan: String?, limit: Int?) -> PlacesAddPath {
+        PlanCatalog.bigger(than: plan, locations: true, over: limit).isEmpty ? .full : .upgrade
     }
 
     static func nameTaken(_ name: String, locations: [PlacesLocation], except: String?) -> Bool {
@@ -545,15 +545,13 @@ enum PlacesLocationRules {
     }
 
     /// The server's refusals (plan, name, time zone, archiving) in words.
-    static func errorText(_ error: Error, name: String? = nil, limit: Int? = nil, talkToSales: Bool = false, requiredPlan: String? = nil) -> String {
+    static func errorText(_ error: Error, name: String? = nil, limit: Int? = nil) -> String {
         if let api = error as? APIError {
             switch api.code {
             case "location_plan_required", "location_limit_reached":
                 // The plan sheet's words (PlanLimitRefusal), the Free plan's included.
                 let body = api.body?.object ?? [:]
-                return PlanLimitRefusal.locationWords(code: api.code, plan: Workspace.shared.current?.plan, limit: limit ?? body["limit"]?.int,
-                                                      requiredPlan: requiredPlan ?? body["requiredPlan"]?.string,
-                                                      talkToSales: talkToSales || body["talkToSales"]?.bool == true)
+                return PlanLimitRefusal.locationWords(code: api.code, plan: Workspace.shared.current?.plan, limit: limit ?? body["limit"]?.int)
             case "location_paused":
                 return name.map { LF("%@ is paused: the plan no longer includes it.", $0) } ?? L("That location is paused: the plan no longer includes it.")
             case "location_archived": return L("That location is archived.")

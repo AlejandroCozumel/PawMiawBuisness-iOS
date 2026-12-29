@@ -185,7 +185,7 @@ struct WorkspacePausedView: View {
                 }
                 Text(words.text).font(.brandText(15)).foregroundStyle(Theme.inkSoft)
                 if legacy {
-                    PMButton(L("Open the plan on the web"), systemImage: "external-link", fullWidth: true) { openURL(WorkspaceAccess.billingURL) }
+                    PMButton(L("Choose a plan"), systemImage: "sparkles", fullWidth: true) { choosingPlan = true }
                 } else if manages {
                     planButton
                 }
@@ -218,7 +218,7 @@ struct WorkspacePausedView: View {
     /// The locked screen from before `access` (an older server).
     private var legacyWords: (title: String, text: String) {
         (workspace.billingStatus == "trialing" ? L("Trial ended") : L("Activation needed"),
-         L("Provider tools are paused until billing is connected. Plans are chosen on the web."))
+         L("Provider tools are paused until the business has a plan."))
     }
 
     /// For the team: paused, their work is saved, and who can fix it. Never "almost ready".
@@ -244,7 +244,10 @@ struct WorkspacePausedView: View {
             }
             PMButton(L("Pay the bill owed"), systemImage: "receipt", variant: .outline, fullWidth: true, isWorking: paying) {
                 paying = true
-                Task { await WorkspaceAccess.payNow(openURL); paying = false }
+                Task {
+                    if await WorkspaceAccess.payNow(openURL) { choosingPlan = !WorkspaceAccess.isOpen(store.current ?? workspace) }
+                    paying = false
+                }
             }
         } else {
             // The plans, in the app (OnboardPlansScreen).

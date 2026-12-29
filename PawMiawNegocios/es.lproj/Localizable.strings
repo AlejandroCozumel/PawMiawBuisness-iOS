@@ -640,7 +640,6 @@
 "Your role can view this workspace, but only a billing manager can activate the subscription." = "Tu rol permite ver este espacio, pero solo el responsable de facturación puede activar la suscripción.";
 "USD / year" = "USD / año";
 "USD / month" = "USD / mes";
-"Talk to sales" = "Hablar con ventas";
 "Every plan has the whole workspace" = "Todos los planes tienen el espacio completo";
 "Choose %@" = "Elegir %@";
 "We couldn’t load your setup" = "No pudimos cargar tu configuración";
@@ -719,12 +718,6 @@
 "For one person working on their own: clients, pets, appointments, notes and invoices in one place." = "Para quien trabaja por su cuenta: clientes, mascotas, citas, notas y cobros en un solo lugar.";
 "For care teams — groomers, walkers, sitters, daycare and boarding — sharing one workspace." = "Para equipos de cuidado —estéticas, paseadores, cuidadores, guarderías y hoteles— que comparten un solo espacio.";
 "For veterinary clinics with several vets or branches, and room to grow." = "Para clínicas veterinarias con varios médicos o sucursales, y espacio para crecer.";
-"More than 10 locations or 100 users" = "Más de 10 sedes o 100 usuarios";
-"Groups and chains" = "Grupos y cadenas";
-"For groups, franchises, hospitals, and multi-location operations." = "Para grupos, franquicias, hospitales y operaciones con muchas sedes.";
-"Plan sized for your locations and team" = "Plan según tus sedes y equipo";
-"Migration and onboarding review" = "Evaluación de migración y acompañamiento inicial";
-"Support terms agreed in your quote" = "Soporte acordado en tu cotización";
 "Once the card is added, this business opens here on its own. If it doesn’t, check again." = "En cuanto agregues la tarjeta, el negocio se abre aquí solo. Si no, revisa otra vez.";
 "Finish %@ in Safari, then come back here." = "Termina %@ en Safari y vuelve aquí.";
 "Start with + and the country code, like +52 55 1234 5678." = "Empieza con + y la lada del país, por ejemplo +52 55 1234 5678.";
@@ -851,14 +844,11 @@
 "OK@planLimit" = "Entendido";
 "See plans" = "Ver planes";
 "Not now" = "Ahora no";
-"Talk to us" = "Habla con nosotros";
-"PawMiaw Enterprise" = "PawMiaw Enterprise";
 "Your plan is full" = "Tu plan está lleno";
 "The Free plan is for one person. Choose a plan to bring your team in: Starter has room for 3, Business for 10." = "El plan Gratis es para una persona. Elige un plan para sumar a tu equipo: Starter tiene lugar para 3 y Business para 10.";
 "Your plan has no room for another location" = "Tu plan no tiene lugar para otra sede";
 "The Free plan has one location. Move to Business to add another." = "El plan Gratis incluye una sede. Cámbiate a Business para agregar otra.";
 "Another location needs the Business plan." = "Otra sede requiere el plan Business.";
-"Your plan holds %d active locations. For more, talk to us about Enterprise." = "Tu plan incluye %d sedes activas. Para más, habla con nosotros sobre Enterprise.";
 "Your storage is full" = "Tu almacenamiento está lleno";
 "The Free plan holds %1$@ of files and you're using %2$@. Choose a plan to keep adding photos and documents; nothing you have is deleted." = "El plan Gratis guarda %1$@ de archivos y ya usas %2$@. Elige un plan para seguir agregando fotos y documentos; no se borra nada de lo que tienes.";
 "Olfato AI comes with a paid plan" = "Olfato AI viene con un plan de pago";
@@ -886,7 +876,6 @@
 
 "Close yesterday’s register first." = "Cierra primero la caja de ayer.";
 "Could not reach the server securely. Check your connection and try again." = "No se pudo conectar de forma segura con el servidor. Revisa tu conexión e intenta de nuevo.";
-"Enterprise" = "Enterprise";
 "Free" = "Gratis";
 "Start on Free" = "Empezar gratis";
 "The request took too long. Please try again." = "La solicitud tardó demasiado. Intenta de nuevo.";
@@ -1070,7 +1059,6 @@
 "%d days free on the one you pick. No card." = "%d días gratis en el que elijas. Sin tarjeta.";
 "You are in your free days until %@." = "Estás en tus días gratis hasta el %@.";
 "Start %d days free" = "Empezar %d días gratis";
-"Change it on the web" = "Cambiarlo en la web";
 "Only the owner, or whoever manages the plan, can change it." = "Solo quien es dueño, o quien administra el plan, puede cambiarlo.";
 "This is your plan now." = "Este es tu plan ahora.";
 "You already have a business on Free. Pick a plan for this one." = "Ya tienes un negocio en Gratis. Elige un plan para este.";
@@ -1081,9 +1069,6 @@
 "a month@price" = "al mes";
 "Your free days" = "Tus días gratis";
 "always@price" = "siempre";
-"Bigger than that?" = "¿Necesitas más?";
-"Groups, hospitals and chains" = "Grupos, hospitales y cadenas";
-"Write to us" = "Escríbenos";
 "Restore purchases" = "Restaurar compras";
 "Terms" = "Términos";
 "Privacy" = "Privacidad";
@@ -1106,7 +1091,6 @@
 "Your plan includes %d users. Move to a bigger plan to add someone." = "Tu plan incluye %d usuarios. Cambia a un plan más grande para agregar a alguien.";
 "Move to a bigger plan to add another location." = "Cambia a un plan más grande para agregar otra sede.";
 "Your plan holds %d active locations. Move to a bigger plan to add another." = "Tu plan incluye %d sedes activas. Cambia a un plan más grande para agregar otra.";
-"A bigger plan for my business" = "Un plan más grande para mi negocio";
 "Sums up a patient" = "Resume a un paciente";
 "The whole history in a few lines." = "Todo el historial en pocas líneas.";
 "Knows your day" = "Conoce tu día";
@@ -1183,3 +1167,10 @@
 "Your calendar, clients and payments" = "Tu agenda, tus clientes y tus pagos";
 "1 GB for files" = "1 GB para archivos";
 "Every place on the plan is taken." = "Todos los lugares del plan están ocupados.";
+
+/* Plans: what the app sells */
+"Your plan holds %d active locations, the most it has room for." = "Tu plan incluye %d sedes activas, el máximo que permite.";
+"Available on the %@ plan" = "Disponible en el plan %@";
+"Paid monthly" = "Pago mensual";
+"This business already pays for a plan, and it doesn’t change here." = "Este negocio ya paga un plan, y no se cambia aquí.";
+"Provider tools are paused until the business has a plan." = "Las herramientas están en pausa hasta que el negocio tenga un plan.";

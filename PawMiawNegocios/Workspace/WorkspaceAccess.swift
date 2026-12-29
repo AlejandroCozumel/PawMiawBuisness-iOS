@@ -139,7 +139,7 @@ enum WorkspaceAccess {
         case "free": L("Free@plan")
         case "basic": L("Starter@plan")
         case "pro": L("Business@plan")
-        case "enterprise": L("Clinic@plan")
+        case "clinic": L("Clinic@plan")
         default: nil
         }
     }
@@ -237,21 +237,24 @@ enum WorkspaceAccess {
         return !isOpen(w) || phase(w) == "payment_retrying"
     }
 
-    /// "Pay now": Stripe's page for the bill that is owed, the plans on the web, or (nothing owed) a fresh look.
-    static func payNow(_ openURL: OpenURLAction) async {
+    /// "Pay now": Stripe's page for the bill that is owed, or (nothing owed) a fresh look.
+    /// Returns true when no plan is left to pay, so one has to be chosen.
+    static func payNow(_ openURL: OpenURLAction) async -> Bool {
         do {
             let answer: PayNowAnswer = try await API.post("/provider-subscriptions/stripe/pay-now")
             switch answer.kind {
             case "invoice":
                 if let url = answer.url.flatMap(URL.init(string:)) { openURL(url) } else { openURL(billingURL) }
             case "checkout":
-                openURL(billingURL)
+                await Workspace.shared.load()
+                return true
             default:
                 await Workspace.shared.load()
             }
         } catch {
             Toast.error(error)
         }
+        return false
     }
 }
 

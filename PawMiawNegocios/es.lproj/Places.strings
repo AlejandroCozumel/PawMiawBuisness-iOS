@@ -272,17 +272,11 @@
 "Set for the whole business" = "Se define para todo el negocio";
 "The legal name and tax details, the currency and tax, the services you offer, the catalog and its prices are the business’s, not a location’s. They are in Settings and the Catalog." = "La razón social y los datos fiscales, la moneda y el impuesto, los servicios que ofreces, el catálogo y sus precios son del negocio, no de una sede. Están en Ajustes y en el Catálogo.";
 "Open Settings" = "Abrir Ajustes";
-"Add a location to your plan" = "Agrega una sede a tu plan";
-"Your plan holds %d active locations. An extra location adds one more, with its own users, from Subscription." = "Tu plan incluye %d sedes activas. Una sede adicional agrega otra, con sus propios usuarios, desde Suscripción.";
 "Your plan is at its locations" = "Tu plan ya tiene todas sus sedes";
-"Your plan holds %d active locations, the most you can add here. For more, Enterprise is a quote from our team." = "Tu plan incluye %d sedes activas, lo máximo que puedes agregar aquí. Para más, Enterprise es una cotización de nuestro equipo.";
 "Another location needs the Business plan" = "Otra sede requiere el plan Business";
 "Starter is for one place. On Business each location keeps its own hours, rooms, registers and schedule, and every location shares the same clients." = "Starter es para un solo lugar. En Business cada sede tiene sus propios horarios, espacios, cajas y agenda, y todas comparten los mismos clientes.";
 "Ask the workspace owner to change the plan." = "Pide al dueño del negocio que cambie el plan.";
 "Not now" = "Ahora no";
-"Talk to us" = "Habla con nosotros";
-"PawMiaw Enterprise" = "PawMiaw Enterprise";
-"Go to Subscription" = "Ir a Suscripción";
 "See plans" = "Ver planes";
 "%@ is active again.@location" = "%@ está activa de nuevo.";
 "Now showing %@." = "Ahora ves %@.";
@@ -352,7 +346,6 @@
 "%@ archived." = "%@ archivada.";
 "Another location needs the Business plan." = "Otra sede requiere el plan Business.";
 "Add an extra location to your plan in Subscription." = "Agrega una sede adicional a tu plan en Suscripción.";
-"Your plan holds %d active locations. For more, talk to us about Enterprise." = "Tu plan incluye %d sedes activas. Para más, habla con nosotros sobre Enterprise.";
 "Your plan holds %d active locations. Add an extra location in Subscription." = "Tu plan incluye %d sedes activas. Agrega una sede adicional en Suscripción.";
 "%@ is paused: the plan no longer includes it." = "%@ está en pausa: el plan ya no la incluye.";
 "That location is archived." = "Esa sede está archivada.";
@@ -472,10 +465,6 @@
 "Locations of %@" = "Sedes de %@";
 "Location of %@" = "Sede de %@";
 "To relocate (%d)" = "Por reubicar (%d)";
-"Available on the Business plan" = "Disponible en el plan Business";
-"An extra location, from Subscription" = "Una sede adicional, desde Suscripción";
-"More locations: talk to us" = "Más sedes: habla con nosotros";
-"Enterprise is a quote from our team" = "Enterprise es una cotización de nuestro equipo";
 "Starter is for one place" = "Starter es para un solo lugar";
 "See locations" = "Ver sedes";
 "Business settings" = "Ajustes del negocio";

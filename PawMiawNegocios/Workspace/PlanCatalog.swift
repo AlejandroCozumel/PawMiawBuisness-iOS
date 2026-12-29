@@ -11,6 +11,9 @@
 //  card and no end date) is `freePlan`. The server enforces
 //  every limit.
 //
+//  Clínica is monthly here. What only the web sells (Clínica by the year, a custom
+//  quote) is never mentioned in the app, and nothing here sends anyone to buy it there.
+//
 //  The amounts below are the web catalog's list prices in USD, shown until the
 //  App Store answers with its own (PlanPurchase.prices).
 //
@@ -24,7 +27,7 @@ enum PlanCycle: String, CaseIterable, Hashable {
 
 /// One self-serve plan.
 struct PlanCatalogEntry: Identifiable, Hashable {
-    /// The server's plan (`basic`, `pro`, `enterprise`).
+    /// The server's plan (`basic`, `pro`, `clinic`).
     let plan: String
     /// The web's plans-page key (`starter`, `business`, `clinic`), also its `?plan=` value.
     let key: String
@@ -32,6 +35,8 @@ struct PlanCatalogEntry: Identifiable, Hashable {
     let monthly: Int
     /// The web's USD list price a year (ten months). The App Store's price replaces it.
     let annual: Int
+    /// The App Store sells it by the month only.
+    var monthlyOnly = false
     let seats: Int
     let locations: Int
 
@@ -70,6 +75,9 @@ struct PlanCatalogEntry: Identifiable, Hashable {
         }
     }
 
+    /// How it is paid when `cycle` is the one asked for.
+    func sold(_ cycle: PlanCycle) -> PlanCycle { monthlyOnly ? .monthly : cycle }
+
     /// The list price for a cycle, in whole USD.
     func price(_ cycle: PlanCycle) -> Int { cycle == .annual ? annual : monthly }
 
@@ -98,7 +106,7 @@ enum PlanCatalog {
             highlights: ["Olfato AI", "Your own brand on what you send", "Roles and permissions for each person"]
         ),
         PlanCatalogEntry(
-            plan: "enterprise", key: "clinic", monthly: 249, annual: 2490, seats: 30, locations: 4,
+            plan: "clinic", key: "clinic", monthly: 199, annual: 1990, monthlyOnly: true, seats: 30, locations: 4,
             summary: "30 people, 4 locations",
             badge: "Veterinary",
             description: "For veterinary clinics with several vets or branches, and room to grow.",
@@ -115,14 +123,6 @@ enum PlanCatalog {
     static let freePlan = (plan: "free", seats: 1, locations: 1, storageGB: 1, summary: "1 person, 1 location",
                            highlights: ["Your calendar, clients and payments", "1 GB for files"])
 
-    /// Enterprise is a quote, never a purchase.
-    static let enterprise = (
-        summary: "More than 10 locations or 100 users",
-        badge: "Groups and chains",
-        description: "For groups, franchises, hospitals, and multi-location operations.",
-        highlights: ["Plan sized for your locations and team", "Migration and onboarding review", "Support terms agreed in your quote"]
-    )
-
     /// What every plan has, whatever its size.
     static let everyPlanIncludes = [
         "Schedule and booking requests",
@@ -134,10 +134,12 @@ enum PlanCatalog {
         "Links to family profiles",
     ]
 
-    /// The plans with more room than `plan` for people, or for locations.
-    static func bigger(than plan: String?, locations: Bool = false) -> [PlanCatalogEntry] {
-        guard let now = entry(plan: plan) else { return plans.filter { locations ? $0.locations > 1 : true } }
-        return plans.filter { locations ? $0.locations > now.locations : $0.seats > now.seats }
+    /// The plans with more room than `plan` for people, or for locations; `over`: more than the
+    /// business already has (a plan paid on the web can hold more than its own).
+    static func bigger(than plan: String?, locations: Bool = false, over limit: Int? = nil) -> [PlanCatalogEntry] {
+        let now = entry(plan: plan)
+        let floor = max(limit ?? 0, (locations ? now?.locations ?? 1 : now?.seats) ?? 0)
+        return plans.filter { (locations ? $0.locations : $0.seats) > floor }
     }
 
     static func entry(plan: String?) -> PlanCatalogEntry? { plans.first { $0.plan == plan } }

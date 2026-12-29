@@ -202,13 +202,12 @@ private struct HomeContent: View {
             if let current {
                 // The plan first, then setup (the gate shows the paused screen; a read-only owner or admin sees the day).
                 if workspace.isLocked && !workspace.readOnly {
-                    HomeWebNotice(
+                    EmptyState(
                         systemImage: "lock",
                         title: WorkspaceAccess.lockedWords(current).title,
                         message: WorkspaceAccess.lockedWords(current).text,
-                        actionTitle: L("Open the plan on the web"),
-                        path: "/provider/billing",
-                        tone: .warning
+                        accent: Theme.mango,
+                        panel: true
                     )
                 } else if current.setupCompletedAt == nil && !workspace.isLocked {
                     HomeWebNotice(

@@ -251,13 +251,15 @@ struct BillingScreen: View {
     private func cost(_ w: ProviderWorkspace, _ entry: PlanCatalogEntry?) -> (title: String, value: String, detail: String?)? {
         guard let entry, !byHand else { return nil }
         let cycle = PlanCycle(rawValue: billing?.billingCycle ?? "") ?? .monthly
+        // What the web charges can differ from the list (an earlier price, add-ons): the next charge says it below.
+        if onStripe { return (L("Paid on the web"), cycle == .annual ? L("Annual") : L("Monthly"), nil) }
         // A store writes its own price on its page; here it is the App Store's when it is the one paid.
         let shown = WorkspaceAccess.onGooglePlay(w) ? nil : offer?.product(entry.plan, cycle).flatMap { prices[$0.appleProductId] }
         let price = shown ?? PlanCatalog.usd(entry.price(cycle)) + " USD"
         let value = cycle == .annual ? LF("%@ a year", price) : LF("%@ a month", price)
-        if WorkspaceAccess.phase(w) == "trial", !store, !onStripe { return (LF("To stay on %@", entry.name), value, nil) }
+        if WorkspaceAccess.phase(w) == "trial", !store { return (LF("To stay on %@", entry.name), value, nil) }
         if store { return (WorkspaceAccess.onGooglePlay(w) ? L("Paid on Google Play") : L("Paid in the App Store"), value, WorkspaceAccess.onGooglePlay(w) ? L("Change it or cancel it there, on the Android phone that bought it.") : nil) }
-        return onStripe ? (L("Paid on the web"), value, nil) : nil
+        return nil
     }
 
     // MARK: What to do next

@@ -22,7 +22,8 @@ native SwiftUI app. Read `PORTING.md` first: its conventions are the owner's sta
 ## Left for the owner
 - Push notifications (APNs entitlement, device registration) and env files. Apple/Google sign-in is on
   (PORTING.md, "Apple and Google").
-- Selling the plans: the RevenueCat project for the business apps, the six subscriptions in App Store Connect
-  (`pawmiaw_business_{starter|business|clinic}_{monthly|annual}`, no introductory offer) and the backend's
+- Selling the plans: the RevenueCat project for the business apps, the subscriptions in App Store Connect
+  (`pawmiaw_business_{starter|business}_{monthly|annual}` and `pawmiaw_business_clinic_monthly`, no introductory offer;
+  `pawmiaw_business_clinic_annual` exists but is not sold: Clínica by the year is on the web only) and the backend's
   `REVENUECAT_BUSINESS_*` keys. The app is ready: it buys (`Workspace/PlanPurchase.swift`) as soon as the server
   has the key. The 7 free days are the server's, with no card. Steps: `PawMiawIos/docs/plans.md`.

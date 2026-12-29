@@ -78,7 +78,6 @@ struct ProviderLocation: Codable, Identifiable, Hashable {
 
 struct LocationPlan: Codable, Hashable {
     let allowsMultiple: Bool?
-    let requiredPlan: String?
     let plan: String?
     let limit: Int?
     let used: Int?
@@ -86,7 +85,6 @@ struct LocationPlan: Codable, Hashable {
     let canAdd: Bool?
     let reason: String?
     let addonAvailable: Bool?
-    let talkToSales: Bool?
 }
 
 struct ProviderLocationsResponse: Codable {

@@ -270,17 +270,20 @@ struct InboxOlfatoThread: View {
     }
 }
 
-/// "See plans" under a plan gate (the Free plan): the web's Subscription page for whoever manages
+/// "See plans" under a plan gate (the Free plan): the plans, for whoever manages
 /// the plan; anyone else reads who to ask (the plan sheet's words).
 struct InboxOlfatoPlanAction: View {
     var compact = false
     @EnvironmentObject private var workspace: Workspace
-    @Environment(\.openURL) private var openURL
+    @State private var choosingPlan = false
 
     var body: some View {
         if workspace.current.map(WorkspaceAccess.managesPlan) ?? false {
             PMButton(L("See plans"), systemImage: "sparkles", variant: compact ? .outline : .primary, size: compact ? .compact : .regular) {
-                openURL(WorkspaceAccess.billingURL)
+                choosingPlan = true
+            }
+            .sheet(isPresented: $choosingPlan) {
+                OnboardPlansScreen(workspace: workspace.current, picks: PlanCatalog.featuredKey) { _ in choosingPlan = false }.presentationSizing(.page)
             }
         } else {
             Text(L("Ask the owner to choose a plan.")).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkSoft)

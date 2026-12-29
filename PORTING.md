@@ -221,6 +221,14 @@ dates such as online booking slot selection use `WeekCard(framed: false)`.)
   button (the header's `drawer` and `tool`) stay still, and answer while a day is being read. Other
   days have "Back to today", for when the week is hidden.
 
+### What the app sells
+
+Starter and Business by the month or the year, and Clínica ($199) by the month only. Clínica by the year ($1,990) and
+Enterprise (a custom quote) are sold on the web only: the app never mentions them, and never sends anyone to the web to
+buy a plan (Apple's and Google's rules; the owner, 29 Dec 2026). "See plans" always opens `OnboardPlansScreen`. A plan
+already paid on the web is still managed there from Subscription (card, cancelling). Clínica's code is `clinic`
+(it was `enterprise`).
+
 ### The plan's limits (the Free plan)
 
 Every refusal of the plan's limits opens one sheet, `Workspace/PlanLimitSheet.swift`: `PlanLimit.show(error)`

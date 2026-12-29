@@ -100,7 +100,6 @@ struct OnboardPlansScreen: View {
                         ForEach(PlanCatalog.plans) { tile($0) }
                     }
                     .disabled(!canChoose || working)
-                    enterprise
                     StitchedDivider()
                     included
                     if !offersTrial, offer?.payments.appStore != nil { fineLinks }
@@ -127,7 +126,6 @@ struct OnboardPlansScreen: View {
         guard let offer else { return nil }
         if isFree { return workspace == nil ? L("Start on Free") : L("Continue on Free") }
         if offer.trial.eligible { return LF("Start %d days free", offer.trial.days) }
-        if onStripe { return L("Change it on the web") }
         return phase == "trial" && workspace?.plan == plan?.plan ? LF("Stay on %@", plan?.name ?? "") : LF("Choose %@", plan?.name ?? "")
     }
 
@@ -139,29 +137,31 @@ struct OnboardPlansScreen: View {
             if phase == "free" { return L("This is your plan now.") }
             return workspace == nil && !offer.free.available ? L("You already have a business on Free. Pick a plan for this one.") : nil
         }
-        if offer.trial.eligible || onStripe { return nil }
+        if offer.trial.eligible { return nil }
+        if onStripe { return L("This business already pays for a plan, and it doesn’t change here.") }
         if pays, workspace?.billingProvider == "google_play" { return L("This plan was bought on Google Play. Change it there, on the Android phone that bought it.") }
-        if pays, workspace?.plan == plan?.plan, paidCycle == cycle { return L("This is your plan now.") }
+        if pays, workspace?.plan == plan?.plan, paidCycle == plan?.sold(cycle) { return L("This is your plan now.") }
         return offer.payments.appStore == nil ? L("Plans can’t be bought in the app yet. We’re finishing it.") : nil
     }
 
     /// What the App Store asks every subscription to say before it is bought.
     private var note: String? {
-        guard hint == nil, !isFree, !offersTrial, !onStripe, let plan else { return nil }
-        return LF("%@. It renews on its own until you cancel it in the App Store.", per(price(plan)))
+        guard hint == nil, !isFree, !offersTrial, let plan else { return nil }
+        return LF("%@. It renews on its own until you cancel it in the App Store.", per(price(plan), plan.sold(cycle)))
     }
 
     private func price(_ plan: PlanCatalogEntry) -> String {
-        offer?.product(plan.plan, cycle).flatMap { prices[$0.appleProductId] } ?? PlanCatalog.usd(plan.price(cycle)) + " USD"
+        offer?.product(plan.plan, plan.sold(cycle)).flatMap { prices[$0.appleProductId] } ?? PlanCatalog.usd(plan.price(plan.sold(cycle))) + " USD"
     }
 
-    private func per(_ price: String) -> String { cycle == .annual ? LF("%@ a year", price) : LF("%@ a month", price) }
+    private func per(_ price: String, _ cycle: PlanCycle) -> String { cycle == .annual ? LF("%@ a year", price) : LF("%@ a month", price) }
 
     // MARK: The tiles
 
     private func tile(_ plan: PlanCatalogEntry) -> some View {
+        let cycle = plan.sold(cycle)
         let shown = offer?.product(plan.plan, cycle).flatMap { prices[$0.appleProductId] } ?? PlanCatalog.usd(plan.price(cycle))
-        return PlanTile(icon: plan.icon, hue: plan.hue, title: plan.name, detail: L(plan.summary), price: shown, unit: cycle == .annual ? L("a year@price") : L("a month@price"),
+        return PlanTile(icon: plan.icon, hue: plan.hue, title: plan.name, detail: L(plan.summary) + (plan.sold(self.cycle) == self.cycle ? "" : " · " + L("Paid monthly")), price: shown, unit: cycle == .annual ? L("a year@price") : L("a month@price"),
                         badge: workspace?.plan == plan.plan && (pays || phase == "trial") ? (pays ? L("Your plan") : L("Your free days")) : nil,
                         highlights: plan.highlights.map { L($0) }, on: chosen == plan.key, open: wide) { chosen = plan.key }
     }
@@ -169,20 +169,6 @@ struct OnboardPlansScreen: View {
     private var freeTile: some View {
         PlanTile(icon: "store", hue: .butter, title: L("Free@plan"), detail: L(PlanCatalog.freePlan.summary), price: PlanCatalog.usd(0), unit: L("always@price"),
                  badge: phase == "free" ? L("Your plan") : nil, highlights: PlanCatalog.freePlan.highlights.map { L($0) }, on: isFree, open: wide) { chosen = "free" }
-    }
-
-    private var enterprise: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(L("Bigger than that?")).font(Theme.text(15, weight: .bold)).foregroundStyle(Theme.inkStrong)
-                Text(L("Groups, hospitals and chains")).font(Theme.text(13)).foregroundStyle(Theme.inkSoft)
-            }
-            Spacer(minLength: 8)
-            OnboardLink(title: L("Write to us")) { PlanLimitRefusal.writeToUs(openURL) }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: Theme.boxRadius, style: .continuous))
     }
 
     private var included: some View {
@@ -235,8 +221,6 @@ struct OnboardPlansScreen: View {
         guard let offer else { return }
         if isFree {
             if workspace != nil { movingToFree = true } else { run { try await startFree() } }
-        } else if onStripe {
-            openURL(WorkspaceAccess.billingURL)
         } else if let plan {
             if offer.trial.eligible {
                 run {
@@ -245,7 +229,7 @@ struct OnboardPlansScreen: View {
                 }
             } else {
                 run {
-                    switch try await PlanPurchase.buy(plan: plan.plan, cycle: cycle, offer: offer, newWorkspace: workspace == nil, atRenewal: waitsForRenewal(plan)) {
+                    switch try await PlanPurchase.buy(plan: plan.plan, cycle: plan.sold(cycle), offer: offer, newWorkspace: workspace == nil, atRenewal: waitsForRenewal(plan)) {
                     case .bought where waitsForRenewal(plan):
                         Toast.show(LF("Your plan changes to %@ on the next renewal.", plan.name))
                         await store.load(showLoading: false)
