@@ -87,12 +87,14 @@ Status: ⬜ not started · 🟡 partial (works, more of the web to port; see the
 - **Names**: a module's top-level types are `private`/`fileprivate` or start with the module's
   prefix (`Sched…`, `Clients…`), so modules never collide. No `extension` on shared types
   unless `private`/`fileprivate`.
-- **Out of scope** (left for the owner): push notifications, RevenueCat, env files and
-  secrets. In-app purchase of the business plan is not offered (the backend answers 503 for
-  Apple/Google provider purchases): the plans screen is in the app (`Onboarding/PlansScreen.swift`,
-  placeholder prices in `Workspace/PlanCatalog.swift`) and its button opens the web's Stripe checkout
-  through `PlanPurchase.start` (the one place StoreKit/RevenueCat goes later). Setup's four steps
-  are native (`Onboarding/Setup*.swift`).
+- **Out of scope** (left for the owner): push notifications, the RevenueCat project and the products in
+  App Store Connect, env files and secrets.
+- **Free first, 7 days, paid in the App Store** (`docs/plans.md` in PawMiawIos): "Open my business" makes it on
+  Free, setup's steps are native (`Onboarding/Setup*.swift`), and "… is ready" asks to try Business for the free
+  days or stay on Free. `Workspace/PlanOffer.swift` is the server's answer (free days left, Home's card, files,
+  stores open); `Workspace/PlanPurchase.swift` buys through RevenueCat, whose public key comes from the server
+  (App User ID = the organization's id), and the server reads the purchase (`store/sync`). The pages with the
+  corgis are `Workspace/PlanPages.swift`. A debug build pointed at the backend's lab buys in a pretend store.
 
 ### Build (never boot a simulator)
 ```bash
@@ -227,7 +229,7 @@ The codes: `seat_limit_reached` (inviting, reactivating someone), `location_plan
 (adding or reactivating a location), `storage_limit_reached` (any upload of a Free business: `API.data` opens it on
 its own, and `Toast.error(error)` stays quiet for it), `olfato_plan_required` / `olfato_plan_quota` (Olfato's gates).
 It is drawn from its own window (`.planLimitHost()` at the root, as the toast), so it opens over the sheet that
-refused. Whoever manages the plan gets "See plans" (the web's Subscription page) and "Not now"; anyone else is told
+refused. Whoever manages the plan gets the plans with room for it (the free days, or the App Store) and "Not now"; anyone else is told
 who to ask and "OK". A Free business's `access.phase` is `free`: open, no end date, no banners.
 
 ### The menu: one frame for every size
@@ -283,8 +285,8 @@ To see the open size without the hinge: `xcrun devicectl device appResize start 
 | `provider.store.tsx` (+ store hand-off) | `Modules/Money/StoreScreen.swift`, `CashStoreCheckout.swift`, `CashCounter.swift` | ✅ | Prefilled counter (prescription hand-over, bill with products), camera scan, quick edit. |
 | `provider.invoices.tsx` | `Modules/Money/InvoicesScreen.swift`, `InvoiceDetailScreen.swift` | ✅ | |
 | `provider.finance.tsx` | `Modules/Money/FinanceScreen.swift`, `CashFinanceExports.swift` | ✅ | CSV exports by money level. |
-| `provider.billing.tsx` | `Modules/Money/BillingScreen.swift` | ✅ | Plan state only; managing the plan opens the web (no in-app purchase). The Free plan reads "Free", "No charges", "1 user · 1 location · 1 GB" and "Choose a plan". |
-| Setup and joining a team (`provider-setup.tsx`, `setup/`, `onboarding-plans.tsx`, `member-onboarding/`) | `Onboarding/`, `Workspace/PlanCatalog.swift`, `Modules/Home/HomeWelcome*.swift` | ✅ | One question a page, in the drawers' frame (`ProviderModal` as a page): plan, money, business, services, location, spaces, then "… is ready" with three ways in (`SetupArrival`). What is typed is kept on the device per business (`SetupDraft.swift`) until it is saved, and dropped on sign-out. The button waits, and its grey hint goes to the field it is about (`onHint`). Free starts in the app (`POST /provider-subscriptions/free`); a paid plan opens the web's checkout. |
+| `provider.billing.tsx` | `Modules/Money/BillingScreen.swift` | ✅ | The plan, the days left, what it holds and what is used, and what to do next. A store plan is managed in its store; one paid on the web, there. |
+| Setup and joining a team (`provider-setup.tsx`, `setup/`, `onboarding-plans.tsx`, `member-onboarding/`) | `Onboarding/`, `Workspace/PlanCatalog.swift`, `Modules/Home/HomeWelcome*.swift` | ✅ | One question a page, in the drawers' frame (`ProviderModal` as a page): money, business, services, location, spaces, then "… is ready": try Business for the free days or stay on Free (`SetupReady.swift`). What is typed is kept on the device per business (`SetupDraft.swift`) until it is saved, and dropped on sign-out. The button waits, and its grey hint goes to the field it is about (`onHint`). The business opens on Free (`POST /provider-subscriptions/free`) before setup. |
 | `provider.catalog.tsx` | `Modules/Money/CatalogScreen.swift`, `CashCatalog*.swift` | ✅ | "Receive stock" opens Inventory, not the item. |
 | `provider.inventory.tsx` | `Modules/Stock/StockInventory.swift` and sheets | ✅ | |
 | `provider.pharmacy.tsx` | `Modules/Stock/StockPharmacy*.swift`, `StockPrescription*.swift` | ✅ | |

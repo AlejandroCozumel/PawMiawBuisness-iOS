@@ -20,5 +20,9 @@ native SwiftUI app. Read `PORTING.md` first: its conventions are the owner's sta
   reuse a booted one if a run is needed. `xcodebuild test` only with `-parallel-testing-enabled NO`.
 
 ## Left for the owner
-- Push notifications (APNs entitlement, device registration), RevenueCat and env files.
-  Apple/Google sign-in is on (PORTING.md, "Apple and Google"). The plans are shown in the app (`Onboarding/PlansScreen.swift`, placeholder prices in `Workspace/PlanCatalog.swift`), but the purchase is still the web's Stripe checkout (`PlanPurchase.start`, a StoreKit/RevenueCat TODO). Setup's four steps run natively (`Onboarding/Setup*.swift`).
+- Push notifications (APNs entitlement, device registration) and env files. Apple/Google sign-in is on
+  (PORTING.md, "Apple and Google").
+- Selling the plans: the RevenueCat project for the business apps, the six subscriptions in App Store Connect
+  (`pawmiaw_business_{starter|business|clinic}_{monthly|annual}`, no introductory offer) and the backend's
+  `REVENUECAT_BUSINESS_*` keys. The app is ready: it buys (`Workspace/PlanPurchase.swift`) as soon as the server
+  has the key. The 7 free days are the server's, with no card. Steps: `PawMiawIos/docs/plans.md`.

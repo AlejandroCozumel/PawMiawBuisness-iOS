@@ -21,6 +21,8 @@ struct BillingScreen: View {
     @State private var billingError: String?
     @State private var billingLoading = false
     @State private var members: Int?
+    /// Paused: on Free they take no place; on a paid plan the server still counts them.
+    @State private var waitingPeople = 0
     @State private var invitations: Int?
     @State private var switching: String?
     @State private var paying = false
@@ -87,7 +89,8 @@ struct BillingScreen: View {
             async let invitationList: [CashInvitation]? = try? await API.get("/provider-workspaces/\(current.clinicId)/invitations")
             if let memberList = await memberList, let invitationList = await invitationList {
                 let now = Date()
-                members = memberList.count
+                waitingPeople = memberList.filter { $0.status == "suspended" }.count
+                members = onFree ? memberList.count - waitingPeople : memberList.count
                 invitations = invitationList.filter { $0.status == "pending" && (DateText.parse($0.expiresAt) ?? .distantPast) > now }.count
             }
         }
@@ -178,7 +181,8 @@ struct BillingScreen: View {
 
     /// Until when, and what happens then.
     private func sentence(_ w: ProviderWorkspace, _ phase: String) -> String {
-        let until = WorkspaceAccess.until(w).map(WorkspaceAccess.day)
+        // The server keeps a phase up to 48 h past its date; one already past is left out.
+        let until = WorkspaceAccess.until(w).flatMap { $0 > Date() ? $0 : nil }.map(WorkspaceAccess.day)
         switch phase {
         case "free": return L("No end date, and nothing to pay.")
         case "trial": return until.map { LF("Free until %@. Nothing is charged.", $0) } ?? L("Nothing is charged.")
@@ -200,7 +204,7 @@ struct BillingScreen: View {
         return ListCard {
             VStack(alignment: .leading, spacing: 0) {
                 let people = usage("users-round", .sky, L("People"), seatsUsed.map { LF("%1$d of %2$d", $0, seats) } ?? LP(seats, "%d person", "%d people"),
-                                   detail: full ? L("Every place is taken. Invitations count too.") : (invitations ?? 0) > 0 ? LP(invitations ?? 0, "%d invitation waiting", "%d invitations waiting") : nil,
+                                   detail: waitingPeople > 0 ? LP(waitingPeople, "%d person is paused", "%d people are paused") : full ? L("Every place is taken. Invitations count too.") : (invitations ?? 0) > 0 ? LP(invitations ?? 0, "%d invitation waiting", "%d invitations waiting") : nil,
                                    links: workspace.can(.staffView))
                 if workspace.can(.staffView) { RouteLink(ProviderRoute.section(.staff)) { people }.buttonStyle(.plain) } else { people }
                 RowDivider()

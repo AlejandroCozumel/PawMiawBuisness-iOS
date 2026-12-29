@@ -869,7 +869,7 @@
 "Ask the owner to choose a plan." = "Pídele al dueño que elija un plan.";
 "Continue on Free" = "Seguir en Gratis";
 "Continue on the Free plan" = "Seguir en el plan Gratis";
-"On Free you work on your own at one location, with %@ for files. Nothing is deleted." = "En Gratis trabajas tú solo en una sede, con %@ para archivos. No se borra nada.";
+"On Free you work on your own at one location, with %@ for files. Nothing is deleted." = "Gratis es para una persona en una sede, con %@ para archivos. No se borra nada.";
 "These people pause" = "Estas personas se pausan";
 "They keep their history and come back when you upgrade." = "Conservan su historial y vuelven cuando mejores tu plan.";
 "Location that stays open" = "Sede que sigue abierta";

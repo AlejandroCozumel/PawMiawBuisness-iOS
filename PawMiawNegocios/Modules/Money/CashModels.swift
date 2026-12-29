@@ -857,5 +857,6 @@ struct CashBillingSummary: Codable {
     let receipts: [Receipt]
 }
 
-struct CashMember: Codable, Identifiable { let id: String }
+/// `status`: "suspended" for someone paused (by hand, or because the business moved to Free).
+struct CashMember: Codable, Identifiable { let id: String; let status: String? }
 struct CashInvitation: Codable, Identifiable { let id: String; let status: String?; let expiresAt: String? }
