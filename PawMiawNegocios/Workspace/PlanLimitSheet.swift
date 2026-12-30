@@ -203,7 +203,7 @@ struct PlanLimitSheet: View {
             if let done {
                 PlanDonePage(kind: done) { finish() }
             } else if showsPlans {
-                OnboardPlansScreen(workspace: store.current, picks: PlanCatalog.featuredKey) { _ in dismiss() }
+                OnboardPlansScreen(workspace: store.current, picks: PlanCatalog.featuredKey, onClose: { _ in dismiss() })
             } else if refusal.code == "storage_limit_reached" {
                 PlanStoragePage(refusal: refusal, storage: offer?.storage, manages: manages, askWho: askWho,
                                 onMore: { withAnimation { showsPlans = true } }, onClose: { dismiss() })

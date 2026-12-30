@@ -114,7 +114,7 @@ enum Theme {
     static func cardBand(_ tone: Color) -> Color { isUrgent(tone) ? coralWash : surfaceMuted }
     static func cardRule(_ tone: Color) -> Color { isUrgent(tone) ? destructive : borderSoft }
     /// The outline a toned card takes: red when urgent, else the shared one.
-    static func cardEdge(_ tone: Color?) -> Color? { tone.map(isUrgent) == true ? destructive : nil }
+    static func cardEdge(_ tone: Color?) -> Color? { tone.map { isUrgent($0) } == true ? destructive : nil }
 
     // MARK: Type
     static func heading(_ size: CGFloat, relativeTo style: Font.TextStyle = .title3) -> Font { .brandHeading(size, relativeTo: style) }

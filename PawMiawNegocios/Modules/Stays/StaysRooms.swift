@@ -413,7 +413,7 @@ private struct StaysRoomSheet: View {
             nightly = (unit?.nightlyRateCents ?? 0) > 0 ? unit?.nightlyRateCents : nil
             daily = (unit?.dayRateCents ?? 0) > 0 ? unit?.dayRateCents : nil
             notes = unit?.notes ?? ""
-            photos = (unit?.allPhotos ?? []).map(PhotoSetItem.init(url:))
+            photos = (unit?.allPhotos ?? []).map { PhotoSetItem(url: $0) }
             active = unit.map { $0.status != "archived" } ?? true
             started = true
         }

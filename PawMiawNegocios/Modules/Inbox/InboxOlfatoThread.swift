@@ -283,7 +283,7 @@ struct InboxOlfatoPlanAction: View {
                 choosingPlan = true
             }
             .sheet(isPresented: $choosingPlan) {
-                OnboardPlansScreen(workspace: workspace.current, picks: PlanCatalog.featuredKey) { _ in choosingPlan = false }.presentationSizing(.page)
+                OnboardPlansScreen(workspace: workspace.current, picks: PlanCatalog.featuredKey, onClose: { _ in choosingPlan = false }).presentationSizing(.page)
             }
         } else {
             Text(L("Ask the owner to choose a plan.")).font(Theme.text(14, weight: .semibold)).foregroundStyle(Theme.inkSoft)

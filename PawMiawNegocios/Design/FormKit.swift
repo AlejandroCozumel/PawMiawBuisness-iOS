@@ -559,12 +559,13 @@ private struct PickedPulse: ViewModifier {
     let still: Bool
 
     func body(content: Content) -> some View {
+        let radius = Theme.boxRadius + 3, blue = Theme.blue
         content
             .keyframeAnimator(initialValue: Pulse(), trigger: picked) { card, pulse in
                 card
                     .overlay {
-                        RoundedRectangle(cornerRadius: Theme.boxRadius + 3, style: .continuous)
-                            .strokeBorder(Theme.blue.opacity(picked ? pulse.ring * 0.35 : 0), lineWidth: 5)
+                        RoundedRectangle(cornerRadius: radius, style: .continuous)
+                            .strokeBorder(blue.opacity(picked ? pulse.ring * 0.35 : 0), lineWidth: 5)
                             .padding(-5)
                             .allowsHitTesting(false)
                     }

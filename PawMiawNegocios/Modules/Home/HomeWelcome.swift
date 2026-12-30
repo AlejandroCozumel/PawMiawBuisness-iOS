@@ -498,7 +498,7 @@ struct HomeWelcomeStepFrame<Content: View>: View {
     var body: some View {
         let ids = state.stepIds
         ProviderModal(title: title, form: form, primaryTitle: nextLabel, isWorking: busy || later.leaving, cancelTitle: L("Later"),
-                      steps: ModalSteps(ids.map(HomeWelcomeText.stepLabel), current: ids.firstIndex(of: step) ?? 0), onBack: onBack,
+                      steps: ModalSteps(ids.map { HomeWelcomeText.stepLabel($0) }, current: ids.firstIndex(of: step) ?? 0), onBack: onBack,
                       secondaryActions: onSkip.map { [ModalAction(L("Skip this step"), variant: .ghost, tint: Theme.blue, action: $0)] } ?? [],
                       primaryDisabled: nextDisabled, primaryHint: hint, onHint: onHint, primaryNote: note, onCancel: later.action, onPrimary: onNext) {
             VStack(alignment: .leading, spacing: 20) {

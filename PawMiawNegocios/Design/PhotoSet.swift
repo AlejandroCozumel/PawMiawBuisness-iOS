@@ -9,7 +9,7 @@ enum PhotoSet {
     static let max = 6
 
     /// Every photo in order. An older server sends only the first, as `photoUrl`.
-    static func of(_ photos: [String]?, _ first: String?) -> [String] {
+    nonisolated static func of(_ photos: [String]?, _ first: String?) -> [String] {
         photos ?? [first].compactMap { $0?.nonEmpty }
     }
 
@@ -59,7 +59,7 @@ struct PhotoSetField: View {
                    items: items.map { FormPhotoItem(id: $0.id, image: $0.image, url: $0.url) },
                    max: PhotoSet.max,
                    disabled: disabled,
-                   onAdd: { added in items.append(contentsOf: added.prefix(Swift.max(0, PhotoSet.max - items.count)).map(PhotoSetItem.init(data:))) },
+                   onAdd: { added in items.append(contentsOf: added.prefix(Swift.max(0, PhotoSet.max - items.count)).map { PhotoSetItem(data: $0) }) },
                    onRemove: { id in items.removeAll { $0.id == id } },
                    onMove: { from, to in items.move(from, to: to) })
     }

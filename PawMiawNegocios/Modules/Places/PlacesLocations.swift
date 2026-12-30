@@ -113,7 +113,7 @@ private struct PlacesLocationsPage: View {
         }
         .reloadsOnScope { await load() }
         .sheet(isPresented: $choosingPlan, onDismiss: { Task { await load() } }) {
-            OnboardPlansScreen(workspace: workspace.current, picks: PlanCatalog.bigger(than: plan?.plan ?? workspace.current?.plan, locations: true, over: limit).first?.key) { _ in choosingPlan = false }.presentationSizing(.page)
+            OnboardPlansScreen(workspace: workspace.current, picks: PlanCatalog.bigger(than: plan?.plan ?? workspace.current?.plan, locations: true, over: limit).first?.key, onClose: { _ in choosingPlan = false }).presentationSizing(.page)
         }
         .sheet(item: $sheet, onDismiss: {
             guard let next = afterSheet else { return }

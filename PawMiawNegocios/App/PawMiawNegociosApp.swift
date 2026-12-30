@@ -208,7 +208,7 @@ struct WorkspacePausedView: View {
         }
         .task(id: workspace.clinicId) { await loadOwner() }
         .sheet(isPresented: $choosingPlan) {
-            OnboardPlansScreen(workspace: workspace) { _ in choosingPlan = false }.presentationSizing(.page)
+            OnboardPlansScreen(workspace: workspace, onClose: { _ in choosingPlan = false }).presentationSizing(.page)
         }
         .sheet(isPresented: $choosingFree) {
             WorkspaceFreePlanSheet(workspace: workspace) { await store.load() }

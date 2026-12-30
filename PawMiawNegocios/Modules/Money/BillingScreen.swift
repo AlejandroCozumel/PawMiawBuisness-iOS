@@ -57,7 +57,7 @@ struct BillingScreen: View {
         .sheet(item: $sheet) { which in
             if let current {
                 switch which {
-                case .plans: OnboardPlansScreen(workspace: current) { _ in sheet = nil; Task { await load() } }.presentationSizing(.page)
+                case .plans: OnboardPlansScreen(workspace: current, onClose: { _ in sheet = nil; Task { await load() } }).presentationSizing(.page)
                 case .free: WorkspaceFreePlanSheet(workspace: current) { await workspace.refresh(); await load() }.presentationSizing(.page)
                 }
             }

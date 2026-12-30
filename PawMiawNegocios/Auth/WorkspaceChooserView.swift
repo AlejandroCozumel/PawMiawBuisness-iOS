@@ -65,7 +65,7 @@ struct NoWorkspaceView: View {
         }
         .environment(\.modalAsPage, true)
         .sheet(isPresented: $choosingPlan) {
-            OnboardPlansScreen(workspace: nil) { _ in choosingPlan = false }.presentationSizing(.page)
+            OnboardPlansScreen(workspace: nil, onClose: { _ in choosingPlan = false }).presentationSizing(.page)
         }
     }
 

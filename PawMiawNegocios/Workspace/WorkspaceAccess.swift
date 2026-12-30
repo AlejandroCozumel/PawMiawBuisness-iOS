@@ -301,7 +301,7 @@ struct WorkspaceReadOnlyStrip: View {
                     }
                     .fixedSize()
                     .sheet(isPresented: $choosingPlan) {
-                        OnboardPlansScreen(workspace: current) { _ in choosingPlan = false }.presentationSizing(.page)
+                        OnboardPlansScreen(workspace: current, onClose: { _ in choosingPlan = false }).presentationSizing(.page)
                     }
                 }
             }
@@ -354,7 +354,7 @@ struct WorkspacePlanBanners: View {
                 if let plan = WorkspaceAccess.planName(workspace.planPending), let at = DateText.parse(workspace.planPendingAt) { changeCard(plan, WorkspaceAccess.day(at)) }
             }
             .sheet(isPresented: $choosingPlan) {
-                OnboardPlansScreen(workspace: workspace) { _ in choosingPlan = false }.presentationSizing(.page)
+                OnboardPlansScreen(workspace: workspace, onClose: { _ in choosingPlan = false }).presentationSizing(.page)
             }
         }
     }

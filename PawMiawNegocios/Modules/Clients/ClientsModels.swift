@@ -584,18 +584,18 @@ nonisolated struct ClientsInvitationClient: Codable, Hashable {
     let householdId: String?
 }
 
-struct ClientsPendingAccount: Codable, Hashable {
+nonisolated struct ClientsPendingAccount: Codable, Hashable {
     let id: String?
     let name: String?
     let email: String?
 }
 
-struct ClientsPendingHousehold: Codable, Hashable {
+nonisolated struct ClientsPendingHousehold: Codable, Hashable {
     let id: String?
     let name: String?
 }
 
-struct ClientsPendingDecision: Codable, Hashable {
+nonisolated struct ClientsPendingDecision: Codable, Hashable {
     let providerClientPetId: String?
     let decision: String?
     let householdPetName: String?

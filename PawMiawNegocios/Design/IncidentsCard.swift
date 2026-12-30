@@ -483,7 +483,7 @@ struct IncidentRecordSheet: View {
                                    items: photos.map { FormPhotoItem(id: $0.id, image: $0.image) },
                                    max: IncidentWords.photoMax,
                                    onAdd: { added in
-                                       photos.append(contentsOf: added.prefix(Swift.max(0, IncidentWords.photoMax - photos.count)).map(PickedPhoto.init))
+                                       photos.append(contentsOf: added.prefix(Swift.max(0, IncidentWords.photoMax - photos.count)).map { PickedPhoto($0) })
                                        form.clear("photos")
                                    },
                                    onRemove: { id in photos.removeAll { $0.id == id } },

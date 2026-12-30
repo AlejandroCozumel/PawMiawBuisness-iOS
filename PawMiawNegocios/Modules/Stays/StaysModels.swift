@@ -24,7 +24,7 @@ struct StaysSettings: Codable, Hashable {
     var currency: String?
 }
 
-struct StaysUnit: Codable, Identifiable, Hashable {
+nonisolated struct StaysUnit: Codable, Identifiable, Hashable {
     let id: String
     let name: String
     let kind: String?
