@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		B1A000000000000000000080 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = B1A000000000000000000082 /* GoogleSignIn */; };
 		B1A000000000000000000090 /* RevenueCat in Frameworks */ = {isa = PBXBuildFile; productRef = B1A000000000000000000092 /* RevenueCat */; };
+		B1A000000000000000000093 /* RevenueCatUI in Frameworks */ = {isa = PBXBuildFile; productRef = B1A000000000000000000094 /* RevenueCatUI */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -31,6 +32,7 @@
 			files = (
 				B1A000000000000000000080 /* GoogleSignIn in Frameworks */,
 				B1A000000000000000000090 /* RevenueCat in Frameworks */,
+				B1A000000000000000000093 /* RevenueCatUI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -76,6 +78,7 @@
 			packageProductDependencies = (
 				B1A000000000000000000082 /* GoogleSignIn */,
 				B1A000000000000000000092 /* RevenueCat */,
+				B1A000000000000000000094 /* RevenueCatUI */,
 			);
 			productName = PawMiawNegocios;
 			productReference = B1A000000000000000000002 /* PawMiawNegocios.app */;
@@ -394,6 +397,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = B1A000000000000000000091 /* XCRemoteSwiftPackageReference "purchases-ios-spm" */;
 			productName = RevenueCat;
+		};
+		B1A000000000000000000094 /* RevenueCatUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B1A000000000000000000091 /* XCRemoteSwiftPackageReference "purchases-ios-spm" */;
+			productName = RevenueCatUI;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

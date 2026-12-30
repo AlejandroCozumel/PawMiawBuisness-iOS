@@ -33,7 +33,7 @@ struct PlanLimitRefusal: Identifiable, Equatable {
 
     let id = UUID()
     let code: String
-    /// The business's plan (`free`, `basic`, `pro`, `enterprise`): the refusal's, else the workspace's.
+    /// The business's plan (`free`, `basic`, `pro`, `clinic`): the refusal's, else the workspace's.
     var plan: String?
     /// Seats or locations the plan holds; for storage, its bytes; for Olfato, the questions a month.
     var limit: Double?

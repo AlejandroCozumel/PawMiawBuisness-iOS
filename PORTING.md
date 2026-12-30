@@ -229,6 +229,13 @@ buy a plan (Apple's and Google's rules; the owner, 29 Dec 2026). "See plans" alw
 already paid on the web is still managed there from Subscription (card, cancelling). Clínica's code is `clinic`
 (it was `enterprise`).
 
+Each plan has a paywall drawn in RevenueCat (offerings `starter`, `business` and `clinic`, packages `$rc_monthly` and
+`$rc_annual`; Clínica monthly only), shown by `Workspace/PlanPaywall.swift` (Android: `PlanPaywall.kt`). It is only the
+screen: its button and "Restore purchases" are stopped and answered by `PlanPurchase`, so the server's `prepare` still
+decides. Once the three are published, "See plans" drops its Monthly/Annual switch and the paywall asks; until then, or
+if they can't be read, the plans page sells as before. During the 7 free days offer no paywall is shown. A paywall never
+names a trial, Enterprise, the website or Clínica by the year. Texts are edited in RevenueCat, in English and Spanish (`es_MX`).
+
 ### The plan's limits (the Free plan)
 
 Every refusal of the plan's limits opens one sheet, `Workspace/PlanLimitSheet.swift`: `PlanLimit.show(error)`

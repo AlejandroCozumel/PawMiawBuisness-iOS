@@ -4,7 +4,8 @@
 //
 //  All the plans, with one picked and one button. Someone who still has their free
 //  days starts them on the plan picked (no card, no store: PlanOffer.startTrial);
-//  anyone else buys it in the App Store (PlanPurchase). Free starts here, or moves
+//  anyone else sees that plan's paywall (PlanPaywall), or, with none published,
+//  buys it from here (PlanPurchase). Free starts here, or moves
 //  a business there (FreePlanSheet). What happened is said on its own page
 //  (PlanDonePage) before the workspace is read again.
 //
@@ -13,6 +14,7 @@
 //  and the paused screen.
 //
 
+import RevenueCat
 import SwiftUI
 
 struct OnboardPlansScreen: View {
@@ -45,6 +47,11 @@ struct OnboardPlansScreen: View {
     /// Paid, and not opened yet: "Check again".
     @State private var settling = false
     @State private var done: PlanDonePage.Kind?
+    /// The plans' paywalls, by key. Empty until they are published.
+    @State private var paywalls: [String: RevenueCat.Offering] = [:]
+    @State private var paywall: PlanPaywall.Item?
+    /// What the paywall's button asked for, done once it has closed.
+    @State private var afterPaywall: (() -> Void)?
 
     private var offersTrial: Bool { offer?.trial.eligible ?? false }
     /// Only the owner or whoever manages billing buys the plan.
@@ -54,6 +61,8 @@ struct OnboardPlansScreen: View {
     private var phase: String? { workspace.map(WorkspaceAccess.phase) }
     /// A plan being paid: Free waits until it ends.
     private var pays: Bool { ["active", "payment_retrying", "cancel_pending"].contains(phase ?? "") }
+    /// The month or the year is chosen on the paywall.
+    private var choosesOnPaywall: Bool { !offersTrial && PlanCatalog.plans.allSatisfy { paywalls[$0.key] != nil } }
     private var onStripe: Bool { pays && workspace?.billingProvider == "stripe" }
 
     var body: some View {
@@ -74,6 +83,21 @@ struct OnboardPlansScreen: View {
                 }
             }
         }
+        .sheet(item: $paywall, onDismiss: {
+            let next = afterPaywall
+            afterPaywall = nil
+            next?()
+        }) { item in
+            PlanPaywall(item: item) { cycle in
+                let running = pays && workspace?.plan == item.plan.plan && paidCycle == cycle
+                afterPaywall = { if running { Toast.show(L("This is your plan now.")) } else { buy(item.plan, cycle) } }
+                paywall = nil
+            } onRestore: {
+                afterPaywall = { Task { await restore() } }
+                paywall = nil
+            } onClose: { paywall = nil }
+                .presentationSizing(.page)
+        }
         .task { await load() }
         // Swiped away on the last page: the plan already changed.
         .onDisappear { if done != nil { Task { await store.load(showLoading: false); announceDataChanged() } } }
@@ -91,10 +115,12 @@ struct OnboardPlansScreen: View {
                         NoticeCard(tone: .info, title: L("The App Store has your payment"), message: L("Your plan opens here in a moment."), icon: "smartphone", look: .banner,
                                    actionTitle: L("Check again"), actionVariant: .primary, isWorking: checking, action: { Task { await check() } })
                     }
-                    Segmented(options: [
-                        .init(value: PlanCycle.monthly, title: L("Monthly")),
-                        .init(value: PlanCycle.annual, title: L("Annual") + " · " + L("2 months free")),
-                    ], selection: $cycle, look: .raised, label: L("Billing cycle"), fill: true)
+                    if !choosesOnPaywall {
+                        Segmented(options: [
+                            .init(value: PlanCycle.monthly, title: L("Monthly")),
+                            .init(value: PlanCycle.annual, title: L("Annual") + " · " + L("2 months free")),
+                        ], selection: $cycle, look: .raised, label: L("Billing cycle"), fill: true)
+                    }
                     FilledGrid(minimum: 300, fills: true) {
                         if !pays { freeTile }
                         ForEach(PlanCatalog.plans) { tile($0) }
@@ -140,13 +166,13 @@ struct OnboardPlansScreen: View {
         if offer.trial.eligible { return nil }
         if onStripe { return L("This business already pays for a plan, and it doesn’t change here.") }
         if pays, workspace?.billingProvider == "google_play" { return L("This plan was bought on Google Play. Change it there, on the Android phone that bought it.") }
-        if pays, workspace?.plan == plan?.plan, paidCycle == plan?.sold(cycle) { return L("This is your plan now.") }
+        if pays, workspace?.plan == plan?.plan, paidCycle == plan?.sold(cycle), !choosesOnPaywall || plan?.monthlyOnly == true { return L("This is your plan now.") }
         return offer.payments.appStore == nil ? L("Plans can’t be bought in the app yet. We’re finishing it.") : nil
     }
 
     /// What the App Store asks every subscription to say before it is bought.
     private var note: String? {
-        guard hint == nil, !isFree, !offersTrial, let plan else { return nil }
+        guard hint == nil, !isFree, !offersTrial, !choosesOnPaywall, let plan else { return nil }
         return LF("%@. It renews on its own until you cancel it in the App Store.", per(price(plan), plan.sold(cycle)))
     }
 
@@ -213,6 +239,10 @@ struct OnboardPlansScreen: View {
                 cycle = paid
             }
             prices = await PlanPurchase.prices(read)
+            if canChoose, !onStripe, !read.trial.eligible, let workspace {
+                paywalls = await PlanPurchase.paywalls(read, organizationId: workspace.organizationId)
+                if choosesOnPaywall { cycle = .monthly }
+            }
         } catch is CancellationError {
         } catch { loadError = errorText(error) }
     }
@@ -228,18 +258,24 @@ struct OnboardPlansScreen: View {
                     withAnimation { done = .trial(plan: plan.plan, ends: DateText.parse(started.trialEndsAt), days: offer.trial.days) }
                 }
             } else {
-                run {
-                    switch try await PlanPurchase.buy(plan: plan.plan, cycle: plan.sold(cycle), offer: offer, newWorkspace: workspace == nil, atRenewal: waitsForRenewal(plan)) {
-                    case .bought where waitsForRenewal(plan):
-                        Toast.show(LF("Your plan changes to %@ on the next renewal.", plan.name))
-                        await store.load(showLoading: false)
-                        onClose?(true)
-                    case .bought: withAnimation { done = .bought(plan: plan.plan) }
-                    case .settling: settling = true
-                    case .waiting: Toast.show(L("Someone has to approve this purchase. Your plan opens as soon as they do."))
-                    case .cancelled: break
-                    }
-                }
+                if choosesOnPaywall, let offering = paywalls[plan.key] { paywall = .init(plan: plan, offering: offering) }
+                else { buy(plan, cycle) }
+            }
+        }
+    }
+
+    private func buy(_ plan: PlanCatalogEntry, _ cycle: PlanCycle) {
+        guard let offer else { return }
+        run {
+            switch try await PlanPurchase.buy(plan: plan.plan, cycle: plan.sold(cycle), offer: offer, newWorkspace: workspace == nil, atRenewal: waitsForRenewal(plan)) {
+            case .bought where waitsForRenewal(plan):
+                Toast.show(LF("Your plan changes to %@ on the next renewal.", plan.name))
+                await store.load(showLoading: false)
+                onClose?(true)
+            case .bought: withAnimation { done = .bought(plan: plan.plan) }
+            case .settling: settling = true
+            case .waiting: Toast.show(L("Someone has to approve this purchase. Your plan opens as soon as they do."))
+            case .cancelled: break
             }
         }
     }

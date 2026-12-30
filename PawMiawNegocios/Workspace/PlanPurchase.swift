@@ -56,6 +56,19 @@ enum PlanPurchase {
         return Dictionary(products.map { ($0.id, $0.displayPrice) }) { first, _ in first }
     }
 
+    // MARK: Paywalls
+
+    /// Each plan's paywall (PlanPaywall.swift), by the plan's key: the RevenueCat offering of the same name, once its paywall is published.
+    static func paywalls(_ offer: PlanOffer, organizationId: String) async -> [String: Offering] {
+        guard let key = offer.payments.appStore?.publicKey, !isPretend(key) else { return [:] }
+        do {
+            try await identify(key, as: organizationId)
+            Purchases.shared.overridePreferredUILocale(LocalizationManager.shared.currentLanguage.rawValue == "es" ? "es_MX" : "en_US")
+            let all = try await Purchases.shared.offerings().all
+            return all.filter { key, offering in PlanCatalog.plans.contains { $0.key == key } && offering.hasPaywall && !offering.availablePackages.isEmpty }
+        } catch { return [:] }
+    }
+
     // MARK: Buying
 
     /// `atRenewal`: a smaller plan, or another cycle, starts when the paid time ends, so today's plan is the right answer.
